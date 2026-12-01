@@ -894,6 +894,35 @@ def test_missing_scripts_use_packaged_atomic_data_declarations(workspace):
     assert any('HYD_L_DATA' in error for error in plan['errors']), 'Missing real atomic data must remain a blocker'
 
 
+@pytest.mark.parametrize("fallback_target", ["test.dat", "other.dat"])
+def test_atomic_link_overlap_with_packaged_fallback(workspace, monkeypatch, fallback_target):
+    from cmfgen_viewer import model_templates
+
+    model, make_plan = workspace
+    (model / "batch.sh").write_text("ln -sf $ATOMIC/test.dat HYD_L_DATA\n")
+    (model / "batch_ins.sh").unlink()
+    (model.parent / "atomic/other.dat").write_text("other data")
+    packaged = model.parent / "packaged"
+    packaged.mkdir()
+    manifest = packaged / "atomic_links.json"
+    manifest.write_text(json.dumps({"ions": {"HYD_L_DATA": fallback_target}}))
+    monkeypatch.setattr(model_templates, "PACKAGED_TEMPLATE_ROOT", packaged)
+
+    plan = make_plan(stage="main")
+    links = [link for link in plan["links"] if link["name"] == "HYD_L_DATA"]
+    assert len(links) == 1
+    assert links[0]["source"] == str(model / "batch.sh")
+    if fallback_target == "test.dat":
+        assert plan["ready"], plan["errors"]
+    else:
+        assert not plan["ready"]
+        [error] = plan["errors"]
+        assert "Conflicting atomic targets for HYD_L_DATA" in error
+        assert str(model / "batch.sh") in error
+        assert str(manifest) in error
+        assert "test.dat" in error and "other.dat" in error
+
+
 def test_explicit_atomic_manifest_rejects_unsafe_targets(workspace):
     model, make_plan = workspace
     (model / 'atomic_links.json').write_text(json.dumps({'base': {'HYD_L_DATA': '../escape'}}))

@@ -325,11 +325,18 @@ def build_run_plan(model: Path, *, stage: str, cmfgen_root: Path, atomic_root: P
                 active.add(key[:-4].upper())
         except ValueError:
             errors.append(f"Invalid or duplicate ion dimensions [{key}]")
-    kept, seen, local_atomic_files = [], set(), []
+    kept, seen, local_atomic_files = [], {}, []
     for link in links:
-        if link["name"] in seen:
-            errors.append(f"Duplicate atomic destination: {link['name']}")
-        seen.add(link["name"])
+        previous = seen.get(link["name"])
+        if previous is not None:
+            if previous["target"] != link["target"]:
+                errors.append(
+                    f"Conflicting atomic targets for {link['name']}: "
+                    f"{previous['target']} (from {previous['source']}) and "
+                    f"{link['target']} (from {link['source']})"
+                )
+            continue
+        seen[link["name"]] = link
         destination = cwd / link["name"]
         if destination.exists() and not destination.is_symlink():
             if not destination.is_file() or not os.access(destination, os.R_OK):
@@ -350,7 +357,7 @@ def build_run_plan(model: Path, *, stage: str, cmfgen_root: Path, atomic_root: P
         kept.append(link)
     if stage in {"main", "test"} and not continuing:
         kept.append({"name": "T_IN", "target": str(model / "He2_IN"), "source": "recipe"})
-    permitted_links = seen | {"T_IN"} | {Path(name).name for name in required}
+    permitted_links = set(seen) | {"T_IN"} | {Path(name).name for name in required}
     if stage == "hydro" and cwd.is_dir():
         # The preceding LTE stage leaves its atomic links in this shared
         # workspace. wind_hyd does not use them, but they are known read-only

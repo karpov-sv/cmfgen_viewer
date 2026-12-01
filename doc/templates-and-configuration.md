@@ -198,8 +198,9 @@ corresponding packaged ostar group. Other shell text is never executed or used
 to select executable paths, environment, or thread counts.
 
 Manifest sources are included in plan snapshots and rechecked before launch.
-Targets must stay within the configured atomic root; missing required atomic
-data, duplicate destinations, and unsafe workspace links remain blockers.
+Targets must stay within the configured atomic root. Repeated declarations for
+the same destination and resolved target are merged. Conflicting targets,
+missing required atomic data, and unsafe workspace links block execution.
 Changing terminal launcher files alone does not invalidate LTE output freshness.
 
 ## Command-line model maintenance
