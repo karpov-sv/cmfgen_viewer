@@ -72,6 +72,20 @@ def analyze_main_diagnostics(
     it_on_t = control("IT_ON_T")
     findings: list[dict[str, object]] = []
     combined = "\n".join(sources.values())
+    missing_chk_ng = re.compile(
+        r"(?m)^[ \t]*Unable to locate string cont(?:ain|ian)ing the key[ \t]+CHK_NG[ \t]*\r?$")
+    key_report = next(((name, match) for name, text in sources.items()
+                       if (match := missing_chk_ng.search(text))), None)
+    if key_report:
+        name, match = key_report
+        findings.append({
+            "code": "missing_chk_ng", "title": "CMFGEN could not find VADAT [CHK_NG]",
+            "severity": "error", "path": name, "evidence": match.group(0).strip(),
+            "message": "This executable requires the Ng temperature-correction check setting, even when it is disabled.",
+            "suggestions": ["If [CHK_NG] and its legacy spelling [NG_CHK] are both absent, add F [CHK_NG] to VADAT. "
+                            "Automatic main mode can apply this compatibility fix after the native startup stop."],
+            "links": ["VADAT"],
+        })
     # Match numerical state diagnostics, not incidental uses of "NaN" in
     # filenames or prose. A completion marker cannot make this state valid.
     nonfinite = re.compile(

@@ -115,6 +115,24 @@ def _invalid_state(ctx):
                         evidence={'diagnostic_findings': findings})
 
 
+def _missing_chk_ng(ctx):
+    passes = ctx.native_result.get('passes', [])
+    findings = [f for p in passes for f in p.get('diagnostic_findings', []) if f.get('severity') == 'error']
+    if not any(f['code'] == 'missing_chk_ng' for f in findings):
+        return None
+    if (len(passes) != 1 or passes[0].get('returncode') != 0 or
+            {f['code'] for f in findings} != {'missing_chk_ng'} or
+            any('Current great iteration count' in text for text in
+                (ctx.log, passes[0].get('diagnostic_tail', '')))):
+        raise Declined('Adding [CHK_NG] requires an isolated native startup stop before iteration')
+    controls = control_occurrences((ctx.model/'VADAT').read_text())
+    if controls.get('CHK_NG') or controls.get('NG_CHK'):
+        raise Declined('VADAT already contains [CHK_NG] or [NG_CHK]; review the existing setting')
+    return Decision('action', 'CMFGEN requires [CHK_NG]. Add the documented compatibility value F and retry',
+                    action='missing_chk_ng', changes={'VADAT': {'CHK_NG': 'F'}},
+                    evidence={'diagnostic_findings': findings})
+
+
 def _pop_bootstrap_check(ctx):
     text = '\n'.join([ctx.log, *(p.get('diagnostic_tail', '') for p in ctx.native_result.get('passes', []))])
     if ((ctx.native_plan.get('initialization') or {}).get('method') != 'POP' or
@@ -491,6 +509,7 @@ from .population_projection import localized_population_projection
 POLICIES = (
     Policy('nonfinite_radiation_cache', 1, 'prepare', 'Preserve nonfinite EDDFACTOR and recompute radiation before execution', _nonfinite_cache, 1),
     Policy('invalid_numerical_state', 1, 'failure', 'Reject nonfinite model states and invalid selected checkpoints', _invalid_state),
+    Policy('missing_chk_ng', 1, 'failure', 'Add the required Ng validity-check control to legacy VADAT', _missing_chk_ng, 1),
     Policy('source_opacity', 1, 'failure', 'Replace a diagnosed nonpositive source opacity floor with the native scattering limiter', source_opacity_recovery, 1),
     Policy('pop_initialization', 1, 'failure', 'Compatible saved-model population interpolation and verified continuation', _pop, 1),
     Policy('lte_initialization', 2, 'failure', 'Confirmed fresh-start population failure: temporary LTE and verified continuation', _lte, 1),

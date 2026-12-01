@@ -27,6 +27,9 @@ attempt=int((p/'attempts.txt').read_text())+1 if (p/'attempts.txt').exists() els
 (p/'attempts.txt').write_text(str(attempt))
 mode=(p/'scenario').read_text()
 if mode=='cancel':time.sleep(10)
+if mode=='missing_chk_ng' and not get('VADAT','CHK_NG',''):
+ (p/'OUTGEN').write_text('Model started on: now\n Error in GET_KEY_STRING\n Unable to locate string containing the key CHK_NG\n')
+ raise SystemExit(0)
 if (mode=='cache' and attempt==1) or mode=='repeat_cache':
  (p/'POINT1').write_text('broken pointer')
  (p/'SCRTEMP').write_bytes(b'broken')
@@ -90,6 +93,34 @@ def auto_workspace(tmp_path):
         assert native['ready'],native['errors']
         return configure_auto(native,cmfgen_root=root,atomic_root=atomic,**kwargs)
     return model,plan
+
+
+@pytest.mark.parametrize("legacy_setting", ["", "T [NG_CHK]\n"])
+def test_auto_recovers_missing_chk_ng_without_overwriting_legacy_setting(auto_workspace, legacy_setting):
+    model, plan = auto_workspace
+    vadat = model / "VADAT"
+    original = vadat.read_text() + "T [DO_NG]\n" + legacy_setting
+    vadat.write_text(original)
+
+    result = run_plan(plan("missing_chk_ng"))
+
+    first = result["attempts"][0]
+    assert first["status"] == "invalid_output"
+    if legacy_setting:
+        assert result["status"] == "needs_review"
+        assert "already contains [CHK_NG] or [NG_CHK]" in result["reason"]
+        assert len(result["attempts"]) == 1
+        assert vadat.read_text() == original
+    else:
+        assert result["status"] == "succeeded", result
+        assert first["decision"]["policy_id"] == "missing_chk_ng"
+        assert first["checkpoint_restored"]
+        remedy = result["actions"][0]
+        assert remedy["changes"] == {"VADAT": {"CHK_NG": "F"}}
+        assert (Path(remedy["directory"]) / "VADAT").read_text() == original
+        assert "F             [CHK_NG]\n" in vadat.read_text()
+        assert "T [DO_NG]\n" in vadat.read_text()
+        assert sum(a["policy_id"] == "missing_chk_ng" for a in result["actions"]) == 1
 
 
 def test_auto_verifies_fresh_matrices_and_keeps_quality_separate(auto_workspace):
