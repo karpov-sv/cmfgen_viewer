@@ -895,31 +895,46 @@ def test_missing_scripts_use_packaged_atomic_data_declarations(workspace):
 
 
 @pytest.mark.parametrize("fallback_target", ["test.dat", "other.dat"])
-def test_atomic_link_overlap_with_packaged_fallback(workspace, monkeypatch, fallback_target):
+def test_legacy_atomicnew_link_takes_precedence_over_packaged_fallback(workspace, monkeypatch, fallback_target):
     from cmfgen_viewer import model_templates
 
     model, make_plan = workspace
-    (model / "batch.sh").write_text("ln -sf $ATOMIC/test.dat HYD_L_DATA\n")
+    (model / "batch.sh").write_text(
+        "ln -sf $ATOMIC/test.dat TWO_PHOT_DATA\n"
+        "ln -sf $ATOMICNEW/test.dat HYD_L_DATA\n")
     (model / "batch_ins.sh").unlink()
     (model.parent / "atomic/other.dat").write_text("other data")
     packaged = model.parent / "packaged"
     packaged.mkdir()
     manifest = packaged / "atomic_links.json"
-    manifest.write_text(json.dumps({"ions": {"HYD_L_DATA": fallback_target}}))
+    manifest.write_text(json.dumps({"ions": {"HYD_L_DATA": fallback_target, "GBF_N_DATA": "other.dat"}}))
     monkeypatch.setattr(model_templates, "PACKAGED_TEMPLATE_ROOT", packaged)
 
     plan = make_plan(stage="main")
-    links = [link for link in plan["links"] if link["name"] == "HYD_L_DATA"]
-    assert len(links) == 1
-    assert links[0]["source"] == str(model / "batch.sh")
-    if fallback_target == "test.dat":
+    assert plan["ready"], plan["errors"]
+    links = {link["name"]: link for link in plan["links"]}
+    assert len(links) == len(plan["links"])
+    assert links["HYD_L_DATA"]["source"] == str(model / "batch.sh")
+    assert links["HYD_L_DATA"]["target"] == str(model.parent / "atomic/test.dat")
+    assert links["TWO_PHOT_DATA"]["source"] == str(model / "batch.sh")
+    assert links["GBF_N_DATA"]["source"] == str(manifest)
+
+
+@pytest.mark.parametrize("target", ["test.dat", "other.dat"])
+def test_overlapping_explicit_atomic_links(workspace, target):
+    model, make_plan = workspace
+    (model / "batch.sh").write_text(f"ln -sf $ATOMICNEW/{target} HYD_L_DATA\n")
+    (model.parent / "atomic/other.dat").write_text("other data")
+    plan = make_plan(stage="main")
+    assert sum(link["name"] == "HYD_L_DATA" for link in plan["links"]) == 1
+    if target == "test.dat":
         assert plan["ready"], plan["errors"]
     else:
         assert not plan["ready"]
         [error] = plan["errors"]
         assert "Conflicting atomic targets for HYD_L_DATA" in error
         assert str(model / "batch.sh") in error
-        assert str(manifest) in error
+        assert str(model / "batch_ins.sh") in error
         assert "test.dat" in error and "other.dat" in error
 
 

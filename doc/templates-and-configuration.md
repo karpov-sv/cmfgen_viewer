@@ -193,9 +193,11 @@ This abbreviated example is not a complete production atomic dataset. Use the
 packaged manifest as a starting point, then retain the declarations required by
 your model and chosen atomic-data versions. Without an explicit manifest, the
 runner reads literal atomic links from existing `batch.sh`, `batch_ins.sh`, and
-(for spectra) `obs/batobs.sh`. Missing or unusable declarations fall back to the
-corresponding packaged ostar group. Other shell text is never executed or used
-to select executable paths, environment, or thread counts.
+(for spectra) `obs/batobs.sh`. The `$ATOMIC/`, `$atomic/`, and `$ATOMICNEW/`
+prefixes all resolve under the configured atomic-data root. When a script is
+missing or unusable, its packaged ostar group supplies defaults for destinations
+that the model's other scripts leave undeclared. Other shell text is never
+executed or used to select executable paths, environment, or thread counts.
 
 Manifest sources are included in plan snapshots and rechecked before launch.
 Targets must stay within the configured atomic root. Repeated declarations for

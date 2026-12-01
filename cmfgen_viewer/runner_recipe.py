@@ -79,7 +79,7 @@ def _links(script: Path, atomic: Path) -> list[dict]:
         target, name = words[2:]
         if target == "He2_IN" and name == "T_IN":
             continue  # Restart link is main-only, not part of atomic setup.
-        prefix = next((p for p in ("$ATOMIC/", "$atomic/") if target.startswith(p)), None)
+        prefix = next((p for p in ("$ATOMIC/", "$atomic/", "$ATOMICNEW/") if target.startswith(p)), None)
         if not prefix or Path(name).name != name or name in {".", ".."}:
             raise RunnerError(f"Nonliteral atomic link {script}:{number}")
         relative = target[len(prefix):]
@@ -100,7 +100,7 @@ def resolve_atomic_links(model: Path, stage: str, atomic: Path):
     if stage == "flux":
         groups.append(("obs", "obs/batobs.sh"))
     explicit = record["origin"] != "packaged templates"
-    links, sources, notes = [], [], []
+    links, fallback_links, sources, notes = [], [], [], []
     defaults = None
     for group, filename in groups:
         script = model / filename
@@ -121,6 +121,7 @@ def resolve_atomic_links(model: Path, stage: str, atomic: Path):
         mapping = defaults.get(group, {})
         if not isinstance(mapping, dict):
             raise RunnerError(f"Invalid atomic link group {group}: {manifest}")
+        declarations = links if explicit else fallback_links
         for name, relative in mapping.items():
             unsafe = (not name or Path(name).name != name or name in {".", ".."}
                       or not isinstance(relative, str) or not relative
@@ -130,9 +131,13 @@ def resolve_atomic_links(model: Path, stage: str, atomic: Path):
             target = (atomic / relative).resolve()
             if not target.is_relative_to(atomic):
                 raise RunnerError(f"Atomic link escapes configured root: {name}")
-            links.append({"name": name, "target": str(target), "source": str(manifest)})
+            declarations.append({"name": name, "target": str(target), "source": str(manifest)})
         sources.append(manifest)
         notes.append(f"Atomic {group} declarations from {record['origin']}: {manifest}")
+    # A launcher may declare both base and ion links. Packaged defaults fill
+    # missing destinations across groups without overriding model choices.
+    declared_names = {link["name"] for link in links}
+    links.extend(link for link in fallback_links if link["name"] not in declared_names)
     return links, list(dict.fromkeys(sources)), notes
 
 
