@@ -295,6 +295,8 @@ def _assess_outputs(model, solution_offset, requested, hydro_revisions, started,
                                  all(r in full for r in records[-3:]) and not adjusted_counters else None),
             'counts': counts, 'raw_temperature_steps': thermal, 'temperatures': temperatures(model),
             'solution_start_offset': solution_offset,
+            'solution_end_offset': ((model/'STEQ_VALS').stat().st_size
+                                    if solution_offset is not None and (model/'STEQ_VALS').is_file() else None),
             'moment_intensity_repairs': moment_repairs,
             'quality': quality}
 

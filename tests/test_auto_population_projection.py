@@ -18,7 +18,7 @@ NATIVE = r'''
 from pathlib import Path
 import re,struct,sys,time
 if sys.argv[1:]==['--version']:
- print('CMFGEN_VIEWER_PATCH 2026-10-31.1');raise SystemExit(0)
+ print('CMFGEN_VIEWER_PATCH 2026-10-31.1\nCMFGEN_UPSTREAM 18-Jun-2025');raise SystemExit(0)
 p=Path('.')
 def get(name,key,default):
  m=re.search(r'^\s*(\S+)\s+\['+re.escape(key)+r'\]',(p/name).read_text(),re.M)
@@ -50,7 +50,7 @@ if mode in ('projection_abundance_restore', 'projection_abundance_drift', 'proje
 def pack(items):
  b=struct.pack('<'+str(len(items))+'d',*items)
  return b+bytes(size-len(b))
-out='Model started on: now\n'
+out='Model started on: now\nCMFGEN viewer patch revision: 2026-10-31.1\nCMFGEN upstream release: 18-Jun-2025\n'
 with (p/'STEQ_VALS').open('a') as sol:
  for n in range(count):
   iteration+=1;record+=1
@@ -244,3 +244,33 @@ def test_ordinary_run_reports_projection_without_applying_it(projection_workspac
     assert item['proposal']['steps'][0]['name']=='population_projection_full'
     assert propose_projection(model,3) is not None
     assert not (model/'projection-observed').exists()
+
+
+def test_authenticated_cross_build_projection_starts_with_provisional_native_verification(projection_workspace):
+    from pathlib import Path
+    from cmfgen_viewer import auto_history
+    from cmfgen_viewer.auto_diagnostics import assess
+    from cmfgen_viewer.runner_recipe import snapshot
+
+    model, plan = projection_workspace
+    native = plan('projection')
+    native.pop('kind')
+    native.pop('auto')
+    before = {name: snapshot(model/name) for name in ('OUTGEN', 'CORRECTION_SUM', 'RVTJ')}
+    source = run_plan(native)
+    assert source['status'] == 'succeeded'
+    evidence = assess(model, source, before, 0, 3)
+    auto_history.save(model, native, [evidence], [], Path(source['journal']))
+    assert auto_history.load(model, plan('projection'))['history']
+
+    exe = Path(native['executable'])
+    with exe.open('a') as stream:
+        stream.write('\n# Different build of the same native release\n')
+    result = run_plan(plan('projection', max_attempts=2))
+
+    assert result['restart_history']['diagnostic_only']
+    assert 'deferred_reason' not in result['startup_diagnosis']
+    assert result['startup_diagnosis']['decision']['policy_id'] == 'localized_population_projection'
+    assert result['attempts'][0]['phase'] == 'population_projection_full'
+    assert result['attempts'][0]['recovery_verified'] == 'localized_population_projection'
+    assert 'numerical_convergence' not in result

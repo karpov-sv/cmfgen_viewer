@@ -182,6 +182,55 @@ def test_changed_executable_refuses_history(accepted):
     assert not auto_history.load(model,plan)['usable']
 
 
+@pytest.fixture
+def copied_build(accepted, tmp_path):
+    model, make, plan, _ = accepted
+    receipt = model/'.cmfgen-runs'/auto_history.NAME
+    value = json.loads(receipt.read_text())
+    with (model/'OUTGEN').open('a') as log:
+        log.write('CMFGEN viewer patch revision: 2026-11-02.1\nCMFGEN upstream release: 18-Jun-2025\n')
+    value['diagnostics']['OUTGEN'] = auto_history.digest(model/'OUTGEN')
+    receipt.write_text(json.dumps(value))
+    exe = Path(plan['executable'])
+    first, source = exe.read_text().split('\n', 1)
+    exe.write_text(first + "\nimport sys\nif sys.argv[1:] == ['--version']:\n"
+                   " print('CMFGEN_VIEWER_PATCH 2026-11-02.1\\nCMFGEN_UPSTREAM 18-Jun-2025')\n"
+                   " raise SystemExit(0)\n" + source)
+    link = model/plan['links'][0]['name']
+    link.unlink()
+    link.symlink_to(tmp_path/'original-host'/link.name)
+    return model, make, exe
+
+
+def test_copied_build_reuses_history_for_diagnosis_before_local_iteration(copied_build):
+    model, make, _ = copied_build
+    plan = make()
+    history = auto_history.load(model, plan)
+    assert history['usable'] and history['diagnostic_only'] and not history['refresh_required']
+    assert history['history'][-1]['solution_start_offset'] is not None
+    result = run_plan(plan)
+    diagnosis = result['startup_diagnosis']
+    assert diagnosis['decision']['policy_id'] == 'verify_candidate'
+    assert 'fresh local-build evidence' in diagnosis['deferred_reason']
+    assert result['attempts'][0]['phase'] == 'iterate'
+    assert result['status'] == 'succeeded'
+
+
+@pytest.mark.parametrize('change', ['patch', 'upstream', 'diagnostics', 'atomic'])
+def test_cross_build_history_requires_matching_release_and_inputs(copied_build, change):
+    model, make, exe = copied_build
+    if change == 'patch':
+        exe.write_text(exe.read_text().replace('2026-11-02.1', '2026-11-02.2'))
+    elif change == 'upstream':
+        exe.write_text(exe.read_text().replace('18-Jun-2025', '20-Jun-2025'))
+    elif change == 'diagnostics':
+        with (model/'OUTGEN').open('a') as log:
+            log.write('new incomplete attempt\n')
+    else:
+        Path(make()['links'][0]['target']).write_text('different atomic data')
+    assert not auto_history.load(model, make())['usable']
+
+
 def test_nonfinite_json_and_changed_atomic_link_are_not_trusted(accepted,tmp_path):
     model, _, plan, _ = accepted
     name=plan['links'][0]['name'];link=model/name

@@ -504,8 +504,10 @@ def production_failure_context(settling_context):
             text += ' STEQ SOLUTION ARRAY\n'
             for variable in range(1, 16):
                 row = [.001]*5
-                if mode == 'ground' and variable == 1:
+                if mode in {'ground', 'rebound'} and variable == 1:
                     row[2] = local/100
+                elif mode in {'rise', 'rebound'} and variable == 2:
+                    row[2] = -420.2 if mode == 'rise' else -2.31e6
                 elif mode in {'excited', 'minority'} and 2 <= variable <= (10 if mode == 'excited' else 2):
                     row[2] = local/100
                 if variable == 12:
@@ -577,3 +579,106 @@ def test_ground_cycle_needs_a_severe_distributed_ion_failure(production_failure_
     ctx = invocation([(201, 700.73, 2750, .048336, 'ground'),
                       (203, local, max(local, 2750), .034148, mode)])
     assert (localized_population_projection(ctx) is not None) == accepted
+
+
+@pytest.mark.parametrize('contrast,earlier,latest,accepted', [
+    (38., 'excited', 'rebound', True),
+    (19.9, 'excited', 'rebound', False),
+    (38., 'minority', 'rebound', False),
+    (38., 'excited', 'ground', False),
+    (38., 'excited', 'healthy', False),
+])
+def test_late_ground_excited_rebound_can_confirm_a_weaker_peak(
+        production_failure_context, contrast, earlier, latest, accepted):
+    base, invocation = production_failure_context
+    with (base.model/'SCRTEMP').open('r+b') as stream:
+        values = np.fromiter(_words(stream, 3, 75, '<'), float).reshape(5, 15)
+        for depth, fraction in [(1, .9/contrast/1.3), (3, .9/contrast)]:
+            values[depth, :10] = 1e9*fraction
+            values[depth, 10] = 1e10*(1-fraction)
+            values[depth, 13] = values[depth, 10]+values[depth, 12]
+        stream.seek(3*RECORD_BYTES)
+        stream.write(values.astype('<f8').tobytes())
+    ctx = invocation([(61, 1.97e6, 4.7e7, .00117, earlier),
+                      (62, 0, 100, 1, 'lambda'),
+                      (63, 1.265e7, 2.95e7, .00482, 'excited'),
+                      (64, 0, 100, 1, 'lambda'),
+                      (65, 66968, 67000, .00134, latest)])
+    decision = localized_population_projection(ctx)
+    assert (decision is not None) == accepted
+    if decision:
+        assert decision.evidence['diagnosed_full_iterations'] == [61, 63, 65]
+        assert [step.name for step in decision.steps] == ['population_projection_settling', 'population_projection_full']
+        proposal = decision.evidence['projection']
+        before = (ctx.model/'SCRTEMP').read_bytes()
+        (ctx.model/'STEQ_VALS').write_text((ctx.model/'STEQ_VALS').read_text().replace('-2310000.0', '0.001'))
+        with pytest.raises(RunnerError, match='no longer matches'):
+            apply_projection(ctx.model, proposal)
+        assert (ctx.model/'SCRTEMP').read_bytes() == before
+
+
+@pytest.mark.parametrize('middle,first,accepted', [
+    (1585., 'rise', True),
+    (999., 'rise', False),
+    (1585., 'healthy', False),
+])
+def test_weaker_peak_matches_an_increase_followed_by_worsening_distributed_failures(
+        production_failure_context, middle, first, accepted):
+    base, invocation = production_failure_context
+    with (base.model/'SCRTEMP').open('r+b') as stream:
+        values = np.fromiter(_words(stream, 3, 75, '<'), float).reshape(5, 15)
+        for depth, fraction in [(1, .012), (3, .9/24.65)]:
+            values[depth, :10] = 1e9*fraction
+            values[depth, 10] = 1e10*(1-fraction)
+            values[depth, 13] = values[depth, 10]+values[depth, 12]
+        stream.seek(3*RECORD_BYTES)
+        stream.write(values.astype('<f8').tobytes())
+    ctx = invocation([(66, 0, 5490, .1, first),
+                      (67, 0, 100, 1, 'lambda'),
+                      (68, middle, 111000, .01, 'excited'),
+                      (69, 0, 100, 1, 'lambda'),
+                      (70, 69679000, 5.68e8, .001, 'excited')])
+    decision = localized_population_projection(ctx)
+    assert (decision is not None) == accepted
+    if decision:
+        assert decision.evidence['diagnosed_full_iterations'] == [66, 68, 70]
+        receipt = apply_projection(ctx.model, decision.evidence['projection'])
+        assert receipt['physical_checks']['element_density_max_relative_change'] < 1e-14
+        assert receipt['restart_counter_unchanged']
+
+
+@pytest.mark.parametrize('phases,latest_mode,accepted', [
+    (['rebound', 'excited', 'excited'], 'lambda', True),
+    (['excited', 'excited', 'rise'], 'rise', True),
+    (['excited', 'rise', 'excited'], 'excited', True),
+    (['excited', 'excited', 'healthy'], 'healthy', False),
+    (['excited', 'excited', 'rise'], 'gap', False),
+])
+def test_cycle_can_use_adjacent_accepted_batches_in_any_active_phase(
+        production_failure_context, phases, latest_mode, accepted):
+    base, invocation = production_failure_context
+    with (base.model/'SCRTEMP').open('r+b') as stream:
+        values = np.fromiter(_words(stream, 3, 75, '<'), float).reshape(5, 15)
+        values[3, :10] = 9e8 / 38
+        values[3, 10] = 1e10 - values[3, :10].sum()
+        values[3, 13] = values[3, 10]+values[3, 12]
+        stream.seek(3*RECORD_BYTES)
+        stream.write(values.astype('<f8').tobytes())
+    specs = [(n, 6e4 if mode == 'rebound' else 1e6, 3e7, .001, mode)
+             for n, mode in enumerate(phases, start=61)]
+    if latest_mode == 'lambda':
+        specs.append((64, 0, 100, 1, 'lambda'))
+    elif latest_mode == 'gap':
+        specs[-1] = (65, *specs[-1][1:])
+    ctx = invocation(specs)
+    text = (ctx.model/'STEQ_VALS').read_bytes()
+    start = text.rfind(b' STEQ SOLUTION ARRAY\n')
+    old = {**ctx.evidence, 'records': ctx.evidence['records'][:-1]}
+    latest = {**ctx.evidence, 'records': ctx.evidence['records'][-1:], 'solution_start_offset': start}
+    ctx = replace(ctx, evidence=latest, history=[old, latest])
+    decision = localized_population_projection(ctx)
+    assert (decision is not None) == accepted
+    if decision:
+        assert decision.evidence['diagnosed_full_iterations'] == [61, 62, 63]
+        assert len(decision.evidence['projection']['cycle_evidence']['batches']) == 2
+        assert decision.steps[0].name == 'population_projection_settling'

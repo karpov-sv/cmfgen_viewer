@@ -405,11 +405,14 @@ class TerminalOutput:
                 self.line('INFO', 'Provisional trial resume unavailable: '+item['reason'])
             elif kind == 'auto_restart_history':
                 self.line('INFO', (f"Reusing accepted history at checkpoint {item['checkpoint']}" +
+                          (' for diagnosis across builds' if item.get('diagnostic_only') else '') +
                           ('; refresh radiation diagnostics first' if item.get('refresh_required') else '')
                           if item.get('usable') else 'Using fresh iteration evidence: '+item.get('reason', 'history unavailable')))
             elif kind == 'auto_startup_diagnosis':
                 decision = item['decision']
                 self.line('INFO', f"Restart diagnosis: {decision['policy_id']} — {decision['reason']}")
+                if item.get('deferred_reason'):
+                    self.line('INFO', item['deferred_reason'])
             elif kind == 'auto_initialized':
                 self.line('INFO', item['reason'])
             elif kind == 'auto_attempt' and item.get('initialization_only'):

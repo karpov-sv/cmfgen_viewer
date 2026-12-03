@@ -37,7 +37,7 @@ def digest(path, *, external=False):
     return h.hexdigest()
 
 
-def identity(model, plan):
+def identity(model, plan, *, allow_relocated_links=False):
     model = Path(model).resolve()
     names = set(STATE) | INPUT_FILES | {'atomic_links.json'}
     names.update(p.name for p in model.glob('*_IN') if p.name != 'T_IN')
@@ -47,7 +47,10 @@ def identity(model, plan):
     for name, target in roles.items():
         link = model/name
         if link.is_symlink() and link.resolve() != Path(target).resolve():
-            raise RunnerError('Atomic link target changed: '+name)
+            # A copied absolute link can dangle on the receiving host. Only
+            # load() may use the reviewed replacement target for its hash.
+            if not (allow_relocated_links and link.readlink().is_absolute() and not link.exists()):
+                raise RunnerError('Atomic link target changed: '+name)
     # File roles + contents allow a copied model, without trusting copied mtimes.
     return {'files': {n: digest(model/n) for n in sorted(names)},
             'executable': digest(plan['executable'], external=True),
@@ -60,6 +63,17 @@ def identity(model, plan):
 def regime(value):
     value = {**value, 'files': {n: h for n, h in value['files'].items() if n not in STATE}}
     return hashlib.sha256(json.dumps(value, sort_keys=True).encode()).hexdigest()
+
+
+def _portable_inputs(value):
+    # The packaged manifest can move with the viewer installation. Keep the
+    # original path checks for other external dependencies.
+    external = value['external_inputs']
+    manifests = [h for path, h in external.items() if Path(path).name == 'atomic_links.json']
+    if len(manifests) > 1:
+        raise RunnerError('Ambiguous external atomic link manifests')
+    return (value['files'], value['atomic'], manifests,
+            {path: h for path, h in external.items() if Path(path).name != 'atomic_links.json'})
 
 
 def _read(path):
@@ -113,13 +127,24 @@ def load(model, plan, *, exclude=None):
         if not path.exists() and not path.is_symlink():
             return _legacy(model, plan, exclude=exclude)
         value = _read(path)
-        if value.get('version') != 1 or value['identity'] != identity(model, plan):
-            raise RunnerError('Checkpoint, controls, atomic data or executable no longer match accepted history')
+        current = identity(model, plan, allow_relocated_links=True)
+        saved = value['identity']
+        if value.get('version') != 1 or _portable_inputs(saved) != _portable_inputs(current):
+            raise RunnerError('Checkpoint, controls or atomic data no longer match accepted history')
+        diagnostics = {n: digest(model/n) for n in DIAGNOSTICS}
+        cross_build = saved['executable'] != current['executable']
+        if cross_build:
+            from .native_version import executable_release, output_release
+            recorded = output_release(model/'OUTGEN')
+            if (not recorded or not recorded[1] or recorded != executable_release(plan['executable']) or
+                    value['diagnostics'] != diagnostics):
+                raise RunnerError('Different executable build requires a matching native release and authenticated diagnostics')
         checkpoint = read_pointer(model/'POINT1')['iterations']
         history = _history(value['history'], checkpoint)
         if value.get('raw_log') != digest(model/'STEQ_VALS'):
             for e in history:
                 e['solution_start_offset'] = None
+                e['solution_end_offset'] = None
         actions = value.get('actions', [])
         if not isinstance(actions, list) or any(not isinstance(a, dict) for a in actions):
             raise RunnerError('Malformed accepted remedy history')
@@ -129,10 +154,10 @@ def load(model, plan, *, exclude=None):
             raise RunnerError('Invalid historical cooldown evidence')
         # Treat all saved decisions as historical. They can inform cooldowns,
         # but neither spend this invocation's budgets nor certify convergence.
-        return {'usable': True, 'history': history, 'actions': actions,
+        return {'usable': True, 'history': history, 'actions': [] if cross_build else actions,
                 'checkpoint': checkpoint, 'source': value.get('journal'),
-                'regime': regime(value['identity']),
-                'refresh_required': value['diagnostics'] != {n: digest(model/n) for n in DIAGNOSTICS}}
+                'regime': regime(saved), 'refresh_required': value['diagnostics'] != diagnostics,
+                **({'diagnostic_only': True, 'native_release': list(recorded)} if cross_build else {})}
     except (OSError, ValueError, KeyError, TypeError, IndexError, AttributeError) as exc:
         return {'usable': False, 'reason': str(exc), 'history': [], 'actions': []}
 
@@ -252,6 +277,7 @@ def _legacy(model, plan, *, exclude=None):
         rows = _history(rows[-8:], checkpoint)
         for e in rows:
             e['solution_start_offset'] = None  # Old raw logs may include discarded attempts.
+            e['solution_end_offset'] = None
         actions = [a for a in old.get('actions', []) if a.get('policy_id') == 'global_ng']
         actions = [{**a, 'trial_outcome': a.get('trial_outcome') or 'aborted'} for a in actions]
         return {'usable': True, 'history': rows, 'actions': actions,

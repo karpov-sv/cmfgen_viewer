@@ -5,6 +5,7 @@ or convergence criterion. Callers must hold the model write guard and retain a
 complete rollback checkpoint until independent native continuation passes.
 """
 import hashlib
+from itertools import combinations
 import math
 import os
 from pathlib import Path
@@ -21,6 +22,11 @@ from .checkpoint_physics import (
 from .runner_recipe import RunnerError, snapshot
 from .runner_restart import inspect_restart
 from .parsers.common import parse_float_token
+
+
+MINIMUM_PEAK_CONTRAST = 50
+MINIMUM_CYCLE_CONTRAST = 25
+MINIMUM_CYCLE_SIDE_CONTRAST = 20
 
 
 def _digest(path):
@@ -71,7 +77,7 @@ def _state(model):
     return physical, pointer, pops, ions, groups, charge, population_start, order, signature
 
 
-def _candidate(state, depth):
+def _candidate(state, depth, *, for_cycle=False):
     physical, pointer, pops, ions, groups, charge, start, order, signature = state
     nd, nt = pops.shape
     d = depth-1
@@ -90,10 +96,12 @@ def _candidate(state, depth):
                 max(fractions[[0, 2]])/min(fractions[[0, 2]]) > 10):
             continue
         contrast = float(fractions[1]/max(fractions[0], fractions[2]))
-        # Bstar3518 repeats the independently bound He I failure at contrast
-        # 81.5. Keep the sharp-peak requirement alongside the full/raw-target
-        # gates in localized_population_projection; contrast alone is no action.
-        if contrast >= 50:
+        # A cycle can raise the adjacent layers unequally. The geometric
+        # mean describes that peak while the side limit excludes broad fronts.
+        contrast_to_mean = contrast * math.sqrt(max(fractions[0], fractions[2])/min(fractions[0], fractions[2]))
+        if math.isfinite(contrast) and (contrast >= MINIMUM_PEAK_CONTRAST or
+                (for_cycle and contrast >= MINIMUM_CYCLE_SIDE_CONTRAST and
+                 contrast_to_mean >= MINIMUM_CYCLE_CONTRAST)):
             matches.append((name, species, first, count, fractions.tolist(), contrast))
     if len(matches) != 1:
         return None  # Broader/multiple-element features need a separate diagnosis.
@@ -139,7 +147,10 @@ def propose_projection(model, depth):
     candidate = _candidate(state, depth)
     if candidate is None:
         return None
-    description, after = candidate
+    return _proposal(model, state, candidate[0])
+
+
+def _proposal(model, state, description):
     return {**description, 'dimensions': {'nd': state[2].shape[0], 'nt': state[2].shape[1]},
             'pointer': state[1], 'physical_baseline': state[0],
             'checkpoint_snapshot': state[-1], 'checkpoint_sha256': _digest(model/'SCRTEMP'),
@@ -160,10 +171,21 @@ def apply_projection(model, proposal):
     state = _state(model)
     if state[-1] != proposal['checkpoint_snapshot'] or state[1] != proposal['pointer']:
         raise RunnerError('Localized population projection checkpoint changed after diagnosis')
-    candidate = _candidate(state, proposal['depth'])
+    cycle = proposal.get('cycle_evidence')
+    require_cycle = cycle is not None and cycle['require_cycle']
+    candidate = _candidate(state, proposal['depth'], for_cycle=(
+        require_cycle and proposal.get('contrast', MINIMUM_PEAK_CONTRAST) < MINIMUM_PEAK_CONTRAST))
     if candidate is None or candidate[0]['species_id'] != proposal['species_id']:
         raise RunnerError('Localized population projection signature no longer matches')
     description, values = candidate
+    if cycle is not None:
+        variables = description['reference_variables']
+        batches = cycle['batches']
+        records = [row for batch in batches for row in batch['records']]
+        raw = [row for batch in batches
+               for row in projected_raw_requests(model, batch, variables, description['depth'])]
+        if not _projection_failure_indices(records, raw, variables, require_cycle=require_cycle):
+            raise RunnerError('Repeated ionization failure no longer matches the projection')
     descriptor, name = tempfile.mkstemp(prefix='.projected-SCRTEMP-', dir=model)
     os.close(descriptor)
     temporary = Path(name)
@@ -189,21 +211,27 @@ def projected_raw_requests(model, evidence, variables, depth):
     """Read this attempt's complete raw solutions at the repaired coordinates."""
     path = model/'STEQ_VALS'
     offset = evidence.get('solution_start_offset')
+    size = path.stat().st_size if path.is_file() else 0
+    end = evidence.get('solution_end_offset')
+    end = size if end is None else end
     nt, nd = evidence['counts']['nt'], evidence['counts']['nd']
     wanted = set(variables) | {nt-1}  # Include the local electron-density target.
-    if (offset is None or not path.is_file() or not 0 <= offset <= path.stat().st_size or
+    if (type(offset) is not int or type(end) is not int or not path.is_file() or not 0 <= offset < end <= size or
             not wanted or min(wanted) < 1 or max(wanted) >= nt or not 1 <= depth <= nd or
             not 1 <= len(evidence['records']) <= 8):
         raise RunnerError('Projection verification needs fresh, bounded raw population solutions')
     records, current = [], None
     pattern = re.compile(rb'\s*(\d+)\(\s*(\d+)\)#\s*(.*)')
-    start = max(offset, path.stat().st_size-128*1024**2)
+    start = max(offset, end-128*1024**2)
     with path.open('rb') as stream:
         if start:
             stream.seek(start-1)
             if stream.read(1) != b'\n':
                 stream.readline()
-        for line in stream:
+        while stream.tell() < end:
+            line = stream.readline()
+            if not line or stream.tell() > end:
+                raise RunnerError('Incomplete bounded raw population solution')
             if line.strip() == b'STEQ SOLUTION ARRAY':
                 if current is not None:
                     raise RunnerError('Incomplete raw population solution during projection verification')
@@ -230,6 +258,7 @@ def projected_raw_requests(model, evidence, variables, depth):
                 records.append({'maximum_decrease_percent': max(0., 100*max(current.values())),
                                 'maximum_decrease_variable': max(current, key=current.get),
                                 'maximum_increase_percent': max(0., -100*min(current.values())),
+                                'maximum_increase_variable': min(current, key=current.get),
                                 'nonpositive_unlimited_variables': sorted(v for v, value in current.items() if value >= 1),
                                 'nonpositive_population_targets': sum(value >= 1 for v, value in current.items() if v != nt-1),
                                 'nonpositive_electron_target': current[nt-1] >= 1,
@@ -327,20 +356,22 @@ def _projection_response(ctx, proposal, observed, attempts, *, settling=False):
     return {'population_projection_check': checks}
 
 
-def _projection_failure_pair(records, raw, reference):
-    """Bind two independent full responses to the spike's own ion.
+def _projection_failure_indices(records, raw, reference, *, require_cycle=False):
+    """Bind independent full responses to the spike's own ion.
 
-    A different ion can own the printed maximum and the global scale. Neither
-    identifies this ion's failure. Require a severe, distributed excited-level
-    failure and a second severe response or the measured ground/excited cycle.
-    Only this invocation's complete raw arrays may authorize the procedure.
+    For a weaker peak, require two distributed failures and a third bound
+    response in the recent window. The same cycle can end in any of its
+    active phases; a quiet or unverified latest full response ends the basis
+    for repair. Lambda solves supply no failure evidence.
     """
-    latest = None
+    full = [i for i, row in enumerate(records) if not row.get('lambda_iteration') and not row.get('temperature_fixed')]
+    if not full or len(records)-1-full[-1] > 2:
+        return None
+    latest = full[-1]
     qualified = []
-    for index, (row, values) in enumerate(zip(records, raw)):
-        if row.get('lambda_iteration') or row.get('temperature_fixed'):
-            continue
-        latest = index
+    phases = {}
+    for index in full:
+        row, values = records[index], raw[index]
         decrease, scale = row.get('maximum_decrease_percent'), row.get('major_species_minimum_scale')
         if (not row.get('ba_computed') or not isinstance(decrease, (int, float)) or
                 not math.isfinite(decrease) or decrease < 0 or
@@ -350,20 +381,71 @@ def _projection_failure_pair(records, raw, reference):
         if decrease < .99*local:
             continue  # Printed global extrema must cover the ion-specific request.
         bad = set(values['nonpositive_unlimited_variables']) & set(reference)
-        severe = (local >= 1e5 and values['maximum_decrease_variable'] in reference and
-                  len(bad) >= math.ceil(len(reference)/2))
-        ground = (len(reference) >= 10 and
-                  values['nonpositive_unlimited_variables'] == [reference[0]] and
-                  values['maximum_decrease_variable'] == reference[0] and 100 <= local <= 1000)
-        if severe or ground:
+        distributed = (local >= 1e3 and values['maximum_decrease_variable'] in reference and
+                       len(bad) >= math.ceil(len(reference)/2))
+        severe = distributed and local >= 1e5
+        ground_only = (len(reference) >= 10 and
+                       values['nonpositive_unlimited_variables'] == [reference[0]] and
+                       values['maximum_decrease_variable'] == reference[0] and local >= 100)
+        if severe or (ground_only and local <= 1000):
             qualified.append((index, severe))
-    if not qualified or qualified[-1][0] != latest:
-        return None  # A healthy latest full response cannot authorize an old failure.
-    last, last_severe = qualified[-1]
-    for earlier, severe in reversed(qualified[:-1]):
-        if severe or last_severe:
-            return earlier, last
+        if len(reference) < 10:
+            continue
+        if distributed and values['maximum_decrease_variable'] in reference[1:]:
+            phases[index] = ('distributed', local)
+        elif values.get('maximum_increase_variable') in reference[1:]:
+            increase = values['maximum_increase_percent']
+            if ground_only and increase >= 1e5:
+                phases[index] = ('ground', local)
+            elif not bad and not values.get('nonpositive_electron_target') and increase >= 1e4:
+                phases[index] = ('excited', increase)
+    if not require_cycle and qualified and qualified[-1][0] == latest:
+        last, last_severe = qualified[-1]
+        for earlier, severe in reversed(qualified[:-1]):
+            if severe or last_severe:
+                return earlier, last
+    if latest in phases:
+        recent = [i for i in full[-4:-1] if i in phases]
+        for earlier in reversed(list(combinations(recent, 2))):
+            indices = (*earlier, latest)
+            distributed = sorted(phases[i][1] for i in indices if phases[i][0] == 'distributed')
+            severe = sum(value >= 1e5 for value in distributed)
+            ground = any(phases[i][0] == 'ground' for i in indices)
+            if severe >= 2 or (len(distributed) == 2 and not ground and severe == 1 and
+                               distributed[-1] >= 10*distributed[0]):
+                return indices
     return None
+
+
+def _projection_batches(ctx):
+    """Select recent adjacent raw-log ranges from accepted batches only."""
+    counts = ctx.evidence['counts']
+
+    def batch(evidence, end=None):
+        return {'counts': {'nd': counts['nd'], 'nt': counts['nt']}, 'records': evidence['records'],
+                'solution_start_offset': evidence.get('solution_start_offset'),
+                'solution_end_offset': evidence.get('solution_end_offset') or end}
+
+    batches = [batch(ctx.evidence)]
+    first = ctx.evidence['records'][0]['global_iteration']
+    for previous in reversed(ctx.history[-3:]):
+        rows = previous.get('records', [])
+        if rows and rows[0]['global_iteration'] == first:
+            continue  # The latest batch is also in the accepted trend history.
+        start = batches[0]['solution_start_offset']
+        offset = previous.get('solution_start_offset')
+        end = previous.get('solution_end_offset') or start
+        if (not rows or rows[-1]['global_iteration'] != first-1 or
+                any(previous.get(k) for k in ('hydro_revisions', 'ng_accelerations', 'checkpoint_updates', 'source_changed')) or
+                any(previous.get('counts', {}).get(k) != counts[k] for k in ('nd', 'nt')) or
+                type(offset) is not int or type(start) is not int or type(end) is not int or
+                not 0 <= offset < end <= start):
+            break
+        batches.insert(0, batch(previous, end))
+        first = rows[0]['global_iteration']
+        if len(batches) == 3:
+            break
+    return batches
 
 
 def localized_population_projection(ctx):
@@ -386,9 +468,10 @@ def localized_population_projection(ctx):
         return None
     if any(ctx.evidence.get(key) for key in ('hydro_revisions', 'ng_accelerations', 'checkpoint_updates')):
         return None
-    # Keep the complete invocation: intervening weaker full solves must not
-    # hide independent failures whose raw targets identify the outlier ion.
-    full = [r for r in ctx.evidence.get('records', [])
+    if not ctx.evidence.get('records'):
+        return None
+    batches = _projection_batches(ctx)
+    full = [r for batch in batches for r in batch['records']
             if not r.get('lambda_iteration') and not r.get('temperature_fixed')]
     if len(full) < 2:
         return None
@@ -399,38 +482,54 @@ def localized_population_projection(ctx):
     if not repaired_runtime(ctx.native_plan):
         raise Declined('Localized population projection requires an authenticated repaired runtime')
     try:
-        # Locate the binary outlier independently: a different ion/depth may
-        # own the global correction maximum. Multiple eligible peaks decline.
+        # Locate the binary outlier independently of the global correction
+        # maximum. Weaker peaks require the stronger raw cycle diagnosis.
         state = _state(ctx.model)
-        depths = [d for d in range(2, state[2].shape[0]) if _candidate(state, d) is not None]
-        if len(depths) != 1:
+        depths = range(2, state[2].shape[0])
+        selected = [match[0] for d in depths if (match := _candidate(state, d)) is not None]
+        if not selected and len(full) >= 3:
+            selected = [match[0] for d in depths if (match := _candidate(state, d, for_cycle=True)) is not None]
+        if len(selected) != 1:
             return None
-        depth = depths[0]
-        proposal = propose_projection(ctx.model, depth)
+        proposal = _proposal(ctx.model, state, selected[0])
     except (OSError, ValueError) as exc:
         raise Declined(str(exc)) from exc
-    if proposal is None:
-        return None
     if any(proposal['dimensions'][k] != ctx.evidence.get('counts', {}).get(k) for k in ('nt', 'nd')):
         raise Declined('Localized population projection diagnostics do not match the binary checkpoint dimensions')
+    variables, depth = proposal['reference_variables'], proposal['depth']
     try:
-        raw = projected_raw_requests(ctx.model, ctx.evidence, proposal['reference_variables'], depth)
+        raw = projected_raw_requests(ctx.model, batches[-1], variables, depth)
     except (OSError, ValueError) as exc:
         raise Declined(str(exc)) from exc
-    pair = _projection_failure_pair(ctx.evidence['records'], raw, proposal['reference_variables'])
-    if pair is None:
+    require_cycle = proposal['contrast'] < MINIMUM_PEAK_CONTRAST
+    records = batches[-1]['records']
+    used = batches[-1:]
+    indices = _projection_failure_indices(records, raw, variables, require_cycle=require_cycle)
+    for older in reversed(batches[:-1]):
+        if indices is not None:
+            break
+        try:
+            raw = projected_raw_requests(ctx.model, older, variables, depth) + raw
+        except (OSError, ValueError):
+            break  # Incomplete older raw history cannot supply corroboration.
+        used.insert(0, older)
+        records = older['records'] + records
+        require_cycle = True
+        indices = _projection_failure_indices(records, raw, variables, require_cycle=True)
+    if indices is None:
         return None
+    proposal['cycle_evidence'] = {'batches': used, 'require_cycle': require_cycle}
     reference = nominal_abundance_reference(ctx.model, proposal['physical_baseline'], state[2][:, -2])
     if reference is not None:
         proposal['abundance_reference'] = reference
-    bound = [(ctx.evidence['records'][i], raw[i]) for i in pair]
+    bound = [(records[i], raw[i]) for i in indices]
     observed, attempts = [], []
     steps = (RecoveryStep('population_projection_full', 2,
                          lambda c: _projection_response(c, proposal, observed, attempts), repeat_on_native_fallback=True),)
     ground_cycle = (len(proposal['reference_variables']) >= 10 and
                     any(v['nonpositive_unlimited_variables'] == [proposal['reference_variables'][0]]
                         for r, v in bound))
-    if proposal['contrast'] < 100 or ground_cycle or reference is not None:
+    if proposal['contrast'] < 100 or ground_cycle or len(indices) == 3 or reference is not None:
         settling_observed, settling_attempts = [], []
         steps = (RecoveryStep('population_projection_settling', 2,
                               lambda c: _projection_response(c, proposal, settling_observed, settling_attempts,

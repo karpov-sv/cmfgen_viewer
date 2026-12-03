@@ -10,6 +10,7 @@ import tempfile
 PATCH_STREAM = 'CMFGEN_VIEWER_PATCH'
 MINIMUM_PATCH_REVISION = '2026-10-31.1'
 OUTPUT_PREFIX = 'CMFGEN viewer patch revision:'
+UPSTREAM_PREFIX = 'CMFGEN upstream release:'
 
 
 def revision_key(value):
@@ -50,14 +51,21 @@ def _probe(identity):
         revision_key(revision)
     except ValueError:
         return None
-    return revision
+    upstream = [line.split() for line in lines if line.startswith('CMFGEN_UPSTREAM')]
+    release = upstream[0][1] if len(upstream) == 1 and len(upstream[0]) == 2 and upstream[0][0] == 'CMFGEN_UPSTREAM' else None
+    return revision, release
 
 
-def executable_revision(executable):
+def executable_release(executable):
     try:
         return _probe(_identity(Path(executable).resolve(strict=True)))
     except (OSError, ValueError):
         return None
+
+
+def executable_revision(executable):
+    identity = executable_release(executable)
+    return identity[0] if identity else None
 
 
 def supports_revision(plan, *, minimum=MINIMUM_PATCH_REVISION):
@@ -65,8 +73,8 @@ def supports_revision(plan, *, minimum=MINIMUM_PATCH_REVISION):
     return revision is not None and revision_key(revision) >= revision_key(minimum)
 
 
-def output_revision(path):
-    """Read the producing revision from a file header, never for runtime gating."""
+def output_release(path):
+    """Read the producing release from a native output header."""
     try:
         with Path(path).open(errors='replace') as stream:
             text = stream.read(65536)
@@ -74,6 +82,13 @@ def output_revision(path):
         if len(matches) != 1:
             return None
         revision_key(matches[0])
-        return matches[0]
+        upstream = re.findall(re.escape(UPSTREAM_PREFIX)+r'[ \t]*(\S+)[ \t]*$', text, re.M)
+        return matches[0], upstream[0] if len(upstream) == 1 else None
     except (OSError, ValueError):
         return None
+
+
+def output_revision(path):
+    """Read the producing revision from a file header, never for runtime gating."""
+    identity = output_release(path)
+    return identity[0] if identity else None

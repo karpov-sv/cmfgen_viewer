@@ -511,13 +511,23 @@ def run_auto_plan(plan, emit=None, *, stop_requested=None):
                                 'iterate', result['actions'], _tail(model/'OUTGEN', 32*1024**2), original_controls,
                                 options['max_iterations'], options['max_attempts']-(attempt_start-1), prior_actions)
                             decision, trail = policies.choose(startup_ctx)
+                        diagnostic_only = resumed.get('diagnostic_only', False)
+                        # The projection rebinds the imported raw failures and
+                        # keeps its seed provisional until native local checks.
+                        portable_projection = (decision.policy_id == decision.action == 'localized_population_projection' and
+                                               decision.steps and decision.evidence.get('projection', {}).get('cycle_evidence'))
+                        deferred = diagnostic_only and decision.kind == 'action' and not portable_projection
                         result['startup_diagnosis'] = {'decision': decision.summary(), 'policy_evaluations': trail}
+                        if deferred:
+                            result['startup_diagnosis']['deferred_reason'] = 'Collect fresh local-build evidence before applying a remedy'
                         event('auto_startup_diagnosis', **result['startup_diagnosis'])
+                        if diagnostic_only:
+                            history = []
                         if stop_requested is not None and stop_requested():
                             result.update(status='stopped', reason='Clean stop after restart diagnosis; no remedy applied')
                         elif decision.kind == 'stop':
                             result.update(status='needs_review', reason=decision.reason)
-                        elif decision.kind == 'action':
+                        elif decision.kind == 'action' and not deferred:
                             if (sum(s.iterations for s in decision.steps) > options['max_iterations'] or
                                     len(decision.steps) > options['max_attempts']-(attempt_start-1)):
                                 raise RunnerError('Insufficient restart budget for the selected remedy')
@@ -529,7 +539,7 @@ def run_auto_plan(plan, emit=None, *, stop_requested=None):
                             history = []
                             if not decision.steps:
                                 base_phase = decision.next_phase
-                        elif decision.kind != 'continue':
+                        elif not deferred and decision.kind != 'continue':
                             raise RunnerError('Historical evidence cannot certify convergence')
             for attempt in range(attempt_start, options['max_attempts']+1):
                 if result['status'] != 'running':
