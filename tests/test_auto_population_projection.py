@@ -36,6 +36,17 @@ if not spike:
  if mode=='projection_fail':print('Unrelated native failure');raise SystemExit(1)
  if mode=='projection_ineffective':
   values[12:14]=[9e9,1e9];values[16]=values[13]+values[15]
+if mode in ('projection_abundance_restore', 'projection_abundance_drift', 'projection_abundance_loss',
+            'projection_stale_density'):
+ # Mimic a trace-element density error inherited from the ordinary solve.
+ # The native follow-up may remove that error or introduce new drift.
+ factor=1.0
+ if spike:factor=1.0007
+ elif mode=='projection_abundance_loss':factor=.9998
+ elif mode=='projection_abundance_drift' or (mode=='projection_abundance_restore' and iteration==4):
+  factor=.99998
+ values[20:22]=[5e8*factor,5e8*factor]
+ values[22]=values[19]+values[21]
 def pack(items):
  b=struct.pack('<'+str(len(items))+'d',*items)
  return b+bytes(size-len(b))
@@ -63,7 +74,7 @@ for name in ['POINT1','POINT2']:
 (p/'OUTGEN').write_text(out)
 (p/'MODEL').write_text((p/'MODEL').read_text()+'\nNative update '+str(time.time_ns())+'\n')
 (p/'MOD_SUM').write_text('Model Finalized on: '+str(time.time_ns())+'\n')
-(p/'RVTJ').write_text('ND: 5\nRadius\n6 5 4 3 2\nVelocity\n20 20 20 20 20\nTemperature\n1 1 1 1 1\nElectron density\n'+' '.join(str(values[i*6+4]) for i in range(5))+'\n')
+(p/'RVTJ').write_text('ND: 5\nRadius\n6 5 4 3 2\nVelocity\n20 20 20 20 20\nTemperature\n1 1 1 1 1\nElectron density\n'+' '.join(str(values[i*6+4]) for i in range(5))+'\nAtom Density\n'+' '.join(['1.2e10' if mode=='projection_stale_density' else '1.1e10']*5)+'\n')
 (p/'CORRECTION_SUM').write_text('NT=6\nDepth 100.0% 10.0% 1.0% 0.1% 0.01% 0.001% 0.0001%\n'+''.join(f'{d} 0 0 0 0 1 1 6\n' for d in range(1,6)))
 (p/'OBSFLUX').write_text('Normalized luminosity check (normalized by L[ND])\n1 1 1 1 1\n')
 (p/'MEANOPAC').write_text('Depth Tau(Ross)\n'+''.join(f'a {d} {50*d} '+' '.join(['1']*12)+'\n' for d in range(1,6)))
@@ -148,6 +159,42 @@ def test_insufficient_budget_does_not_mutate_checkpoint_guess(projection_workspa
     assert result['status']=='limit_reached',result
     assert not result['actions']
     assert propose_projection(model,3) is not None
+
+
+@pytest.mark.parametrize("mode,accepted,attempts", [
+    ("projection_abundance_restore", True, 3),
+    ("projection_abundance_drift", False, 3),
+    ("projection_abundance_loss", False, 2),
+    ("projection_stale_density", False, 2),
+])
+def test_projection_distinguishes_native_abundance_restoration_from_drift(projection_workspace, mode, accepted, attempts):
+    model, plan = projection_workspace
+    result = run_plan(plan(mode, max_attempts=3))
+    assert len(result["attempts"]) == attempts
+    proposal = result["actions"][0]["evidence"]["projection"]
+    if mode == "projection_stale_density":
+        assert "abundance_reference" not in proposal
+    else:
+        assert proposal["abundance_reference"]["starting_max_relative_error"] == pytest.approx(0.0007)
+        assert proposal["abundance_reference"]["starting_deviating_depths"] == [4]
+    if attempts == 3:
+        settling = result["attempts"][1]["population_projection_settling_check"]
+        assert settling["full_solve_requests"] == []
+        assert settling["physical_checks"]["element_density_max_relative_change"] == pytest.approx(0.00002)
+        assert settling["physical_checks"]["element_density_tolerance"] == pytest.approx(0.00007)
+    if accepted:
+        assert result["status"] == "limit_reached", result
+        verification = result["attempts"][-1]
+        assert verification["recovery_verified"] == "localized_population_projection"
+        checks = verification["population_projection_check"]["physical_checks"]
+        assert checks["element_density_max_relative_change"] < 1e-14
+        assert checks["element_density_tolerance"] == 1e-6
+        assert checks["starting_element_density_max_relative_error"] == pytest.approx(0.0007)
+    else:
+        assert result["status"] == "needs_review"
+        assert "lost element abundance" in result["attempts"][-1]["validation_error"]
+        assert result["provisional_recovery_rolled_back"] == "localized_population_projection"
+        assert checkpoint_physics(model)["element_densities"]["2"][3] == pytest.approx(1.0007e9)
 
 
 def test_cancel_after_projection_rolls_back_the_entire_provisional_action(projection_workspace):

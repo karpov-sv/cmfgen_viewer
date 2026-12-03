@@ -7,6 +7,21 @@ from .control_files import control_occurrences
 from .parsers.common import parse_float_token
 
 
+def rvtj_vector(text, heading, nd):
+    matches = list(re.finditer(r"^[ \t]*" + re.escape(heading) + r"(?:[ \t][^\n]*)?\n", text, re.M | re.I))
+    if len(matches) != 1:
+        raise ValueError(f"Missing or duplicate RVTJ {heading} vector")
+    values = []
+    for token in text[matches[0].end():].split():
+        number = parse_float_token(token)
+        if number is None:
+            break
+        values.append(number)
+    if len(values) != nd or not all(math.isfinite(v) for v in values):
+        raise ValueError(f"Incomplete/nonfinite RVTJ {heading} vector")
+    return values
+
+
 def validate_rvtj_core(path, model_spec, *, finite_all=False):
     """Validate core vectors, not convergence or uncomputed diagnostics."""
     text = path.read_text()
@@ -20,17 +35,7 @@ def validate_rvtj_core(path, model_spec, *, finite_all=False):
     if finite_all and any(re.fullmatch(r"[+-]?(?:nan|inf(?:inity)?|\*{3,})", token, re.I) for token in text.split()):
         raise ValueError("Nonfinite/overflow values in RVTJ")
     for heading in ("Radius", "Velocity", "Temperature", "Electron density"):
-        matches = list(re.finditer(r"^\s*" + heading + r"(?:[ \t][^\n]*)?\n", text, re.M | re.I))
-        if len(matches) != 1:
-            raise ValueError(f"Missing or duplicate RVTJ {heading} vector")
-        values = []
-        for token in text[matches[0].end():].split():
-            number = parse_float_token(token)
-            if number is None:
-                break
-            values.append(number)
-        if len(values) != nd or not all(math.isfinite(v) for v in values):
-            raise ValueError(f"Incomplete/nonfinite RVTJ {heading} vector")
+        values = rvtj_vector(text, heading, nd)
         if heading != "Velocity" and any(v <= 0 for v in values):
             raise ValueError(f"Nonpositive RVTJ {heading} vector")
 

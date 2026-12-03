@@ -15,7 +15,9 @@ import tempfile
 import numpy as np
 
 from .checkpoint_health import RECORD_BYTES, WORDS_PER_RECORD, MAX_RECOVERY_CHECKPOINT_BYTES, _words
-from .checkpoint_physics import checkpoint_physics, compare_physics
+from .checkpoint_physics import (
+    ABUNDANCE_TOLERANCE, checkpoint_physics, compare_physics, nominal_abundance_reference,
+)
 from .runner_recipe import RunnerError, snapshot
 from .runner_restart import inspect_restart
 from .parsers.common import parse_float_token
@@ -244,7 +246,21 @@ def _projection_response(ctx, proposal, observed, attempts, *, settling=False):
     if settling and len(attempts) >= 2:
         raise RunnerError('Localized population settling exceeded two bounded batches')
     state = _state(ctx.model)
-    physics = compare_physics(proposal['physical_baseline'], state[0])
+    baseline = proposal['physical_baseline']
+    reference = proposal.get('abundance_reference')
+    if reference is not None:
+        baseline = {**baseline, 'element_densities': reference['element_densities']}
+        starting_error = reference['starting_max_relative_error']
+        # A clipped native correction can restore most pre-existing abundance
+        # drift before the next solve finishes restoring the nominal profile.
+        # Only uncredited settling can carry that residual forward.
+        tolerance = max(ABUNDANCE_TOLERANCE, min(1e-4, 0.1 * starting_error)) if settling else ABUNDANCE_TOLERANCE
+        physics = compare_physics(baseline, state[0], abundance_tolerance=tolerance)
+        physics['element_density_reference'] = reference['source']
+        physics['starting_element_density_max_relative_error'] = starting_error
+        physics['element_density_tolerance'] = tolerance
+    else:
+        physics = compare_physics(baseline, state[0])
     guard = guard_measurements(ctx.model, ctx.before)
     if not .5 <= guard['luminosity_min'] <= guard['luminosity_max'] <= 2:
         raise RunnerError('Localized population projection failed the luminosity guards')
@@ -404,6 +420,9 @@ def localized_population_projection(ctx):
     pair = _projection_failure_pair(ctx.evidence['records'], raw, proposal['reference_variables'])
     if pair is None:
         return None
+    reference = nominal_abundance_reference(ctx.model, proposal['physical_baseline'], state[2][:, -2])
+    if reference is not None:
+        proposal['abundance_reference'] = reference
     bound = [(ctx.evidence['records'][i], raw[i]) for i in pair]
     observed, attempts = [], []
     steps = (RecoveryStep('population_projection_full', 2,
@@ -411,7 +430,7 @@ def localized_population_projection(ctx):
     ground_cycle = (len(proposal['reference_variables']) >= 10 and
                     any(v['nonpositive_unlimited_variables'] == [proposal['reference_variables'][0]]
                         for r, v in bound))
-    if proposal['contrast'] < 100 or ground_cycle:
+    if proposal['contrast'] < 100 or ground_cycle or reference is not None:
         settling_observed, settling_attempts = [], []
         steps = (RecoveryStep('population_projection_settling', 2,
                               lambda c: _projection_response(c, proposal, settling_observed, settling_attempts,

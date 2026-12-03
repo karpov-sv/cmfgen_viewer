@@ -9,6 +9,10 @@ import numpy as np
 from .checkpoint_health import RECORD_BYTES, WORDS_PER_RECORD, _identity, _words
 from .runner_restart import inspect_restart
 from .runner_recipe import RunnerError
+from .runner_validation import rvtj_vector
+
+
+ABUNDANCE_TOLERANCE = 1e-6
 
 
 def checkpoint_physics(model):
@@ -63,13 +67,56 @@ def checkpoint_physics(model):
             'charge_relative_error':error}
 
 
-def compare_physics(before, after, *, fixed_temperature=False):
+def compare_physics(before, after, *, fixed_temperature=False, abundance_tolerance=ABUNDANCE_TOLERANCE):
     if before['geometry'] != after['geometry'] or before['element_densities'].keys() != after['element_densities'].keys():
         raise RunnerError('Population recovery changed geometry or atomic setup')
     error = max(float(np.max(np.abs(np.array(after['element_densities'][k])/v-1)))
                 for k,v in before['element_densities'].items())
-    if not np.isfinite(error) or error > 1e-6:
-        raise RunnerError('Population recovery lost element abundance')
+    if not np.isfinite(error) or error > abundance_tolerance:
+        raise RunnerError(f'Population recovery lost element abundance (maximum relative error {error:.6g})')
     if fixed_temperature and before['temperature'] != after['temperature']:
         raise RunnerError('Fixed-temperature population bootstrap changed temperature')
     return {'element_density_max_relative_change':error, 'charge_relative_error':after['charge_relative_error']}
+
+
+def nominal_abundance_reference(model, baseline, electron_density):
+    """Infer a fixed composition only when the matching RVTJ anchors clean layers.
+
+    Native RVTJ Atom Density is POP_ATOM (the prescribed density), independent
+    of the summed saved populations. MAJOR scaling can leave small departures
+    from that composition even on a fixed grid.
+    """
+    path = model/'RVTJ'
+    nd = len(electron_density)
+    try:
+        if path.is_symlink() or path.stat().st_size > 16 * 1024**2:
+            return None
+        text = path.read_text()
+        vectors = {'Radius': baseline['geometry'][:nd],
+                   'Velocity': baseline['geometry'][nd:2*nd],
+                   'Temperature': baseline['temperature'],
+                   'Electron density': electron_density}
+        for heading, values in vectors.items():
+            if not np.allclose(rvtj_vector(text, heading, nd), values, rtol=1e-7, atol=0):
+                return None
+        density = np.array(rvtj_vector(text, 'Atom Density', nd))
+    except (OSError, ValueError):
+        return None
+    if np.any(density <= 0):
+        return None
+    keys = list(baseline['element_densities'])
+    totals = np.array([baseline['element_densities'][key] for key in keys])
+    fractions = np.median(totals/density, axis=1)
+    if not np.isfinite(fractions).all() or np.any(fractions <= 0) or abs(fractions.sum()-1) > ABUNDANCE_TOLERANCE:
+        return None
+    nominal = fractions[:, None] * density
+    errors = np.max(np.abs(totals/nominal-1), axis=0)
+    deviating = np.flatnonzero(errors > ABUNDANCE_TOLERANCE)
+    # Allow one discrepant layer on short grids and at most 10% otherwise.
+    # This cannot justify a global density or abundance change.
+    if nd < 3 or not 0 < len(deviating) <= max(1, nd//10) or float(errors.max()) > 1e-3:
+        return None
+    return {'source': 'RVTJ Atom Density and unaffected binary checkpoint layers',
+            'element_densities': dict(zip(keys, nominal.tolist())),
+            'starting_max_relative_error': float(errors.max()),
+            'starting_deviating_depths': (deviating+1).tolist()}
