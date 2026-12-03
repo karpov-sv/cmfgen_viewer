@@ -189,7 +189,13 @@ def test_pending_diagnoses_missing_full_steps_and_temperature_cycles(tmp_path):
           'full_iterations':0, 'raw_temperature_steps':[], 'temperatures':[]}
     ctx=Context(tmp_path,'success',{}, {},{},base,[base]*3,'population_full',[],'')
     assert 'No variable-temperature' in pending_verification_check(ctx).reason
-    history=[{**base,'full_iterations':1,'raw_temperature_steps':[[v,0,0]]} for v in (1,-1,1)]
+    history = []
+    with (tmp_path/'STEQ_VALS').open('wb') as log:
+        for iteration, value in enumerate((1, -1, 1), 1):
+            start = log.tell()
+            log.write(f' STEQ SOLUTION ARRAY\n3( 1)# {-value/100} 0 0\n'.encode())
+            history.append({**base, 'full_iterations': 1, 'records': [{'global_iteration': iteration}],
+                            'checkpoint': iteration, 'solution_start_offset': start, 'solution_end_offset': log.tell()})
     from dataclasses import replace
     decision=pending_verification_check(replace(ctx,evidence=history[-1],history=history))
     assert decision.kind=='stop' and 'sign-alternating' in decision.reason

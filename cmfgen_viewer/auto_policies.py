@@ -11,7 +11,8 @@ import math
 import re
 from typing import Callable
 
-from .auto_diagnostics import control_value, number, oscillating_region, recovery_action
+from .auto_diagnostics import (control_value, is_full_solve, number, recent_accepted_batches, recent_full_solves,
+                               recent_temperature_steps, recovery_action, temperature_cycle)
 from .auto_hydro import bridge_evidence, enabled, guard_measurements, revisions
 from .control_files import control_occurrences
 from .model_initialization import lte_initialization_controls
@@ -79,6 +80,7 @@ class Context:
     remaining_iterations: int = 0
     remaining_attempts: int = 0
     prior_actions: list = field(default_factory=list)
+    diagnostic_only: bool = False
 
 
 @dataclass(frozen=True)
@@ -356,10 +358,7 @@ def _matrix(reason, next_phase='iterate'):
                     caches=('BAMAT', 'BAMATPNT'))
 
 
-def relaxation_changes(model, evidence, history):
-    region = oscillating_region(evidence, history)
-    if region is None:
-        return None
+def relaxation_changes(model, evidence, region):
     if control_value(model, 'VADAT', 'SCALE_OPT', '').upper() != 'MAJOR':
         raise RunnerError('Measured oscillation requires review: automatic relaxation supports SCALE_OPT=MAJOR only')
     adjustment = model/'ADJUST_CORRECTIONS'
@@ -384,27 +383,58 @@ def relaxation_changes(model, evidence, history):
 
 
 def _oscillation(ctx):
-    if ctx.evidence.get('hydro_revisions'):
-        return None  # This batch can contain temperature vectors on different grids.
-    changes = relaxation_changes(ctx.model, ctx.evidence, ctx.history)
-    if changes:
-        return Decision('action', 'Persistent localized sign-alternating temperature requests; '
+    from .auto_recovery import guard_imported_temperature_remedy
+    cycle = temperature_cycle(ctx.model, ctx.evidence, ctx.history, raw_only=ctx.diagnostic_only)
+    if not cycle:
+        return None
+    changes = relaxation_changes(ctx.model, ctx.evidence, cycle['oscillating_depths'])
+    decision = Decision('action', 'Persistent localized sign-alternating temperature requests; '
                         'restore the pre-relaxation cap so RELAX can act',
-                        action='relaxation', changes=changes)
+                        action='relaxation', changes=changes, evidence=cycle)
+    return guard_imported_temperature_remedy(ctx, decision)
 
 
-def _progress(ctx, *, full_only=True):
-    if len(ctx.history) < 3:
-        return None
-    window = ctx.history[-3:]
-    if any(h.get('hydro_revisions') or h.get('checkpoint_updates') or h.get('source_changed') or h.get('ng_accelerations') for h in window):
-        return None
-    grids = [(h.get('counts', {}).get('nt'), h.get('counts', {}).get('nd')) for h in window]
-    if any(None in grid for grid in grids) or len(set(grids)) != 1:
-        return None
-    records = [next((r for r in reversed(h.get('records', []))
-                     if not full_only or (not r.get('lambda_iteration') and not r.get('temperature_fixed'))), {})
-               for h in window]
+_STALL_SOLVES = 9
+
+
+def stall_window(ctx):
+    batches = recent_accepted_batches(ctx.evidence, ctx.history, limit=_STALL_SOLVES)
+    return batches, recent_full_solves(batches, limit=_STALL_SOLVES)
+
+
+def _progress(ctx, *, full_only=True, repeating_fallback=False):
+    rolling = full_only and not repeating_fallback
+    if rolling:
+        batches, records = stall_window(ctx)
+        if len(records) != _STALL_SOLVES:
+            return None
+        iterations = [r['global_iteration'] for r in records]
+        checkpoints = [h for h in batches if h['checkpoint'] >= iterations[0]][-3:]
+        vectors = recent_temperature_steps(ctx.model, batches, limit=_STALL_SOLVES)
+        thermal = [max(abs(v) for v in vector) for _, vector in vectors]
+        if [iteration for iteration, _ in vectors] != iterations:
+            thermal = []
+    else:
+        checkpoints = recent_accepted_batches(ctx.evidence, ctx.history, limit=3)
+        if len(checkpoints) < 3:
+            return None
+        if repeating_fallback:
+            # Provisional verification can compare like phases of a repeated
+            # native fallback schedule before a contiguous full window exists.
+            schedules = [tuple((bool(r.get('lambda_iteration')), bool(r.get('temperature_fixed')))
+                               for r in h['records']) for h in checkpoints]
+            full = (False, False)
+            if len(set(schedules)) != 1 or full not in schedules[0] or all(mode == full for mode in schedules[0]):
+                return None
+            records = [next(r for r in reversed(h['records']) if is_full_solve(r)) for h in checkpoints]
+        else:
+            records = [h['records'][-1] for h in checkpoints]
+        tails = [h['raw_temperature_steps'][-1] for h in checkpoints if h.get('raw_temperature_steps')]
+        thermal = []
+        if len(tails) == len(records) and all(
+                len(row) == ctx.evidence['counts']['nd'] and
+                all(isinstance(v, (int, float)) and math.isfinite(v) for v in row) for row in tails):
+            thermal = [max(abs(v) for v in row) for row in tails]
 
     def valid(values):
         return all(isinstance(v, (int, float)) and math.isfinite(v) and v >= 0 for v in values)
@@ -421,18 +451,14 @@ def _progress(ctx, *, full_only=True):
                   for key in ('maximum_increase_percent', 'maximum_decrease_percent')}
         if not all(valid(values) for values in trends.values()):
             return None
-    thermal = [h.get('raw_temperature_steps', []) for h in window]
-    if all(vectors and len(vectors[-1]) == h['counts']['nd'] and
-           all(isinstance(v, (int, float)) and math.isfinite(v) for v in vectors[-1])
-           for h, vectors in zip(window, thermal)):
-        trends['raw_temperature_maximum_percent'] = [max(abs(v) for v in vectors[-1])
-                                                     for vectors in thermal]
+    if thermal and valid(thermal):
+        trends['raw_temperature_maximum_percent'] = thermal
     # Counts describe the final solve, which may be a lambda step. Only
     # compare them when those final solves have the same iteration mode.
     modes = {(h['records'][-1].get('lambda_iteration', False),
-              h['records'][-1].get('temperature_fixed', False)) for h in window}
-    if len(modes) == 1:
-        totals = [h['counts']['totals'] for h in window]
+              h['records'][-1].get('temperature_fixed', False)) for h in checkpoints}
+    if len(checkpoints) >= 2 and len(modes) == 1:
+        totals = [h['counts']['totals'] for h in checkpoints]
         for label in sorted(set.intersection(*(set(t) for t in totals))):
             values = [t[label] for t in totals]
             if float(label.removesuffix('%')) >= ctx.evidence['epsilon_percent'] and valid(values):
@@ -442,19 +468,28 @@ def _progress(ctx, *, full_only=True):
             values = [r.get(key) for r in records]
             if valid(values):
                 trends[key] = values
-    # Slow but consistent decay is progress, even when less than 10% per
-    # batch. Do not interrupt it merely because convergence needs patience.
-    improving = [key for key, values in trends.items()
-                 if all(b < a for a, b in zip(values, values[1:])) or
-                 min(values[1:]) < 0.98 * values[0]]
+    def improving(values):
+        return (len(values) >= 3 and all(b < a for a, b in zip(values, values[1:]))) or min(values[1:]) < .98 * values[0]
+
+    # Compare both envelopes in equal groups of consecutive solves. A phase
+    # sampled at a batch endpoint can hide progress elsewhere in that batch.
+    groups = {key: [values[i:i+3] for i in range(0, _STALL_SOLVES, 3)]
+              for key, values in trends.items() if rolling and not key.startswith('count_above_')}
+    lows = {**trends, **{key: [min(group) for group in blocks] for key, blocks in groups.items()}}
+    highs = {key: [max(group) for group in blocks] for key, blocks in groups.items()}
     evidence = {'saturated_solver_metric': saturated,
                 'solver_maximum_changes': recent, 'correction_trends': trends,
-                'improving_diagnostics': improving}
+                'improving_diagnostics': [key for key, values in lows.items()
+                                          if improving(values) or (key in highs and improving(highs[key]))]}
+    if rolling:
+        evidence.update(stall_iterations=iterations, correction_comparisons=lows,
+                        upper_correction_comparisons=highs,
+                        count_checkpoints=[h['checkpoint'] for h in checkpoints])
     return evidence
 
 
-def _stall(ctx):
-    evidence = _progress(ctx)
+def _stall(ctx, *, repeating_fallback=False):
+    evidence = _progress(ctx, repeating_fallback=repeating_fallback)
     if evidence is None:
         return None
     if evidence['improving_diagnostics']:
@@ -486,13 +521,15 @@ def _fixed(ctx):
 
 def pending_verification_check(ctx):
     """Diagnose a provisional sequence without nesting another recovery recipe."""
-    vectors = [v for h in ctx.history for v in h.get('raw_temperature_steps', [])]
-    cycle_ctx = replace(ctx, evidence={**ctx.evidence, 'raw_temperature_steps': vectors[-5:]})
     for check in (_fixed, _oscillation, _stall):
-        decision = check(cycle_ctx if check is _oscillation else ctx)
+        decision = check(ctx)
         if decision and decision.kind in {'stop', 'action'}:
             return replace(decision, kind='stop', action='', changes={},
                            reason='Provisional verification cannot progress safely: ' + decision.reason)
+    repeat = _stall(ctx, repeating_fallback=True)
+    if repeat and repeat.kind in {'stop', 'action'}:
+        return replace(repeat, kind='stop', action='', changes={},
+                       reason='Provisional verification repeatedly falls back and has stalled: ' + repeat.reason)
     return None
 
 
@@ -521,19 +558,19 @@ POLICIES = (
     Policy('ray_refinement', 5, 'failure', 'Negative-luminosity coarse-ray recovery with guarded verification', ray_refinement, 1),
     Policy('verified_convergence', 3, 'success', 'Independent fresh-Jacobian acceptance with a stable source and restoration of starting BA reuse', _verified),
     Policy('verify_candidate', 2, 'success', 'Fresh-Jacobian verification of a numerical candidate', _candidate),
-    Policy('superlevel_temperature', 2, 'success', 'Superlevel temperature coupling before oscillation damping', temperature_coupling, 1),
+    Policy('superlevel_temperature', 3, 'success', 'Superlevel temperature coupling before oscillation damping', temperature_coupling, 1),
     Policy('localized_population_projection', 7, 'success', 'Conservative repair of a diagnosed isolated ionization spike with full native verification', localized_population_projection, 1),
-    Policy('population_bootstrap', 7, 'success', 'Bounded fixed-T Lambda population recovery and full verification', population_bootstrap, 1),
+    Policy('population_bootstrap', 8, 'success', 'Bounded fixed-T Lambda population recovery and full verification', population_bootstrap, 1),
     Policy('ng_cadence', 1, 'success', 'Contiguous batches permitting the first native Ng acceleration', ng_cadence, 1),
     Policy('global_ng', 3, 'success', 'Positive global or coupled secant extrapolation for a deep thermal stall, with six ordinary full solves and provisional rollback', global_ng_trial, 3),
     Policy('bounded_ng', 2, 'success', 'One bounded rejected-Ng fallback with six full solves and provisional rollback', bounded_ng_trial, 1),
     Policy('population_relaxation', 5, 'success', 'Guarded half-relaxation for measured small population cycles', population_relaxation, 1),
-    Policy('local_relaxation', 2, 'success', 'Measured localized temperature oscillation damping', _oscillation, 2),
+    Policy('local_relaxation', 3, 'success', 'Measured localized temperature oscillation damping', _oscillation, 2),
     Policy('relaxation_release', 2, 'success', 'Gradually release automatic damping through guarded trials', relaxation_release, 3),
     Policy('ba_reuse_trial', 4, 'success', 'Guarded one-iteration BA reuse after healthy progress or a deep thermal slow tail', ba_reuse_trial, 1),
-    Policy('stalled_transfer_refinement', 4, 'success', 'Guarded formal and moment refinement for a small fresh-matrix stall', stalled_transfer_refinement, 1),
-    Policy('stalled_corrections', 3, 'success', 'Fresh-matrix test for a stalled correction sequence', _stall, 1),
-    Policy('fixed_temperature', 3, 'success', 'Detect absence of temperature-varying full steps', _fixed),
+    Policy('stalled_transfer_refinement', 5, 'success', 'Guarded formal and moment refinement for a small fresh-matrix stall', stalled_transfer_refinement, 1),
+    Policy('stalled_corrections', 4, 'success', 'Fresh-matrix test for a stalled correction sequence', _stall, 1),
+    Policy('fixed_temperature', 4, 'success', 'Detect absence of temperature-varying full steps', _fixed),
 )
 
 

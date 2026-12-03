@@ -95,45 +95,64 @@ def correction_counts(model):
                                              for i, label in enumerate(labels)}}
 
 
-def raw_temperature_steps(path, offset, nt, nd):
+_SOLUTION_LOG_LIMIT = 128 * 1024**2
+_SOLUTION_TRANSITIONS = ('hydro_revisions', 'ng_accelerations', 'checkpoint_updates', 'source_changed')
+
+
+def raw_temperature_steps(path, offset, nt, nd, *, end=None, expected=None, keep=8):
     """Stream only new solution sections; bound work for pathological huge logs."""
     if not path.is_file():
         return []
     size = path.stat().st_size
+    if expected is not None and (type(end) is not int or not 0 <= offset < end <= size):
+        return []
+    end = size if end is None else end
     offset = offset if offset <= size else 0
-    start = max(offset, size - 128 * 1024 * 1024)
-    result = deque(maxlen=8)
+    start = max(offset, end - _SOLUTION_LOG_LIMIT)
+    result = deque(maxlen=keep)
     current = None
+    completed = 0
     prefix = str(nt).encode() + b'('
     with path.open('rb') as stream:
         if start:
             stream.seek(start - 1)
             if stream.read(1) != b'\n':
-                stream.readline()  # Discard a partial line only.
-        else:
-            stream.seek(0)
-        for line in stream:
+                if expected is not None:
+                    return []
+                stream.readline(end - start)
+        position = stream.tell()
+        while position < end:
+            line = stream.readline(end - position)
+            if not line or (expected is not None and not line.endswith(b'\n')):
+                return []
+            position += len(line)
             if line.strip() == b'STEQ SOLUTION ARRAY':
+                if expected is not None and current is not None:
+                    return []
                 current = [None] * nd
-            elif current is not None and line.lstrip().startswith(prefix):
+            elif (current is not None or expected is not None) and line.lstrip().startswith(prefix):
                 m = re.match(rb'\s*\d+\(\s*(\d+)\)#\s*(.*)', line)
                 if not m:
                     continue
+                if current is None:
+                    return []
                 index = int(m[1]) - 1
                 values = [parse_float_token(t.decode()) for t in m[2].split()]
-                if index < 0 or index + len(values) > nd or any(v is None or not math.isfinite(v) for v in values):
+                if (index < 0 or not values or index + len(values) > nd or
+                        any(v is None or not math.isfinite(v) for v in values) or
+                        (expected is not None and any(v is not None for v in current[index:index+len(values)]))):
+                    if expected is not None:
+                        return []
                     current = None
                     continue
                 current[index:index+len(values)] = [-100 * v for v in values]
                 if all(v is not None for v in current):
                     result.append(current)
+                    completed += 1
                     current = None
+    if expected is not None and (current is not None or completed != expected):
+        return []
     return list(result)
-
-
-
-_SOLUTION_LOG_LIMIT = 128 * 1024**2
-_SOLUTION_TRANSITIONS = ('hydro_revisions', 'ng_accelerations', 'checkpoint_updates', 'source_changed')
 
 
 def _population_solutions(path, start, end, nt, nd, *, expected=None, keep=3):
@@ -221,6 +240,47 @@ def population_cycle(path, offset, nt, nd, epsilon):
     start = max(offset, size - _SOLUTION_LOG_LIMIT)
     recent = _population_solutions(path, start, size, nt, nd)
     return _measure_population_cycle(recent, nt, nd, epsilon)
+
+
+def recent_accepted_batches(evidence, history, *, limit):
+    """Return successive accepted batches ending at the selected checkpoint."""
+    counts = evidence.get('counts', {})
+    grid = counts.get('nt'), counts.get('nd')
+    if None in grid:
+        return []
+    batches = []
+    checkpoint = evidence.get('checkpoint')
+    for batch in (evidence, *reversed(history[-limit:])):
+        if batches and batch is evidence:
+            continue
+        rows = batch.get('records', [])
+        counters = [row.get('global_iteration') for row in rows]
+        if (type(checkpoint) is not int or not counters or
+                counters != list(range(checkpoint-len(counters)+1, checkpoint+1)) or
+                batch.get('checkpoint') != checkpoint or
+                any(batch.get(key) for key in _SOLUTION_TRANSITIONS) or
+                tuple(batch.get('counts', {}).get(key) for key in ('nt', 'nd')) != grid):
+            break
+        batches.append(batch)
+        checkpoint -= len(counters)
+        if len(batches) == limit:
+            break
+    return batches[::-1]
+
+
+def is_full_solve(record):
+    return not record.get('lambda_iteration') and not record.get('temperature_fixed')
+
+
+def recent_full_solves(batches, *, limit):
+    """Take a consecutive suffix that never crosses a native fallback."""
+    rows = []
+    for batch in reversed(batches):
+        for row in reversed(batch['records']):
+            if len(rows) == limit or not is_full_solve(row):
+                return rows[::-1]
+            rows.append(row)
+    return rows[::-1]
 
 
 def recent_solution_batches(evidence, history):
@@ -395,6 +455,60 @@ def _assess_outputs(model, solution_offset, requested, hydro_revisions, started,
             'quality': quality}
 
 
+def recent_temperature_steps(model, batches, *, limit=5):
+    """Bind the final full temperature requests to their exact raw log ranges."""
+    path = model/'STEQ_VALS'
+    if not batches or not path.is_file():
+        return []
+    nd, nt = (batches[-1]['counts'][key] for key in ('nd', 'nt'))
+    end = size = path.stat().st_size
+    result = []
+    for batch in reversed(batches):
+        start = batch.get('solution_start_offset')
+        if (type(start) is not int or
+                not max(0, size - _SOLUTION_LOG_LIMIT) <= start < end or
+                batch.get('solution_end_offset', end) != end):
+            break
+        rows = batch['records']
+        full = recent_full_solves([batch], limit=limit-len(result))
+        if not full:
+            break
+        vectors = raw_temperature_steps(path, start, nt, nd, end=end, expected=len(rows), keep=len(full))
+        if len(vectors) != len(full):
+            break
+        result[:0] = [(row['global_iteration'], vector) for row, vector in zip(full, vectors)]
+        if len(result) == limit or len(full) < len(rows):
+            break
+        end = start
+    return result
+
+
+def temperature_cycle(model, evidence, history, *, raw_only=False):
+    batches = recent_accepted_batches(evidence, history, limit=5)
+    if not batches:
+        return None
+    measured = recent_temperature_steps(model, batches)
+    nd = evidence['counts']['nd']
+    if len(measured) >= 3:
+        iterations, vectors = zip(*measured)
+        region = _oscillating_depths(vectors, nd, evidence['epsilon_percent'], localized_only=True)
+        if region:
+            start, end = region
+            return {'oscillating_depths': region, 'temperature_iterations': list(iterations),
+                    'raw_temperature_peak_percent': max(abs(v) for v in vectors[-1][start-1:end])}
+    elif (not raw_only and len(batches) >= 4 and
+          all(is_full_solve(row) for batch in batches[-4:] for row in batch['records'])):
+        profiles = [e.get('temperatures', []) for e in batches[-4:]]
+        if all(len(row) == nd and all(isinstance(v, (int, float)) and math.isfinite(v) and v > 0
+                                      for v in row) for row in profiles):
+            vectors = [[100*(b/a-1) for a,b in zip(prev, cur)]
+                       for prev, cur in zip(profiles, profiles[1:])]
+            region = _oscillating_depths(vectors, nd, evidence['epsilon_percent'], localized_only=True)
+            if region:
+                return {'oscillating_depths': region}
+    return None
+
+
 def oscillating_region(evidence, history, *, localized_only=True):
     """Locate a persistent cycle, excluding already shrinking modes."""
     nd = evidence['counts']['nd']
@@ -404,12 +518,16 @@ def oscillating_region(evidence, history, *, localized_only=True):
         if len(profiles) >= 4 and all(len(t) == nd for t in profiles):
             vectors = [[100*(b/a-1) for a,b in zip(prev, cur)]
                        for prev,cur in zip(profiles, profiles[1:])]
+    return _oscillating_depths(vectors, nd, evidence['epsilon_percent'], localized_only=localized_only)
+
+
+def _oscillating_depths(vectors, nd, epsilon, *, localized_only):
     affected = []
     if len(vectors) >= 3:
         for depth in range(nd):
             values = [v[depth] for v in vectors]
             flips = sum(a*b < 0 for a,b in zip(values, values[1:]))
-            if (flips >= 2 and min(abs(v) for v in values[-3:]) > max(evidence['epsilon_percent'], 0.05)
+            if (flips >= 2 and min(abs(v) for v in values[-3:]) > max(epsilon, 0.05)
                     and abs(values[-1]) >= 0.6 * abs(values[0])):
                 affected.append(depth+1)
     if affected and (not localized_only or max(affected)-min(affected)+1 <= max(1, nd//3)):

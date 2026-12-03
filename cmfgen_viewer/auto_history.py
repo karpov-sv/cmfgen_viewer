@@ -12,6 +12,7 @@ from .runner_restart import read_pointer
 
 NAME = 'auto-history.json'
 LIMIT = 8*1024**2
+ACCEPTED_BATCH_LIMIT = 9  # Keep a nine-solve stall window even after single-solve runs.
 STATE = ('SCRTEMP', 'POINT1', 'POINT2', 'MODEL', 'RVTJ', 'MOD_SUM',
          'CORRECTION_SUM')
 DIAGNOSTICS = ('OUTGEN', 'OBSFLUX', 'MEANOPAC', 'MOM_J_ERRORS')
@@ -91,7 +92,7 @@ def _read(path):
 
 def _history(rows, checkpoint):
     """Validate chronological accepted batches; transitions are hard boundaries."""
-    if not isinstance(rows, list) or len(rows) > 8:
+    if not isinstance(rows, list) or len(rows) > ACCEPTED_BATCH_LIMIT:
         raise RunnerError('Malformed restart history')
     previous = None
     result = []
@@ -170,7 +171,7 @@ def save(model, plan, history, actions, journal):
     if parent.is_symlink() or (parent/NAME).is_symlink():
         raise RunnerError('Unsafe restart-history destination')
     checkpoint = read_pointer(model/'POINT1')['iterations']
-    rows = _history(history[-8:], checkpoint)
+    rows = _history(history[-ACCEPTED_BATCH_LIMIT:], checkpoint)
     compact_actions = [{k: a[k] for k in ('policy_id', 'evidence', 'trial_outcome') if k in a}
                        for a in actions if a.get('policy_id') == 'global_ng']
     # Only the starting counter is needed for a cooldown, not the seed descriptor.
@@ -274,7 +275,7 @@ def _legacy(model, plan, *, exclude=None):
             rows.append(e)
             if entry.get('decision', {}).get('kind') == 'action':
                 rows = []
-        rows = _history(rows[-8:], checkpoint)
+        rows = _history(rows[-ACCEPTED_BATCH_LIMIT:], checkpoint)
         for e in rows:
             e['solution_start_offset'] = None  # Old raw logs may include discarded attempts.
             e['solution_end_offset'] = None

@@ -23,6 +23,21 @@ def _evidence(*, increase=1000, decrease=2000, temperature=200, count=50):
 
 def _context(model, history, *, fresh=True):
     (model/'VADAT').write_text(f"{0 if fresh else 2} [N_FIX_BA]\n0 [FIX_BA]\nMAJOR [SCALE_OPT]\n")
+    iteration = 0
+    with (model/'STEQ_VALS').open('wb') as log:
+        for batch in history:
+            batch['solution_start_offset'] = log.tell()
+            rows = batch['records']
+            if len(rows) == 1:
+                rows = [rows[0].copy() for _ in range(3)]
+            for record in rows:
+                iteration += 1
+                record['global_iteration'] = iteration
+                if 'counts' in batch:
+                    nt = batch['counts']['nt']
+                    raw = ' '.join(str(-v/100) for v in batch['raw_temperature_steps'][-1])
+                    log.write(f' STEQ SOLUTION ARRAY\n{nt}( 1)# {raw}\n'.encode())
+            batch.update(records=rows, checkpoint=iteration, solution_end_offset=log.tell())
     return policies.Context(model, 'success', {}, {}, {}, history[-1], history, 'iterate', [], '')
 
 
@@ -42,7 +57,7 @@ def test_saturated_metric_cannot_hide_uncapped_progress(tmp_path, diagnostic, va
     assert decision.policy_id == 'stalled_corrections'
     assert decision.evidence['saturated_solver_metric']
     assert decision.evidence['improving_diagnostics']
-    assert decision.evidence['solver_maximum_changes'] == [1e7]*3
+    assert decision.evidence['solver_maximum_changes'] == [1e7]*9
 
 
 @pytest.mark.parametrize('fresh,kind', [(True, 'stop'), (False, 'action')])
@@ -70,13 +85,40 @@ def test_saturation_without_valid_raw_extrema_cannot_prove_a_stall(tmp_path, bad
 
 
 def test_counts_from_different_final_iteration_modes_cannot_show_progress(tmp_path):
-    history = [_evidence(count=count) for count in [50, 40, 30]]
+    history = [_evidence(count=count) for count in [50, 30, 30, 30]]
     history[0]['records'].append({'lambda_iteration': True, 'temperature_fixed': True})
 
     decision, _ = policies.choose(_context(tmp_path, history))
 
     assert decision.kind == 'stop'
-    assert not any(key.startswith('count_above_') for key in decision.evidence['correction_trends'])
+    assert decision.evidence['correction_trends']['count_above_100.0%'] == [30, 30, 30]
+    assert history[0]['checkpoint'] not in decision.evidence['count_checkpoints']
+
+
+def test_stall_window_sees_progress_between_equal_batch_endpoints(tmp_path):
+    history = [_evidence() for _ in range(3)]
+    for batch, trough in zip(history, [1900, 1700, 1500]):
+        base = batch['records'][0]
+        batch['records'] = [base.copy(), {**base, 'maximum_decrease_percent': trough}, base.copy()]
+
+    decision, _ = policies.choose(_context(tmp_path, history))
+
+    assert decision.kind == 'continue'
+    assert decision.evidence['stall_iterations'] == list(range(1, 10))
+    assert decision.evidence['correction_comparisons']['maximum_decrease_percent'] == [1900, 1700, 1500]
+
+
+def test_stall_window_sees_shrinking_peaks_when_lows_are_unchanged(tmp_path):
+    history = [_evidence() for _ in range(3)]
+    for batch, peak in zip(history, [4000, 3800, 3500]):
+        base = batch['records'][0]
+        batch['records'] = [base.copy(), {**base, 'maximum_decrease_percent': peak}, base.copy()]
+
+    decision, _ = policies.choose(_context(tmp_path, history))
+
+    assert decision.kind == 'continue'
+    assert decision.evidence['correction_comparisons']['maximum_decrease_percent'] == [2000]*3
+    assert decision.evidence['upper_correction_comparisons']['maximum_decrease_percent'] == [4000, 3800, 3500]
 
 
 def test_counts_below_convergence_tolerance_do_not_mask_a_plateau(tmp_path):

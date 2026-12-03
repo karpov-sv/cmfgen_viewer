@@ -3,7 +3,8 @@ import math
 from pathlib import Path
 import re
 
-from .auto_diagnostics import control_value, number, oscillating_region
+from .auto_diagnostics import (control_value, number, recent_accepted_batches,
+                               recent_temperature_steps, temperature_cycle)
 from .auto_hydro import enabled, structure_fixed
 from .parsers.common import parse_float_token
 from .runner_recipe import RunnerError, snapshot
@@ -23,15 +24,55 @@ def repaired_runtime(plan, *, minimum=MINIMUM_PATCH_REVISION):
 def temperature_coupling(ctx):
     from .auto_policies import Decision
     value = control_value(ctx.model, 'VADAT', 'INCL_dSLdT', 'F', exact_key=True)
-    if (ctx.evidence.get('hydro_revisions') or value.upper().strip('.') in {'T', 'TRUE'} or
-            not oscillating_region(ctx.evidence, ctx.history)):
+    if value.upper().strip('.') in {'T', 'TRUE'}:
         return None
-    return Decision('action', 'Persistent temperature cycle with superlevel temperature derivatives disabled; '
+    cycle = temperature_cycle(ctx.model, ctx.evidence, ctx.history, raw_only=ctx.diagnostic_only)
+    if not cycle:
+        return None
+    decision = Decision('action', 'Persistent temperature cycle with superlevel temperature derivatives disabled; '
                     'enable INCL_dSLdT and recompute BA before considering damping',
                     action='superlevel_temperature',
                     changes={'VADAT': {'INCL_DSLDT': 'T', 'COMP_BA': 'T', 'N_FIX_BA': '0', 'FIX_BA': '0.0'}},
-                    caches=('BAMAT', 'BAMATPNT'),
-                    evidence={'oscillating_depths': oscillating_region(ctx.evidence, ctx.history)})
+                    caches=('BAMAT', 'BAMATPNT'), evidence=cycle)
+    return guard_imported_temperature_remedy(ctx, decision)
+
+
+def guard_imported_temperature_remedy(ctx, decision):
+    """Require a physical baseline and a measured local response to imported corrections."""
+    if not ctx.diagnostic_only or not structure_fixed(ctx.model) or not repaired_runtime(ctx.native_plan):
+        return decision
+    from dataclasses import replace
+    from .auto_hydro import guard_measurements
+    from .auto_policies import RecoveryStep
+    from .checkpoint_physics import checkpoint_physics, compare_physics
+    try:
+        physical = checkpoint_physics(ctx.model)
+        compare_physics(physical, physical)
+        guard = guard_measurements(ctx.model, ctx.before)
+    except (OSError, ValueError):
+        return decision
+    if not .5 <= guard['luminosity_min'] <= guard['luminosity_max'] <= 2:
+        return decision
+    start, end = decision.evidence['oscillating_depths']
+
+    def verify(check):
+        _full_check(check)
+        stable = recent_accepted_batches(check.evidence, [], limit=1)
+        vectors = recent_temperature_steps(check.model, stable, limit=2)
+        physics = compare_physics(physical, checkpoint_physics(check.model))
+        observed = guard_measurements(check.model, check.before)
+        if (len(vectors) != 2 or not .5 <= observed['luminosity_min'] <= observed['luminosity_max'] <= 2):
+            raise RunnerError('Temperature remedy lacks two bounded full temperature requests or guarded luminosities')
+        peaks = [max(abs(v) for v in vector[start-1:end]) for _, vector in vectors]
+        if max(peaks) >= decision.evidence['raw_temperature_peak_percent']:
+            raise RunnerError('Temperature remedy did not reduce the raw request in the affected layers')
+        return {'temperature_remedy_check': {'raw_temperature_peaks_percent': peaks,
+                                             'physical_checks': physics, 'guard': observed}}
+
+    changes = {**decision.changes, 'VADAT': {
+        **decision.changes.get('VADAT', {}), 'COMP_BA': 'T', 'N_FIX_BA': '0', 'FIX_BA': '0.0'}}
+    return replace(decision, changes=changes, caches=('BAMAT', 'BAMATPNT'),
+                   steps=(RecoveryStep(f'{decision.action}_check', 3, verify),))
 
 
 def _luminosity(model):
@@ -163,16 +204,28 @@ def _population_full_check(ctx):
 
 
 def population_bootstrap(ctx):
-    from .auto_policies import Decision, Declined, RecoveryStep
-    full = ctx.evidence.get('records', [])
+    batches = recent_accepted_batches(ctx.evidence, ctx.history, limit=2)
+    records = [row for batch in batches for row in batch['records']][-2:]
+
+    def mode(row):
+        return bool(row.get('lambda_iteration')), bool(row.get('temperature_fixed'))
+
     def increased(r, limit):
         value = r.get('maximum_increase_percent')
         return r.get('ba_computed') and _finite(value) and value >= limit
-    extreme = (len(full) >= 2 and all(increased(r, 1e7)
-                                     for r in full[-2:]))
-    extreme = extreme or (full and increased(full[-1], 1e12))
-    if ctx.evidence.get('hydro_revisions') or not extreme:
+
+    if not records:
         return None
+    if increased(records[-1], 1e12):
+        records = records[-1:]
+    elif (len(records) < 2 or mode(records[0]) != mode(records[1]) or
+          not all(increased(r, 1e7) for r in records)):
+        return None
+    return _population_bootstrap_decision(ctx, records)
+
+
+def _population_bootstrap_decision(ctx, records):
+    from .auto_policies import Decision, Declined, RecoveryStep
     if ctx.native_plan.get('restart', {}).get('mode') != 'continuation':
         return None
     if not structure_fixed(ctx.model):
@@ -196,7 +249,8 @@ def population_bootstrap(ctx):
                                         {'population_recovery_probe': True}),
                            RecoveryStep('population_full', 2, _population_full_check,
                                         repeat_on_native_fallback=True)),
-                    evidence={'last_full_increases_percent': [r['maximum_increase_percent'] for r in full[-2:]]})
+                    evidence={'last_full_increases_percent': [r['maximum_increase_percent'] for r in records],
+                              'increase_iterations': [r['global_iteration'] for r in records]})
 
 
 def population_guard(ctx):
@@ -237,8 +291,7 @@ def population_guard(ctx):
         raise Declined(str(exc)) from exc
     # Reuse the identical bounded bootstrap prerequisites and validators.
     from dataclasses import replace
-    evidence = {'records': records, 'hydro_revisions': []}
-    decision = population_bootstrap(replace(ctx, evidence=evidence))
+    decision = _population_bootstrap_decision(ctx, records)
     if decision:
         return replace(decision, retain_failed_checkpoint=True,
                        reason='Explicit MAX_CHNG post-save stop; independently positive, charge/element-conserving '

@@ -116,7 +116,7 @@ def population_relaxation(ctx):
 
 
 def stalled_transfer_refinement(ctx):
-    from .auto_policies import Decision, RecoveryStep, _stall
+    from .auto_policies import Decision, RecoveryStep, _stall, stall_window
     stalled = _stall(ctx)
     if stalled is None or stalled.kind != 'stop':
         return None
@@ -127,7 +127,8 @@ def stalled_transfer_refinement(ctx):
     mom = number(ctx.model, 'VADAT', 'VFRAC_MOM', 20000)
     if min(fg, mom) <= 0 or max(fg, mom) <= .1:
         return None
-    baseline = _baseline(ctx)
+    _, records = stall_window(ctx)
+    baseline = _baseline(ctx, records)
     if baseline is None:
         return None
     changes = {key: '0.1' for key, value in [('VFRAC_FG', fg), ('VFRAC_MOM', mom)] if value > .1}
@@ -136,5 +137,6 @@ def stalled_transfer_refinement(ctx):
                     'try VFRAC_FG/VFRAC_MOM=0.1 on the existing atmosphere grid',
                     action='stalled_transfer_refinement', changes={'VADAT': changes},
                     caches=('EDDFACTOR', 'EDDFACTOR_INFO', 'BAMAT', 'BAMATPNT'),
-                    evidence={**baseline, 'old_VFRAC_FG': fg, 'old_VFRAC_MOM': mom},
+                    evidence={**baseline, 'stall_iterations': stalled.evidence['stall_iterations'],
+                              'old_VFRAC_FG': fg, 'old_VFRAC_MOM': mom},
                     steps=(RecoveryStep('transfer_refinement_check', 3, lambda c: _validate(c, baseline), repeat_on_native_fallback=True),))

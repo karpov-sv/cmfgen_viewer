@@ -54,15 +54,22 @@ def convergence_workspace(performance_workspace):
     code=code.replace("out='Model started on: now\\n'", """if mode.startswith('tail_'):
  settled=relaxed if 'relax' in mode else float(get('VADAT','VFRAC_FG','20000'))<=.1 and float(get('VADAT','VFRAC_MOM','20000'))<=.1
  value=(.05 if mode.endswith('_bad') else .005) if settled else .04
+if mode.startswith('thermal_'):
+ settled = relaxed if 'damping' in mode else get('VADAT','INCL_dSLdT','F') == 'T'
+ large = not settled or mode.endswith('_bad')
+ value = 10 if large else .005
+if mode == 'population_history' and not lam and not (p/'bootstrap-seen').exists(): value=5e7
 out='Model started on: now\\n'""")
     anchor="  sol.write(f' 4( 1)# {t} 0.000001\\n')"
     assert anchor in code
-    code=code.replace(anchor,"""  if mode.startswith('tail_'):
+    code=code.replace(anchor,"""  if mode.startswith('thermal_'):
+   t=0.1*(-1 if it%2 else 1) if large else 0.00001
+  if mode.startswith('tail_'):
    raw=value/100*(-1 if 'relax' in mode and it%2 else 1)
    sol.write(f' 1( 1)# {raw} {raw}\\n 2( 1)# .000001 .000001\\n 3( 1)# .000001 .000001\\n')
 """+anchor)
     code+='''
-if mode.startswith('tail_'):
+if mode.startswith(('tail_', 'thermal_')):
  (p/'OBSFLUX').write_text('Normalized luminosity check (normalized by L[ND])\\n1 1\\n')
  (p/'MEANOPAC').write_text('Depth Tau(Ross)\\n'+''.join('a '+str(i)+' '+str(50*i)+' '+' '.join(['1']*12)+'\\n' for i in [1,2]))
 '''
@@ -73,15 +80,12 @@ if mode.startswith('tail_'):
     return model,plan
 
 
-@pytest.mark.parametrize('restart', ['same_build', 'copied_build', 'changed_raw_log'])
-def test_restart_damps_population_cycle_across_short_accepted_batches(convergence_workspace, restart):
-    model, plan = convergence_workspace
+def record_restart_history(model, scenario, batch_sizes, *, copied):
     raw_log = model/'STEQ_VALS'
     exe = model.parent/'cmf/exe/cmfgen_dev.exe'
     exe.write_text(exe.read_text().replace('CMFGEN_VIEWER_PATCH 2026-10-31.1',
                                            r'CMFGEN_VIEWER_PATCH 2026-10-31.1\nCMFGEN_UPSTREAM 18-Jun-2025'))
-    (model/'scenario').write_text('tail_relax')
-    batch_sizes = (1, 1, 1) if restart == 'same_build' else (1, 2)
+    (model/'scenario').write_text(scenario)
     history = []
     for iterations in batch_sizes:
         native = build_run_plan(model, stage='main', cmfgen_root=model.parent/'cmf',
@@ -95,9 +99,18 @@ def test_restart_damps_population_cycle_across_short_accepted_batches(convergenc
     with (model/'OUTGEN').open('a') as log:
         log.write('CMFGEN viewer patch revision: 2026-10-31.1\nCMFGEN upstream release: 18-Jun-2025\n')
     auto_history.save(model, native, history, [], Path(source['journal']))
-    if restart != 'same_build':
+    if copied:
         with exe.open('a') as stream:
             stream.write('\n# Different build of the same native release\n')
+    return history
+
+
+@pytest.mark.parametrize('restart', ['same_build', 'copied_build', 'changed_raw_log'])
+def test_restart_damps_population_cycle_across_short_accepted_batches(convergence_workspace, restart):
+    model, plan = convergence_workspace
+    raw_log = model/'STEQ_VALS'
+    batch_sizes = (1, 1, 1) if restart == 'same_build' else (1, 2)
+    history = record_restart_history(model, 'tail_relax', batch_sizes, copied=restart != 'same_build')
     if restart == 'changed_raw_log':
         original = raw_log.read_bytes()
         raw_log.write_bytes(original.replace(b' STEQ SOLUTION ARRAY', b'\tSTEQ SOLUTION ARRAY', 1))
@@ -122,6 +135,90 @@ def test_restart_damps_population_cycle_across_short_accepted_batches(convergenc
         assert result['attempts'][0]['recovery_verified'] == 'population_relaxation'
         assert result['attempts'][-1]['phase'] == 'verify'
         assert result['status'] == 'succeeded'
+
+
+@pytest.mark.parametrize('scenario,policy,phase,batch_sizes,measurement', [
+    ('thermal_damping', 'local_relaxation', 'relaxation_check', (1, 2), 'temperature_iterations'),
+    ('thermal_coupling', 'superlevel_temperature', 'superlevel_temperature_check', (1, 2), 'temperature_iterations'),
+    ('population_history', 'population_bootstrap', 'population_lambda', (1, 1), 'increase_iterations'),
+    ('tail_grid', 'stalled_transfer_refinement', 'transfer_refinement_check', (1,) * 9, 'stall_iterations'),
+])
+def test_copied_build_starts_other_provisional_remedies_from_history(
+        convergence_workspace, scenario, policy, phase, batch_sizes, measurement):
+    model, plan = convergence_workspace
+    if scenario == 'thermal_coupling':
+        vadat = model/'VADAT'
+        vadat.write_text(vadat.read_text().replace('T [INCL_dSLdT]', 'F [INCL_dSLdT]'))
+    history = record_restart_history(model, scenario, batch_sizes, copied=True)
+
+    result = run_plan(plan(scenario, max_attempts=4))
+
+    assert result['status'] == 'succeeded', result
+    assert result['restart_history']['diagnostic_only']
+    diagnosis = result['startup_diagnosis']
+    assert 'deferred_reason' not in diagnosis
+    assert diagnosis['decision']['policy_id'] == policy
+    assert diagnosis['decision']['evidence'][measurement] == [
+        row['global_iteration'] for batch in history for row in batch['records']]
+    assert result['attempts'][0]['phase'] == phase
+    assert any(a.get('recovery_verified') == policy for a in result['attempts'])
+    assert result['attempts'][-1]['phase'] == 'verify'
+
+
+def test_imported_temperature_trial_rolls_back_if_raw_requests_do_not_improve(convergence_workspace):
+    model, plan = convergence_workspace
+    record_restart_history(model, 'thermal_damping_bad', (2, 1), copied=True)
+    checkpoint = (model/'POINT1').read_bytes()
+    vadat = (model/'VADAT').read_bytes()
+
+    result = run_plan(plan('thermal_damping_bad', max_attempts=3))
+
+    assert result['attempts'][0]['phase'] == 'relaxation_check'
+    assert 'did not reduce' in result['attempts'][0]['validation_error']
+    assert result['provisional_recovery_rolled_back'] == 'local_relaxation'
+    assert (model/'POINT1').read_bytes() == checkpoint
+    assert (model/'VADAT').read_bytes() == vadat
+    assert not (model/'ADJUST_CORRECTIONS').exists()
+
+
+def test_changed_raw_log_cannot_trigger_thermal_remedy_at_restart(convergence_workspace):
+    model, plan = convergence_workspace
+    record_restart_history(model, 'thermal_damping', (2, 1), copied=True)
+    log = model/'STEQ_VALS'
+    original = log.read_bytes()
+    changed = original.replace(b' STEQ SOLUTION ARRAY', b'\tSTEQ SOLUTION ARRAY', 1)
+    assert changed != original and len(changed) == len(original)
+    log.write_bytes(changed)
+
+    result = run_plan(plan('thermal_damping', max_attempts=3))
+
+    assert result['restart_history']['diagnostic_only']
+    assert result['startup_diagnosis']['decision']['policy_id'] == 'continue'
+    assert result['attempts'][0]['phase'] == 'iterate'
+
+
+@pytest.mark.parametrize('boundary', ['gap', 'source', 'fallback', 'reused_matrix'])
+def test_population_bootstrap_cannot_join_incompatible_increases(tmp_path, boundary):
+    from cmfgen_viewer.auto_policies import Context
+    from cmfgen_viewer.auto_recovery import population_bootstrap
+
+    def evidence(iteration):
+        return {'checkpoint': iteration, 'counts': {'nd': 3, 'nt': 4},
+                'records': [{'global_iteration': iteration, 'ba_computed': True,
+                             'maximum_increase_percent': 5e7}]}
+
+    previous = evidence(3 if boundary == 'gap' else 4)
+    latest = evidence(5)
+    if boundary == 'source':
+        previous['source_changed'] = True
+    if boundary == 'fallback':
+        previous['records'][0].update(lambda_iteration=True, temperature_fixed=True)
+    if boundary == 'reused_matrix':
+        previous['records'][0]['ba_computed'] = False
+    ctx = Context(tmp_path, 'success', {'restart': {'mode': 'continuation'}},
+                  {}, {}, latest, [previous, latest], 'iterate', [], '')
+
+    assert population_bootstrap(ctx) is None
 
 
 def test_population_damping_joins_batches_during_automatic_run(convergence_workspace):

@@ -505,21 +505,28 @@ def run_auto_plan(plan, emit=None, *, stop_requested=None):
                                 recovery = _capture(model, journal, recovery)
                                 remember(plan, locked=True)
                     if history and result['status'] == 'running':
+                        diagnostic_only = resumed.get('diagnostic_only', False)
                         with model_mutation_guard(model, RunnerError):
                             check_inputs()
                             startup_ctx = policies.Context(model, 'success', plan, {}, {}, history[-1], history,
                                 'iterate', result['actions'], _tail(model/'OUTGEN', 32*1024**2), original_controls,
-                                options['max_iterations'], options['max_attempts']-(attempt_start-1), prior_actions)
+                                options['max_iterations'], options['max_attempts']-(attempt_start-1), prior_actions,
+                                diagnostic_only=diagnostic_only)
                             decision, trail = policies.choose(startup_ctx)
-                        diagnostic_only = resumed.get('diagnostic_only', False)
-                        # These remedies bind the diagnosis to the imported raw
-                        # arrays and stay provisional until native local checks.
-                        portable_cycle = decision.steps and (
+                        # Imported remedies must have bound measurements and
+                        # keep changes provisional until native local checks.
+                        portable_remedy = decision.steps and (
                             (decision.policy_id == decision.action == 'localized_population_projection' and
                              decision.evidence.get('projection', {}).get('cycle_evidence')) or
                             (decision.policy_id == decision.action == 'population_relaxation' and
-                             decision.evidence.get('population_cycle', {}).get('iterations')))
-                        deferred = diagnostic_only and decision.kind == 'action' and not portable_cycle
+                             decision.evidence.get('population_cycle', {}).get('iterations')) or
+                            (decision.policy_id in {'superlevel_temperature', 'local_relaxation'} and
+                             decision.evidence.get('temperature_iterations')) or
+                            (decision.policy_id == decision.action == 'population_bootstrap' and
+                             decision.evidence.get('increase_iterations')) or
+                            (decision.policy_id == decision.action == 'stalled_transfer_refinement' and
+                             decision.evidence.get('stall_iterations')))
+                        deferred = diagnostic_only and decision.kind == 'action' and not portable_remedy
                         result['startup_diagnosis'] = {'decision': decision.summary(), 'policy_evaluations': trail}
                         if deferred:
                             result['startup_diagnosis']['deferred_reason'] = 'Collect fresh local-build evidence before applying a remedy'
