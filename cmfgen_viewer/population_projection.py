@@ -417,40 +417,9 @@ def _projection_failure_indices(records, raw, reference, *, require_cycle=False)
     return None
 
 
-def _projection_batches(ctx):
-    """Select recent adjacent raw-log ranges from accepted batches only."""
-    counts = ctx.evidence['counts']
-
-    def batch(evidence, end=None):
-        return {'counts': {'nd': counts['nd'], 'nt': counts['nt']}, 'records': evidence['records'],
-                'solution_start_offset': evidence.get('solution_start_offset'),
-                'solution_end_offset': evidence.get('solution_end_offset') or end}
-
-    batches = [batch(ctx.evidence)]
-    first = ctx.evidence['records'][0]['global_iteration']
-    for previous in reversed(ctx.history[-3:]):
-        rows = previous.get('records', [])
-        if rows and rows[0]['global_iteration'] == first:
-            continue  # The latest batch is also in the accepted trend history.
-        start = batches[0]['solution_start_offset']
-        offset = previous.get('solution_start_offset')
-        end = previous.get('solution_end_offset') or start
-        if (not rows or rows[-1]['global_iteration'] != first-1 or
-                any(previous.get(k) for k in ('hydro_revisions', 'ng_accelerations', 'checkpoint_updates', 'source_changed')) or
-                any(previous.get('counts', {}).get(k) != counts[k] for k in ('nd', 'nt')) or
-                type(offset) is not int or type(start) is not int or type(end) is not int or
-                not 0 <= offset < end <= start):
-            break
-        batches.insert(0, batch(previous, end))
-        first = rows[0]['global_iteration']
-        if len(batches) == 3:
-            break
-    return batches
-
-
 def localized_population_projection(ctx):
     """Recognize a persistent impossible full-step target at one isolated spike."""
-    from .auto_diagnostics import control_value, number
+    from .auto_diagnostics import control_value, number, recent_solution_batches
     from .auto_hydro import enabled, structure_fixed
     from .auto_policies import Decision, Declined, RecoveryStep
     from .auto_recovery import repaired_runtime
@@ -470,7 +439,7 @@ def localized_population_projection(ctx):
         return None
     if not ctx.evidence.get('records'):
         return None
-    batches = _projection_batches(ctx)
+    batches = recent_solution_batches(ctx.evidence, ctx.history)
     full = [r for batch in batches for r in batch['records']
             if not r.get('lambda_iteration') and not r.get('temperature_fixed')]
     if len(full) < 2:

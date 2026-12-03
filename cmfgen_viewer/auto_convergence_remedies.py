@@ -6,7 +6,7 @@ follow-up passes; only the normal fresh verification policy declares success.
 """
 import math
 
-from .auto_diagnostics import control_value, number
+from .auto_diagnostics import control_value, number, recent_population_cycle
 from .auto_hydro import guard_measurements, structure_fixed
 from .auto_recovery import repaired_runtime
 from .control_files import control_occurrences
@@ -14,12 +14,13 @@ from .runner_recipe import RunnerError
 
 
 
-def _baseline(ctx):
+def _baseline(ctx, records=None):
     if (ctx.evidence.get('hydro_revisions') or ctx.evidence.get('source_changed') or ctx.evidence.get('ng_accelerations') or
             ctx.evidence.get('candidate') or not structure_fixed(ctx.model) or
             not repaired_runtime(ctx.native_plan)):
         return None
-    records = ctx.evidence.get('records', [])
+    if records is None:
+        records = ctx.evidence.get('records', [])
     if len(records) < 2 or any(r.get('lambda_iteration') or r.get('temperature_fixed')
                                or not r.get('ba_computed') for r in records):
         return None
@@ -86,7 +87,9 @@ def _validate(ctx, baseline):
 
 def population_relaxation(ctx):
     from .auto_policies import Decision, Declined, RecoveryStep
-    cycle = ctx.evidence.get('population_cycle')
+    if ctx.evidence.get('candidate'):
+        return None
+    cycle, records = recent_population_cycle(ctx.model, ctx.evidence, ctx.history)
     if not cycle:
         return None
     if control_value(ctx.model, 'VADAT', 'SCALE_OPT', '').upper() != 'MAJOR':
@@ -100,7 +103,7 @@ def population_relaxation(ctx):
             number(ctx.model, 'ADJUST_CORRECTIONS', 'L_ST', 1) != 1 or
             number(ctx.model, 'ADJUST_CORRECTIONS', 'L_END', nd) != nd):
         return None  # Preserve caller's existing damping and scoped controls.
-    baseline = _baseline(ctx)
+    baseline = _baseline(ctx, records)
     if baseline is None:
         return None
     return Decision('action', 'Small raw population requests repeatedly reverse sign without decaying; '

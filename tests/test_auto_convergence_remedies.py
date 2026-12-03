@@ -2,14 +2,17 @@
 from dataclasses import replace
 import hashlib
 import json
+from pathlib import Path
 
 import pytest
 
 from test_runner_auto import auto_workspace
 from test_auto_recovery import population_workspace, authenticate, unidentify
 from test_auto_performance import performance_workspace
-from cmfgen_viewer.auto_diagnostics import population_cycle, control_value
+from cmfgen_viewer import auto_history
+from cmfgen_viewer.auto_diagnostics import assess, population_cycle, control_value, recent_population_cycle
 from cmfgen_viewer.runner import run_plan
+from cmfgen_viewer.runner_recipe import build_run_plan, snapshot
 
 
 def write_solutions(path, values, *, nt=4, nd=2):
@@ -55,7 +58,7 @@ out='Model started on: now\\n'""")
     anchor="  sol.write(f' 4( 1)# {t} 0.000001\\n')"
     assert anchor in code
     code=code.replace(anchor,"""  if mode.startswith('tail_'):
-   raw=value/100*(-1 if 'relax' in mode and n%2 else 1)
+   raw=value/100*(-1 if 'relax' in mode and it%2 else 1)
    sol.write(f' 1( 1)# {raw} {raw}\\n 2( 1)# .000001 .000001\\n 3( 1)# .000001 .000001\\n')
 """+anchor)
     code+='''
@@ -68,6 +71,90 @@ if mode.startswith('tail_'):
                              'F [DO_HYDRO]\n20000 [VFRAC_FG]\n20000 [VFRAC_MOM]\n')
     authenticate(model)
     return model,plan
+
+
+@pytest.mark.parametrize('restart', ['same_build', 'copied_build', 'changed_raw_log'])
+def test_restart_damps_population_cycle_across_short_accepted_batches(convergence_workspace, restart):
+    model, plan = convergence_workspace
+    raw_log = model/'STEQ_VALS'
+    exe = model.parent/'cmf/exe/cmfgen_dev.exe'
+    exe.write_text(exe.read_text().replace('CMFGEN_VIEWER_PATCH 2026-10-31.1',
+                                           r'CMFGEN_VIEWER_PATCH 2026-10-31.1\nCMFGEN_UPSTREAM 18-Jun-2025'))
+    (model/'scenario').write_text('tail_relax')
+    batch_sizes = (1, 1, 1) if restart == 'same_build' else (1, 2)
+    history = []
+    for iterations in batch_sizes:
+        native = build_run_plan(model, stage='main', cmfgen_root=model.parent/'cmf',
+                                atomic_root=model.parent/'atomic', iterations=iterations)
+        before = {name: snapshot(model/name) for name in ('OUTGEN', 'CORRECTION_SUM', 'RVTJ')}
+        offset = raw_log.stat().st_size
+        source = run_plan(native, diagnose_main=False)
+        assert source['status'] == 'succeeded'
+        history.append(assess(model, source, before, offset, iterations))
+        assert history[-1]['iterations'] == iterations and not history[-1]['population_cycle']
+    with (model/'OUTGEN').open('a') as log:
+        log.write('CMFGEN viewer patch revision: 2026-10-31.1\nCMFGEN upstream release: 18-Jun-2025\n')
+    auto_history.save(model, native, history, [], Path(source['journal']))
+    if restart != 'same_build':
+        with exe.open('a') as stream:
+            stream.write('\n# Different build of the same native release\n')
+    if restart == 'changed_raw_log':
+        original = raw_log.read_bytes()
+        raw_log.write_bytes(original.replace(b' STEQ SOLUTION ARRAY', b'\tSTEQ SOLUTION ARRAY', 1))
+        assert raw_log.read_bytes() != original
+
+    result = run_plan(plan('tail_relax', max_attempts=3))
+
+    assert result['restart_history']['usable']
+    assert result['restart_history'].get('diagnostic_only', False) == (restart != 'same_build')
+    diagnosis = result['startup_diagnosis']
+    if restart == 'changed_raw_log':
+        assert diagnosis['decision']['policy_id'] != 'population_relaxation'
+        assert result['attempts'][0]['phase'] == 'iterate'
+    else:
+        assert 'deferred_reason' not in diagnosis
+        decision = diagnosis['decision']
+        assert decision['policy_id'] == 'population_relaxation'
+        cycle = decision['evidence']['population_cycle']
+        assert cycle['accepted_batches'] == len(batch_sizes)
+        assert cycle['iterations'] == [r['global_iteration'] for batch in history for r in batch['records']]
+        assert result['attempts'][0]['phase'] == 'population_relaxation_check'
+        assert result['attempts'][0]['recovery_verified'] == 'population_relaxation'
+        assert result['attempts'][-1]['phase'] == 'verify'
+        assert result['status'] == 'succeeded'
+
+
+def test_population_damping_joins_batches_during_automatic_run(convergence_workspace):
+    _, plan = convergence_workspace
+    result = run_plan(plan('tail_relax', iterations=2))
+
+    assert result['status'] == 'succeeded'
+    assert [a['phase'] for a in result['attempts']] == [
+        'iterate', 'iterate', 'population_relaxation_check', 'verify']
+    trial = next(a for a in result['actions'] if a['policy_id'] == 'population_relaxation')
+    assert trial['evidence']['population_cycle']['accepted_batches'] == 2
+
+
+@pytest.mark.parametrize('invalid', ['counter_gap', 'raw_gap', 'missing_array', 'fallback', 'reused_matrix'])
+def test_restart_population_cycle_requires_contiguous_fresh_arrays(tmp_path, invalid):
+    path = tmp_path/'STEQ_VALS'
+    write_solutions(path, [.04])
+    split = path.stat().st_size
+    more = tmp_path/'latest'
+    write_solutions(more, [-.04, .04] if invalid != 'missing_array' else [.04])
+    gap = b'\n' if invalid == 'raw_gap' else b''
+    with path.open('ab') as stream:
+        stream.write(gap + more.read_bytes())
+    counts = {'nt': 4, 'nd': 2}
+    previous = {'counts': counts, 'solution_start_offset': 0, 'solution_end_offset': split,
+                'records': [{'global_iteration': 5 if invalid != 'counter_gap' else 4,
+                             'ba_computed': True}]}
+    latest = {'counts': counts, 'checkpoint': 7, 'epsilon_percent': .02,
+              'solution_start_offset': split + len(gap), 'solution_end_offset': path.stat().st_size,
+              'records': [{'global_iteration': 6, 'ba_computed': invalid != 'reused_matrix',
+                           'lambda_iteration': invalid == 'fallback'},
+                          {'global_iteration': 7, 'ba_computed': True}]}
+    assert recent_population_cycle(tmp_path, latest, [previous, latest])[0] is None
 
 
 @pytest.mark.parametrize('mode,policy,phase', [('tail_relax','population_relaxation','population_relaxation_check'),

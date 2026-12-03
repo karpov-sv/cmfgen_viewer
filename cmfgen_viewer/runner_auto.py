@@ -512,11 +512,14 @@ def run_auto_plan(plan, emit=None, *, stop_requested=None):
                                 options['max_iterations'], options['max_attempts']-(attempt_start-1), prior_actions)
                             decision, trail = policies.choose(startup_ctx)
                         diagnostic_only = resumed.get('diagnostic_only', False)
-                        # The projection rebinds the imported raw failures and
-                        # keeps its seed provisional until native local checks.
-                        portable_projection = (decision.policy_id == decision.action == 'localized_population_projection' and
-                                               decision.steps and decision.evidence.get('projection', {}).get('cycle_evidence'))
-                        deferred = diagnostic_only and decision.kind == 'action' and not portable_projection
+                        # These remedies bind the diagnosis to the imported raw
+                        # arrays and stay provisional until native local checks.
+                        portable_cycle = decision.steps and (
+                            (decision.policy_id == decision.action == 'localized_population_projection' and
+                             decision.evidence.get('projection', {}).get('cycle_evidence')) or
+                            (decision.policy_id == decision.action == 'population_relaxation' and
+                             decision.evidence.get('population_cycle', {}).get('iterations')))
+                        deferred = diagnostic_only and decision.kind == 'action' and not portable_cycle
                         result['startup_diagnosis'] = {'decision': decision.summary(), 'policy_evaluations': trail}
                         if deferred:
                             result['startup_diagnosis']['deferred_reason'] = 'Collect fresh local-build evidence before applying a remedy'

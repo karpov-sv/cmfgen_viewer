@@ -132,56 +132,67 @@ def raw_temperature_steps(path, offset, nt, nd):
 
 
 
-def population_cycle(path, offset, nt, nd, epsilon):
-    """Measure repeated raw population sign reversals without storing large logs.
+_SOLUTION_LOG_LIMIT = 128 * 1024**2
+_SOLUTION_TRANSITIONS = ('hydro_revisions', 'ng_accelerations', 'checkpoint_updates', 'source_changed')
 
-    Require three complete solution arrays. A truncated tail, duplicate row,
-    nonfinite value or unsupported size cannot authorize a remedy. These
-    diagnostic thresholds never change the all-variable convergence criterion.
-    """
-    if not path.is_file() or nt < 3 or nd < 1 or nt * nd > 2_000_000:
+
+def _population_solutions(path, start, end, nt, nd, *, expected=None, keep=3):
+    """Keep only the trailing arrays and check a bounded batch's solve count."""
+    if nt < 3 or nd < 1 or nt * nd > 2_000_000:
         return None
-    size = path.stat().st_size
-    start = max(offset if offset <= size else 0, size - 128 * 1024**2)
-    recent = deque(maxlen=3)
+    recent = deque(maxlen=keep)
     current = seen = None
-    count = 0
+    count = completed = 0
     pattern = re.compile(rb'\s*(\d+)\(\s*(\d+)\)#\s*(.*)')
     with path.open('rb') as stream:
         if start:
             stream.seek(start - 1)
             if stream.read(1) != b'\n':
-                stream.readline()
-        for line in stream:
+                if expected is not None:
+                    return None
+                stream.readline(end - start)
+        position = stream.tell()
+        while position < end:
+            line = stream.readline(end - position)
+            if not line or (expected is not None and not line.endswith(b'\n')):
+                return None
+            position += len(line)
             if line.strip() == b'STEQ SOLUTION ARRAY':
+                if current is not None:
+                    if expected is not None:
+                        return None
+                    recent.clear()
                 current = array('d', [0.0]) * (nt * nd)
                 seen = bytearray(nt * nd)
                 count = 0
-                continue
-            if current is None:
-                continue
-            match = pattern.fullmatch(line.rstrip(b'\r\n'))
-            if not match:
-                continue
-            variable, depth = int(match[1]), int(match[2])
-            values = [parse_float_token(t.decode('ascii', errors='replace')) for t in match[3].split()]
-            index = (variable - 1) * nd + depth - 1
-            if (not 1 <= variable <= nt or not 1 <= depth <= nd or not values or
-                    depth - 1 + len(values) > nd or any(seen[index:index+len(values)]) or
-                    any(v is None or not math.isfinite(v) for v in values)):
-                current = None
-                recent.clear()  # Never bridge an invalid solution section.
-                continue
-            current[index:index+len(values)] = array('d', [-100*v for v in values])
-            seen[index:index+len(values)] = bytes([1]) * len(values)
-            count += len(values)
-            if count == nt * nd:
-                recent.append(current)
-                current = None
-    if len(recent) != 3:
+            elif (current is not None or expected is not None) and (match := pattern.fullmatch(line.rstrip(b'\r\n'))):
+                if current is None:
+                    return None
+                variable, depth = int(match[1]), int(match[2])
+                values = [parse_float_token(t.decode('ascii', errors='replace')) for t in match[3].split()]
+                index = (variable - 1) * nd + depth - 1
+                if (not 1 <= variable <= nt or not 1 <= depth <= nd or not values or
+                        depth - 1 + len(values) > nd or any(seen[index:index+len(values)]) or
+                        any(v is None or not math.isfinite(v) for v in values)):
+                    if expected is not None:
+                        return None
+                    current = None
+                    recent.clear()
+                else:
+                    current[index:index+len(values)] = array('d', [-100*v for v in values])
+                    seen[index:index+len(values)] = bytes([1]) * len(values)
+                    count += len(values)
+                    if count == nt * nd:
+                        recent.append(current)
+                        completed += 1
+                        current = None
+    if current is not None or (expected is not None and completed != expected):
         return None
-    # Incomplete final sections cannot establish the final solved state.
-    if current is not None:
+    return recent
+
+
+def _measure_population_cycle(recent, nt, nd, epsilon):
+    if not recent or len(recent) != 3:
         return None
     maxima = [max(abs(v) for v in row) for row in recent]
     if max(maxima) > 1.0:
@@ -198,6 +209,89 @@ def population_cycle(path, offset, nt, nd, epsilon):
     return {'coordinates': len(affected), 'depth_start': min(affected),
             'depth_end': max(affected), 'raw_maxima_percent': maxima,
             'complete_solution_arrays': 3}
+
+
+def population_cycle(path, offset, nt, nd, epsilon):
+    """Measure repeated small raw population sign reversals within an invocation."""
+    if not path.is_file():
+        return None
+    size = path.stat().st_size
+    if not 0 <= offset < size:
+        return None
+    start = max(offset, size - _SOLUTION_LOG_LIMIT)
+    recent = _population_solutions(path, start, size, nt, nd)
+    return _measure_population_cycle(recent, nt, nd, epsilon)
+
+
+def recent_solution_batches(evidence, history):
+    """Select up to three adjacent accepted solve batches on the current grid."""
+    counts = evidence['counts']
+
+    def batch(entry, end=None):
+        return {'counts': {'nd': counts['nd'], 'nt': counts['nt']}, 'records': entry['records'],
+                'solution_start_offset': entry.get('solution_start_offset'),
+                'solution_end_offset': entry.get('solution_end_offset') or end}
+
+    batches = [batch(evidence)]
+    first = evidence['records'][0]['global_iteration']
+    for previous in reversed(history[-3:]):
+        rows = previous.get('records', [])
+        if rows and rows[0]['global_iteration'] == first:
+            continue  # The latest batch is also in the accepted trend history.
+        start = batches[0]['solution_start_offset']
+        offset = previous.get('solution_start_offset')
+        end = previous.get('solution_end_offset') or start
+        if (not rows or rows[-1]['global_iteration'] != first-1 or
+                any(previous.get(k) for k in _SOLUTION_TRANSITIONS) or
+                any(previous.get('counts', {}).get(k) != counts[k] for k in ('nd', 'nt')) or
+                type(offset) is not int or type(start) is not int or type(end) is not int or
+                not 0 <= offset < end <= start):
+            break
+        batches.insert(0, batch(previous, end))
+        first = rows[0]['global_iteration']
+        if len(batches) == 3:
+            break
+    return batches
+
+
+def recent_population_cycle(model, evidence, history):
+    """Bind the final three fresh full solves to raw arrays in accepted batches."""
+    if not evidence.get('records') or any(evidence.get(k) for k in _SOLUTION_TRANSITIONS):
+        return None, []
+    path = model/'STEQ_VALS'
+    if not path.is_file():
+        return None, []
+    end = size = path.stat().st_size
+    nt, nd = (evidence['counts'][key] for key in ('nt', 'nd'))
+    records, used = [], []
+    for batch in reversed(recent_solution_batches(evidence, history)):
+        start = batch['solution_start_offset']
+        if (type(start) is not int or batch['solution_end_offset'] != end or
+                not max(0, size - _SOLUTION_LOG_LIMIT) <= start < end):
+            return None, []
+        rows = batch['records']
+        take = min(3-len(records), len(rows))
+        records[:0] = rows[-take:]
+        used.append((start, end, len(rows), take))
+        end = start
+        if len(records) == 3:
+            break
+    checkpoint = evidence['checkpoint']
+    iterations = [r['global_iteration'] for r in records]
+    if (iterations != list(range(checkpoint-2, checkpoint+1)) or
+            any(not r.get('ba_computed') or r.get('lambda_iteration') or
+                r.get('temperature_fixed') for r in records)):
+        return None, []
+    recent = []
+    for start, end, expected, take in reversed(used):
+        solutions = _population_solutions(path, start, end, nt, nd, expected=expected, keep=take)
+        if not solutions:
+            return None, []
+        recent.extend(solutions)
+    cycle = _measure_population_cycle(recent, nt, nd, evidence['epsilon_percent'])
+    if cycle:
+        cycle.update(iterations=iterations, accepted_batches=len(used))
+    return cycle, records
 
 
 def ng_accelerations(text):

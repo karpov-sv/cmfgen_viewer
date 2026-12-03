@@ -527,7 +527,7 @@ POLICIES = (
     Policy('ng_cadence', 1, 'success', 'Contiguous batches permitting the first native Ng acceleration', ng_cadence, 1),
     Policy('global_ng', 3, 'success', 'Positive global or coupled secant extrapolation for a deep thermal stall, with six ordinary full solves and provisional rollback', global_ng_trial, 3),
     Policy('bounded_ng', 2, 'success', 'One bounded rejected-Ng fallback with six full solves and provisional rollback', bounded_ng_trial, 1),
-    Policy('population_relaxation', 4, 'success', 'Guarded half-relaxation for measured small population cycles', population_relaxation, 1),
+    Policy('population_relaxation', 5, 'success', 'Guarded half-relaxation for measured small population cycles', population_relaxation, 1),
     Policy('local_relaxation', 2, 'success', 'Measured localized temperature oscillation damping', _oscillation, 2),
     Policy('relaxation_release', 2, 'success', 'Gradually release automatic damping through guarded trials', relaxation_release, 3),
     Policy('ba_reuse_trial', 4, 'success', 'Guarded one-iteration BA reuse after healthy progress or a deep thermal slow tail', ba_reuse_trial, 1),
