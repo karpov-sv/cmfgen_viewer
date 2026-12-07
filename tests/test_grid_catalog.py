@@ -19,7 +19,7 @@ def _write_imported_index(root, rows):
 
 
 def test_grid_inventory_uses_fit_rules_and_updates_when_files_appear(tmp_path):
-    config = {f"{source}_root": str(tmp_path / source) for source in ("tlusty", "bosz", "phoenix")}
+    config = {f"{source}_root": str(tmp_path / source) for source in ("tlusty", "bosz", "phoenix", "powr")}
     for source in ("bosz", "phoenix"):
         root = Path(config[f"{source}_root"])
         (root / "spectra").mkdir(parents=True)
@@ -55,7 +55,7 @@ def test_grid_inventory_uses_fit_rules_and_updates_when_files_appear(tmp_path):
 
 
 def test_grid_inventory_reports_missing_empty_and_unreadable_indices(tmp_path):
-    config = {f"{source}_root": str(tmp_path / source) for source in ("tlusty", "bosz", "phoenix")}
+    config = {f"{source}_root": str(tmp_path / source) for source in ("tlusty", "bosz", "phoenix", "powr")}
     (tmp_path / "tlusty").mkdir()
     (tmp_path / "bosz").mkdir()
     (tmp_path / "bosz" / "models.csv").write_text("grid,model_name,spectrum_relpath\n")
@@ -85,7 +85,7 @@ def test_tlusty_resolution_note_distinguishes_sed_binning_from_broadening(tmp_pa
 
 
 def test_inventory_reuses_counts_and_invalidates_changed_catalogues(tmp_path, monkeypatch):
-    config = {f"{source}_root": str(tmp_path / source) for source in ("tlusty", "bosz", "phoenix")}
+    config = {f"{source}_root": str(tmp_path / source) for source in ("tlusty", "bosz", "phoenix", "powr")}
     clock = [120.0]
     monkeypatch.setattr(grid_catalog.time, "monotonic", lambda: clock[0])
     original = grid_catalog._build_imported_grid_inventory
@@ -97,9 +97,9 @@ def test_inventory_reuses_counts_and_invalidates_changed_catalogues(tmp_path, mo
 
     monkeypatch.setattr(grid_catalog, "_build_imported_grid_inventory", build)
     first = grid_catalog._imported_grid_inventory(config)
-    assert calls == ["tlusty", "bosz", "phoenix"]
+    assert calls == ["tlusty", "bosz", "phoenix", "powr"]
     assert grid_catalog._imported_grid_inventory(config) == first
-    assert len(calls) == 3
+    assert len(calls) == 4
     # Callers cannot mutate the cached inventory.
     first[0]["status"] = "changed"
     assert grid_catalog._imported_grid_inventory(config)[0]["status"] == "Not installed"
@@ -108,14 +108,14 @@ def test_inventory_reuses_counts_and_invalidates_changed_catalogues(tmp_path, mo
         available_arrays=["flux_lambda_cgs", "continuum_lambda_cgs"],
     )])
     updated = grid_catalog._imported_grid_inventory(config)
-    assert calls == ["tlusty", "bosz", "phoenix", "bosz"]
+    assert calls == ["tlusty", "bosz", "phoenix", "powr", "bosz"]
     assert updated[1]["indexed_spectra"] == 1
     assert updated[1]["resolution"] == "R=50000"
     # TTL bounds staleness even for changes not reflected by directory timestamps.
     clock[0] += 30
     grid_catalog._imported_grid_inventory(config)
-    assert calls[-3:] == ["tlusty", "bosz", "phoenix"]
-    assert len(calls) == 7
+    assert calls[-4:] == ["tlusty", "bosz", "phoenix", "powr"]
+    assert len(calls) == 9
 
 
 def _eight_band_photometry() -> dict[str, object]:

@@ -285,7 +285,7 @@ def upload_view(token: str):
     return render_template(
         "upload_spectrum_view.html",
         grid_resolution_notes={source: _imported_grid_resolution_note(config, source)
-                               for source in ("tlusty", "bosz", "phoenix")},
+                               for source in ("tlusty", "bosz", "phoenix", "powr")},
         upload=display_entry,
         upload_summary_rows=_upload_spectrum_summary_rows(
             entry,

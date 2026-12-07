@@ -18,3 +18,7 @@ data/.bosz-import-*/
 data/phoenix/
 data/.phoenix-import-*/
 models/
+
+data/powr/
+data/.powr-import-*/
+data/powr_ob/

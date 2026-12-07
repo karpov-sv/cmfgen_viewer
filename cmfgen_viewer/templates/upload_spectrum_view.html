@@ -141,7 +141,7 @@
           <div class="spectrum-field">
             <label for="grid-fit-source" class="plot-control-label">Model grid</label>
             <select id="grid-fit-source" name="fit_source" class="form-select form-select-sm">
-              {% for source, label in [('cmfgen', 'CMFGEN'), ('tlusty', 'TLUSTY'), ('bosz', 'BOSZ'), ('phoenix', 'PHOENIX')] %}
+              {% for source, label in [('cmfgen', 'CMFGEN'), ('tlusty', 'TLUSTY'), ('bosz', 'BOSZ'), ('phoenix', 'PHOENIX'), ('powr', 'PoWR')] %}
                 <option value="{{ source }}" {% if fit_source == source %}selected{% endif %} {% if source == 'phoenix' and mode != 'both' %}disabled title="PHOENIX has no continua; absolute flux or photometry required"{% endif %}>{{ label }}</option>
               {% endfor %}
             </select>
@@ -221,7 +221,7 @@
                 {% set parameters = parameters + [('ebv', 'ebv', 'Reddening E(B-V)', none), ('distance', 'distance_kpc', 'Distance (kpc)', 0.000001)] %}
               {% endif %}
               {% for slug, parameter, label, minimum in parameters %}
-                <fieldset {% if slug == 'distance' %}id="grid-fit-distance-fields"{% endif %} class="grid-fit-bound{% if slug == 'distance' and fit_source in ['tlusty', 'bosz', 'phoenix'] %} d-none{% endif %}">
+                <fieldset {% if slug == 'distance' %}id="grid-fit-distance-fields"{% endif %} class="grid-fit-bound{% if slug == 'distance' and fit_source in ['tlusty', 'bosz', 'phoenix', 'powr'] %} d-none{% endif %}">
                   <legend>{{ label }} {{ help_popover('grid-fit-' ~ slug ~ '-bounds', label ~ ' bounds', 'Bounds set the search range. Use equal minimum and maximum values to hold a parameter fixed. Fits compare the forward-redshifted model with stored upload wavelengths; display corrections do not change the fitted data. Grid-fit overlays use the upload convention and initialize the model controls to their fitted values.') }}</legend>
                   <div class="grid-fit-bound-inputs">
                     {% for side, side_label in [('min', 'Min'), ('max', 'Max')] %}
@@ -237,9 +237,9 @@
           </div>
         </details>
         {% if mode == "both" %}
-          <p id="grid-fit-tlusty-scale-note" class="small text-muted grid-fit-note{% if fit_source not in ['tlusty', 'bosz', 'phoenix'] %} d-none{% endif %}">
+          <p id="grid-fit-tlusty-scale-note" class="small text-muted grid-fit-note{% if fit_source not in ['tlusty', 'bosz', 'phoenix', 'powr'] %} d-none{% endif %}">
             Free normalization; distance is not fitted.
-            {{ help_popover('grid-fit-scale', 'Absolute grid normalization', 'TLUSTY/BOSZ/PHOENIX absolute fits solve a free normalization for each model; distance is not fitted. Photometry requires coverage of every enabled band.') }}
+            {{ help_popover('grid-fit-scale', 'Absolute grid normalization', 'Imported-grid absolute fits solve a free normalization for each model; distance is not fitted. Photometry requires coverage of every enabled band.') }}
           </p>
         {% endif %}
         {% for source, note in grid_resolution_notes.items() %}

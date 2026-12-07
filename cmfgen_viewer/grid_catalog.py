@@ -15,6 +15,7 @@ from pathlib import Path
 from .browser import resolve_path
 from .grid_config import (
     GRID_FIT_SOURCE_BOSZ,
+    GRID_FIT_SOURCE_POWR,
     GRID_FIT_SOURCE_PHOENIX,
     _npz_grid_root,
     GRID_FIT_SOURCE_CMFGEN,
@@ -237,6 +238,8 @@ def _parse_tlusty_model_metadata(model_name: object, *, grid: object) -> dict[st
 
 def _tlusty_fit_params_payload(values: dict[str, object]) -> dict[str, object]:
     return {
+        **{key: _parse_float_or_none(values[key]) for key in
+           ("r_trans_rsun", "log_mdot_msun_yr", "v_inf_km_s") if values.get(key) is not None},
         "composition_code": str(values.get("composition_code", "")).strip().upper(),
         "teff_k": _parse_int_or_none(values.get("teff_k")),
         "log_g": _parse_float_or_none(values.get("log_g")),
@@ -475,7 +478,10 @@ def _summarize_tlusty_confidence_profiles(
             continue
 
         parameters[key] = {
-            "label": str(spec.get("label", key)),
+            "label": (
+                "T*" if best_model.get("fit_source") == GRID_FIT_SOURCE_POWR and key == "teff_k"
+                else str(spec.get("label", key))
+            ),
             "unit": str(spec.get("unit", "")),
             "is_integer": integer,
             "samples": len(sorted_profile),
@@ -578,6 +584,10 @@ def _load_tlusty_models_csv_cached(path_str: str, mtime_ns: int, size: int) -> l
                 z_over_zsun = _parse_float_or_none(parsed_metadata.get("z_over_zsun"))
             rows.append(
                 {
+                    **{key: _parse_float_or_none(raw.get(key)) for key in (
+                        "r_trans_rsun", "mass_msun", "log_l_lsun", "log_mdot_msun_yr",
+                        "v_inf_km_s", "r_23_rstar", "t_23_k", "rstar_rsun", "vdop_km_s",
+                    )},
                     "grid": grid,
                     "model_name": model_name,
                     "composition_code": composition_code,
@@ -587,6 +597,7 @@ def _load_tlusty_models_csv_cached(path_str: str, mtime_ns: int, size: int) -> l
                     "tag": tag,
                     "z_over_zsun": z_over_zsun,
                     "atmosphere_family": str(raw.get("atmosphere_family", "")),
+                    "model_family": str(raw.get("model_family", "")),
                     "resolving_power": _parse_float_or_none(raw.get("resolving_power")),
                     "sed_binning_power": _parse_float_or_none(raw.get("sed_binning_power")),
                     "sed_binning_method": str(raw.get("sed_binning_method", "")),
@@ -1038,8 +1049,10 @@ def _discover_imported_grid_models(
         if not path.is_relative_to(root) or not path.is_file():
             continue
         metadata = {key: row.get(key) for key in (
-            "atmosphere_family", "resolving_power", "metallicity_dex", "alpha_dex", "carbon_dex",
+            "atmosphere_family", "model_family", "resolving_power", "metallicity_dex", "alpha_dex", "carbon_dex",
             "derived_vturb_km_s", "interpolated", "source_unit_inferred", "wavelength_convention",
+            "r_trans_rsun", "mass_msun", "log_l_lsun", "log_mdot_msun_yr",
+            "v_inf_km_s", "r_23_rstar", "t_23_k", "rstar_rsun", "vdop_km_s",
         )}
         metadata["wavelength_convention"] = imported_model_wavelength_medium(row)
         candidates.append({
@@ -1084,6 +1097,12 @@ def _imported_grid_resolution_note(config: dict[str, object], source: str) -> di
     details = ""
     if source == GRID_FIT_SOURCE_BOSZ:
         details = " Full BOSZ filenames distinguish atmosphere families."
+    elif source == GRID_FIT_SOURCE_POWR:
+        details = (
+            " PoWR optical spectra include supplied normalized profiles and calibrated flux at 10 pc."
+            " T* is the inner-boundary temperature, not T at optical depth 2/3."
+            " Sampling is not an instrumental resolution."
+        )
     elif source == GRID_FIT_SOURCE_PHOENIX:
         details = (
             " Absolute-flux spectra and photometry only: no continua are supplied for normalized fitting."
@@ -1131,7 +1150,7 @@ def _cached_inventory_item(
 def _imported_grid_inventory(config: dict[str, object]) -> list[dict[str, object]]:
     """Reuse fitting counts until an index/directory changes, for at most 30 seconds."""
     inventory = []
-    for source in (GRID_FIT_SOURCE_TLUSTY, GRID_FIT_SOURCE_BOSZ, GRID_FIT_SOURCE_PHOENIX):
+    for source in (GRID_FIT_SOURCE_TLUSTY, GRID_FIT_SOURCE_BOSZ, GRID_FIT_SOURCE_PHOENIX, GRID_FIT_SOURCE_POWR):
         root = str(_npz_grid_root(config, source))
         try:
             index_signature = _file_signature(Path(root) / "models.csv")
@@ -1155,7 +1174,7 @@ def _imported_grid_inventory(config: dict[str, object]) -> list[dict[str, object
 
 def _build_imported_grid_inventory(
     config: dict[str, object], *,
-    sources: tuple[str, ...] = (GRID_FIT_SOURCE_TLUSTY, GRID_FIT_SOURCE_BOSZ, GRID_FIT_SOURCE_PHOENIX),
+    sources: tuple[str, ...] = (GRID_FIT_SOURCE_TLUSTY, GRID_FIT_SOURCE_BOSZ, GRID_FIT_SOURCE_PHOENIX, GRID_FIT_SOURCE_POWR),
 ) -> list[dict[str, object]]:
     """Describe installed grids using the same index and eligibility rules as fits.
 
@@ -1232,7 +1251,7 @@ def _discover_grid_fit_candidates(
     fit_bounds: dict[str, tuple[float, float]] | None = None,
 ) -> tuple[list[dict[str, object]], str | None]:
     normalized_source = _normalize_grid_fit_source(fit_source)
-    if normalized_source == GRID_FIT_SOURCE_PHOENIX:
+    if normalized_source in {GRID_FIT_SOURCE_PHOENIX, GRID_FIT_SOURCE_POWR}:
         return _discover_imported_grid_models(
             config, source=normalized_source, mode=mode, model_name_pattern=model_name_pattern,
             observed=observed, fit_bounds=fit_bounds,

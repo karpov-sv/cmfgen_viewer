@@ -172,9 +172,9 @@ relative paths for the shared file's location.
 ## Model Grids
 
 The upload viewer fits observed spectra and photometry against CMFGEN models
-and imported TLUSTY, BOSZ, or PHOENIX grids, with candidate filtering, progress,
+and imported TLUSTY, BOSZ, PHOENIX, or PoWR grids, with candidate filtering, progress,
 cancellation, and best-fit overlays. See [Model Grids](MODEL_GRIDS.md) for
-TLUSTY downloads, local BOSZ/PHOENIX imports, flux conventions, quality checks,
+TLUSTY downloads, local BOSZ/PHOENIX/PoWR imports, flux conventions, quality checks,
 and fitting performance.
 
 ## Command-line Model Maintenance
@@ -371,7 +371,7 @@ and exit codes. Execution checks do not establish scientific convergence.
   - sequential fallback remains available when resolved worker count is 1.
 - System and maintenance view:
   - runtime configuration, upload-storage usage, and active background-task counts,
-  - imported TLUSTY/BOSZ/PHOENIX inventory with paths, index status, fitting candidates by mode, coverage, and recorded resolution,
+  - imported TLUSTY/BOSZ/PHOENIX/PoWR inventory with paths, index status, fitting candidates by mode, coverage, and recorded resolution,
   - explicit model-summary cache checks for missing, stale, or retargeted entries,
   - background refresh/removal actions plus guarded cleanup of current, unavailable, or non-current cache namespaces.
 - Read-write model operations:

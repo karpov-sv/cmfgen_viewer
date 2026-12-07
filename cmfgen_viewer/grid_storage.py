@@ -90,7 +90,7 @@ def load_spectrum(path, *, keys=None):
                   if key not in metadata and (keys is None or key in keys)}
         if compact:
             grid = str(payload["storage_grid"].item())
-            if grid not in {"bosz", "phoenix"}:
+            if grid not in {"bosz", "phoenix", "powr"}:
                 raise ValueError("Unknown compact grid")
             arrays["wavelength_angstrom"] = _shared_axis(path.parent, str(payload["wavelength_key"].item()))
             if "source_flux" in payload:
@@ -107,7 +107,14 @@ def load_spectrum(path, *, keys=None):
                 np.divide(flux, continuum, out=normalized, where=(continuum > 0) & (flux >= 0))
                 arrays["normalized_flux_candidate"] = normalized
             wave = arrays["wavelength_angstrom"]
-            if any(np.asarray(value).shape != wave.shape for value in arrays.values()):
+            norm_wave = (payload["normalized_wavelength_angstrom"]
+                         if "normalized_wavelength_angstrom" in payload else wave)
+            if (norm_wave.ndim != 1 or len(norm_wave) < 2 or not np.isfinite(norm_wave).all()
+                    or (norm_wave <= 0).any() or (np.diff(norm_wave) <= 0).any()):
+                raise ValueError("Invalid normalized wavelength axis")
+            normalized_keys = {"normalized_flux_candidate", "normalized_wavelength_angstrom"}
+            if any(np.asarray(value).shape != (norm_wave.shape if key in normalized_keys else wave.shape)
+                   for key, value in arrays.items()):
                 raise ValueError("Spectrum and shared wavelength shapes differ")
     return arrays
 
@@ -119,7 +126,7 @@ def write_compact_spectrum(path, arrays, grid):
     existing float64 flux. Other inputs retain their original scaled precision.
     """
     path = Path(path)
-    if grid not in {"bosz", "phoenix"}:
+    if grid not in {"bosz", "phoenix", "powr"}:
         raise ValueError("Unsupported compact grid")
     wavelength = np.asarray(arrays["wavelength_angstrom"], dtype=np.float64)
     key = _axis_key(wavelength)
@@ -133,7 +140,7 @@ def write_compact_spectrum(path, arrays, grid):
     stored.update(storage_format=np.array(STORAGE_FORMAT), storage_grid=np.array(grid), wavelength_key=np.array(key))
     if grid == "bosz":
         stored.pop("normalized_flux_candidate", None)
-    else:
+    elif grid == "phoenix":
         flux = np.asarray(arrays["flux_lambda_cgs"], dtype=np.float64)
         with np.errstate(over="ignore", invalid="ignore"):
             source = (flux / PHOENIX_FLUX_FACTOR).astype(np.float32)

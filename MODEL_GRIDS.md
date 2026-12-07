@@ -1,6 +1,6 @@
 # Model Grids
 
-This guide covers preparing TLUSTY, BOSZ, and PHOENIX spectra for the viewer's
+This guide covers preparing TLUSTY, BOSZ, PHOENIX, and PoWR spectra for the viewer's
 uploaded-spectrum and photometry fitting tools, including data conventions,
 quality checks, and fitting performance. Run the commands from the repository
 root after following the [installation instructions](README.md#installation).
@@ -18,6 +18,8 @@ see the [README](README.md).
 
 - [TLUSTY download and fitting workflow](#tlusty-grid-workflow)
 - [Local BOSZ import](#local-bosz-import)
+- [Local PoWR optical import](#local-powr-optical-import)
+- [PoWR OB individual-model downloads](#powr-ob-individual-model-downloads)
 - [Local PHOENIX R10000 import](#local-phoenix-r10000-import)
 - [Lossless BOSZ and PHOENIX storage](#lossless-bosz-and-phoenix-storage)
 - [Fitting performance](#fitting-performance)
@@ -447,3 +449,141 @@ Fit ranges, diagnostic windows, exclusions, observed noise and bad pixels all
 remain in the uploaded coordinate system. Stellar markers follow the model
 redshift and medium conversion; telluric guides remain fixed. See
 [spectrum-viewer.md](doc/spectrum-viewer.md) for controls and frame details.
+
+## Local PoWR optical import
+
+Extract the paired normalized and calibrated Galactic WNE, WNL-H20, and WC
+optical downloads from the [PoWR website](https://www.astro.physik.uni-potsdam.de/PoWR/)
+into a common source directory, retaining the download directory names:
+`griddl-wne-line/`, `griddl-wne-line_calib/`, and the corresponding `wnl` and
+`wc` directories. Each directory must include its `modelparameters.txt`.
+The importer supports any subset of these three WR families with both products,
+and OB grids downloaded with the helper described below.
+
+```bash
+python3 scripts/import_powr_spectra.py --source ~/PoWR
+# Optional: --output /path/to/new/powr
+```
+
+The default output is `data/powr/`, discovered automatically by the viewer.
+Select **PoWR** in the upload viewer's grid selector. Both normalized spectra
+and absolute flux fits are supported. Absolute fits use a free normalization;
+distance is not fitted. Photometry requires coverage of every enabled band,
+so these optical downloads cannot fit UV or infrared photometry.
+The application config key `powr_root` can override the default output path.
+Existing output directories are rejected unless `--append` is supplied. Append
+adds new model IDs and preserves all existing spectra; duplicate IDs are rejected.
+Use a new output directory to replace a catalogue. The source downloads are read without modification.
+
+The calibrated second column is **log10 F_lambda at 10 pc**, in
+`erg s-1 cm-2 Angstrom-1`, as specified by the
+[PoWR data-selection page](https://www.astro.physik.uni-potsdam.de/~wrh/PoWR/powrgrid3.php?grid=LMC-WNE&model=07-12).
+The importer exponentiates that column. The optical download axis is in air;
+import converts it to the viewer's internal vacuum convention with the
+corresponding flux-density Jacobian. Supplied dimensionless normalized flux
+is retained directly. No continuum is inferred and no broadening or resampling
+is applied. Native wavelength sampling is not an instrumental resolving power.
+
+Both products retain their native axes, including pairs whose calibrated spectra
+have extra samples. The December 2026 local sample contains 557 models: 210 WNE,
+167 WNL-H20, and 180 WC. Most spectra cover approximately 3099–9996 Angstrom
+in air; four models have narrower coverage near 3159–8998 Angstrom. The index
+records actual calibrated coverage for photometry filtering.
+
+The parameter table's `T_EFF` column is displayed as **T*** (inner-boundary
+WR temperature), with `T_23` retained separately. Results include family,
+transformed radius, log mass-loss rate, terminal velocity, and log luminosity.
+WNL here means the downloaded **MW WNL-H20** composition. Other WR metallicities, WR compositions, SED products, and wavelength bands
+need a separate importer extension; they are not inferred from filenames.
+Downloader-format OB metallicities and grid families are declared explicitly
+in their manifests.
+
+The manifest records source paths and SHA-256 checksums, model parameters,
+flux and wavelength conventions, and import time. Import validates both
+parameter tables, paired model IDs, finite fluxes and monotone wavelength axes,
+and publishes the complete catalogue atomically. Compact spectra share immutable
+wavelength files; copy the whole output directory when moving a grid.
+
+## PoWR OB individual-model downloads
+
+If the PoWR website's whole-grid archive download fails, download each available
+OB model through the individual-model endpoint:
+
+```bash
+# Both normalized and calibrated optical spectra, plus model parameters:
+python3 scripts/download_powr_ob_spectra.py --grid ob-i
+
+# Also download the Galactic grid with Vink/3 mass-loss prescriptions:
+python3 scripts/download_powr_ob_spectra.py --grid gal-ob-vd3
+
+# Alternatively, download both grids to a chosen location:
+python3 scripts/download_powr_ob_spectra.py \
+  --grid ob-i --grid gal-ob-vd3 --output-dir ~/PoWR/OB
+```
+
+The default destination is `data/powr_ob/<grid>/`. The script discovers available
+model IDs from the site's grid-selection page, reads the advertised Visual/air
+band, and sends the same requests as an individual ASCII download. It never
+starts the whole-grid archive generation job. Each model produces:
+
+- `normalized/<grid>_<model>_line.txt`: supplied dimensionless normalized flux.
+- `calibrated/<grid>_<model>_line_calib.txt`: supplied log10 F_lambda at 10 pc.
+- `parameters/<grid>_<model>.txt`: original fundamental-parameter text.
+
+The downloader also saves `modelparameters.csv`, the grid/range HTML snapshots,
+and `download_manifest.json` with request fields, checksums, actual coverage,
+model inventory, and failures. Both products retain native sampling and source
+precision; no conversion, interpolation, or broadening is applied.
+
+Requests run sequentially, with a default minimum interval of one second,
+a 60-second timeout, and three retries after a failed request. The script checks
+spectral columns, finite fluxes, monotone wavelengths, optical coverage, and
+parameter/model-ID agreement before atomically saving each file. HTML error
+pages and incomplete responses are rejected. A failure is reported while the
+remaining models continue; any failures give exit status 2.
+
+Rerun the same command to resume: valid existing files are reused, and invalid
+or checksum-mismatched files are downloaded again. Ctrl+C exits with status 130
+and leaves completed files available for the next run. Resume checks local
+integrity; use a new output directory to obtain a fresh copy after a server-side
+grid revision.
+
+Useful options:
+
+```bash
+python3 scripts/download_powr_ob_spectra.py --list-models
+python3 scripts/download_powr_ob_spectra.py --model 19-26  # one-model smoke test
+python3 scripts/download_powr_ob_spectra.py --limit 3      # first three models
+python3 scripts/download_powr_ob_spectra.py --product normalized
+python3 scripts/download_powr_ob_spectra.py --delay 2 --timeout 120 --retries 5
+```
+
+`--grid` and `--product` can be repeated. `--model` can be repeated to select
+specific IDs; when multiple grids are requested, those IDs must exist in each
+grid. The CLI lists the supported current Galactic, LMC, SMC, and sub-SMC OB
+grid names in `--help`.
+
+Ingest a complete OB download into the existing PoWR fitting catalogue:
+
+```bash
+python3 scripts/import_powr_spectra.py --source ~/PoWR/OB-I --append
+# Or use the directory supplied to --output-dir during download.
+```
+
+The importer finds `download_manifest.json` beneath the source directory,
+checks that every advertised model has both products and its parameter file,
+verifies the downloader's SHA-256 checksums, and reads the original parameters. By default,
+an incomplete download is rejected. To ingest only complete, checksum-verified
+pairs from a grid containing failed entries, add `--allow-incomplete-ob`.
+Excluded model IDs and the downloader's errors are retained in the output
+manifest's `excluded_ob_models`; this option never bypasses checksum or
+parameter/model-ID validation.
+It preserves OB log g, mass-loss rate, terminal velocity, stellar radius,
+Doppler velocity, and derived microturbulence. Converted spectra use the same
+vacuum wavelength and linear-flux conventions as the WR imports above.
+
+New immutable files are installed before the enlarged CSV index is published
+atomically; existing model spectra are never replaced. Prior source provenance
+is retained in `previous_imports`. In the upload viewer, use **PoWR** with
+model pattern `ob-i_*` to restrict the fit to OB-I, or leave the pattern empty
+to search both the installed WR and OB models.

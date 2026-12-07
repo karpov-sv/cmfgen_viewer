@@ -438,3 +438,21 @@ Air/vacuum conversion uses the Ciddor (1996) equation documented on that page.
 Air catalog entries are converted to vacuum before the display convention is
 applied. Source redshift is applied in vacuum before the displayed medium conversion;
 the stored rest catalog is unchanged.
+
+### PoWR optical grids
+
+Choose **PoWR** in the upload viewer to fit imported OB models or Galactic
+WNE, WNL-H20, and WC wind models using calibrated or supplied continuum-normalized spectra.
+Prepare the paired local downloads with `scripts/import_powr_spectra.py --source ~/PoWR`; the default installed grid is `data/powr/`.
+Calibrated source values are log10 flux at 10 pc and are converted to linear
+flux during import. Optical air wavelengths are converted to vacuum internally.
+Absolute fits solve a free normalization. Optical-only coverage limits the
+available photometric bands. Results distinguish inner-boundary T* from T at
+optical depth 2/3 and show transformed radius, mass-loss rate, and terminal
+wind velocity. See the repository's `MODEL_GRIDS.md` for import details.
+
+To ingest individually downloaded OB spectra, run
+`python3 scripts/import_powr_spectra.py --source ~/PoWR/OB-I --append`.
+The source must contain the downloader's complete grid and checksum manifest.
+Use model pattern `ob-i_*` in the PoWR fit controls to search only OB-I.
+OB results retain log g and the wind parameters; WR spectra stay available.

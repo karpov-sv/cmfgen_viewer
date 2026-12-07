@@ -11,11 +11,13 @@ GRID_FIT_SOURCE_CMFGEN = "cmfgen"
 GRID_FIT_SOURCE_TLUSTY = "tlusty"
 GRID_FIT_SOURCE_BOSZ = "bosz"
 GRID_FIT_SOURCE_PHOENIX = "phoenix"
-NPZ_GRID_FIT_SOURCES = {GRID_FIT_SOURCE_TLUSTY, GRID_FIT_SOURCE_BOSZ, GRID_FIT_SOURCE_PHOENIX}
+GRID_FIT_SOURCE_POWR = "powr"
+NPZ_GRID_FIT_SOURCES = {GRID_FIT_SOURCE_POWR, GRID_FIT_SOURCE_TLUSTY, GRID_FIT_SOURCE_BOSZ, GRID_FIT_SOURCE_PHOENIX}
 
 
 GRID_FIT_SOURCE_VALUES = {GRID_FIT_SOURCE_CMFGEN, *NPZ_GRID_FIT_SOURCES}
 BOSZ_DEFAULT_ROOT = Path(__file__).resolve().parent.parent / "data" / "bosz"
+POWR_DEFAULT_ROOT = Path(__file__).resolve().parent.parent / "data" / "powr"
 PHOENIX_DEFAULT_ROOT = Path(__file__).resolve().parent.parent / "data" / "phoenix"
 
 
@@ -32,6 +34,9 @@ TLUSTY_CONFIDENCE_PARAM_SPECS = (
     {"key": "log_g", "label": "log g", "unit": "", "integer": False},
     {"key": "z_over_zsun", "label": "Z/Zsun", "unit": "", "integer": False},
     {"key": "vturb_km_s", "label": "vturb", "unit": "km/s", "integer": True},
+    {"key": "r_trans_rsun", "label": "Rt", "unit": "Rsun", "integer": False},
+    {"key": "log_mdot_msun_yr", "label": "log Mdot", "unit": "Msun/yr", "integer": False},
+    {"key": "v_inf_km_s", "label": "v_inf", "unit": "km/s", "integer": False},
 )
 
 
@@ -103,6 +108,8 @@ def _normalize_grid_fit_source(raw_source: object) -> str:
 
 def _grid_fit_source_label(source: str) -> str:
     normalized = _normalize_grid_fit_source(source)
+    if normalized == GRID_FIT_SOURCE_POWR:
+        return "PoWR Grid"
     if normalized == GRID_FIT_SOURCE_TLUSTY:
         return "TLUSTY Grid"
     if normalized == GRID_FIT_SOURCE_BOSZ:
@@ -118,6 +125,8 @@ def _tlusty_root(config: dict[str, object]) -> Path:
 
 
 def _npz_grid_root(config: dict[str, object], source: str) -> Path:
+    if source == GRID_FIT_SOURCE_POWR:
+        return Path(str(config.get("powr_root", POWR_DEFAULT_ROOT))).expanduser().resolve()
     if source == GRID_FIT_SOURCE_PHOENIX:
         return Path(str(config.get("phoenix_root", PHOENIX_DEFAULT_ROOT))).expanduser().resolve()
     if source == GRID_FIT_SOURCE_BOSZ:

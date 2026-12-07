@@ -243,7 +243,7 @@ def _load_tlusty_npz_arrays(npz_path: Path) -> dict[str, object] | None:
 
         keys = (
             "wavelength_angstrom", "flux_lambda_cgs", "hnu_cgs", "y_col_1",
-            "continuum_lambda_cgs", "normalized_flux_candidate", "x_axis_kind", "wavelength_medium",
+            "continuum_lambda_cgs", "normalized_flux_candidate", "normalized_wavelength_angstrom", "x_axis_kind", "wavelength_medium",
         )
         stored = load_spectrum(npz_path, keys=keys)
         from .wavelengths import air_to_vacuum, imported_model_wavelength_medium, vacuum_to_air
@@ -288,6 +288,10 @@ def _build_tlusty_model_series(
     if not isinstance(spectrum_arrays, dict):
         return None, None, f"TLUSTY spectrum file is not available: {spectrum_path.name}"
 
+    if mode != "both" and "normalized_wavelength_angstrom" in spectrum_arrays:
+        spectrum_arrays = dict(spectrum_arrays)
+        spectrum_arrays["wavelength_angstrom"] = spectrum_arrays["normalized_wavelength_angstrom"]
+        spectrum_arrays["flux_lambda_cgs"] = spectrum_arrays["normalized_flux_candidate"]
     wavelength_raw = spectrum_arrays.get("wavelength_angstrom")
     flux_raw = _tlusty_pick_flux_array(spectrum_arrays)
     if wavelength_raw is None or flux_raw is None:

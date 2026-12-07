@@ -90,7 +90,7 @@
   }
 
   function isNpzGrid(source) {
-    return source === "tlusty" || source === "bosz" || source === "phoenix";
+    return source === "tlusty" || source === "bosz" || source === "phoenix" || source === "powr";
   }
 
   function updateFitSourceUi(source) {
@@ -102,7 +102,7 @@
     if (tlustyScaleNote) {
       tlustyScaleNote.classList.toggle("d-none", !hideDistance);
     }
-    ["tlusty", "bosz", "phoenix"].forEach(function (source) {
+    ["tlusty", "bosz", "phoenix", "powr"].forEach(function (source) {
       var note = document.getElementById("grid-fit-" + source + "-resolution-note");
       if (note) {
         note.classList.toggle("d-none", normalized !== source);
@@ -138,7 +138,7 @@
     var metallicity = formatTlustyParam(model, "z_over_zsun");
     var vturb = formatTlustyParam(model, "vturb_km_s");
     if (teff) {
-      addSummaryLine(container, "Teff (K)", teff);
+      addSummaryLine(container, fitSourceFromModel(model) === "powr" ? "T* (K; inner boundary)" : "Teff (K)", teff);
     }
     if (logg) {
       addSummaryLine(container, "log g", logg);
@@ -149,7 +149,7 @@
     if (vturb) {
       addSummaryLine(container, "vturb (km/s)", vturb);
     }
-    if (["bosz", "phoenix"].indexOf(fitSourceFromModel(model)) >= 0 && model.grid_metadata) {
+    if (["bosz", "phoenix", "powr"].indexOf(fitSourceFromModel(model)) >= 0 && model.grid_metadata) {
       var metadata = model.grid_metadata;
       var families = {ap: "ATLAS9 plane-parallel", mp: "MARCS plane-parallel", ms: "MARCS spherical", phoenix_aces: "PHOENIX ACES"};
       addSummaryLine(container, "Atmosphere", families[metadata.atmosphere_family] || metadata.atmosphere_family || "unknown");
@@ -161,6 +161,14 @@
       }
       if (metadata.carbon_dex != null) {
         addSummaryLine(container, "[C/M]", formatParam(metadata.carbon_dex));
+      }
+      if (fitSourceFromModel(model) === "powr") {
+        [["r_trans_rsun", "Transformed radius (Rsun)"], ["log_mdot_msun_yr", "log Mdot (Msun/yr)"],
+         ["v_inf_km_s", "Terminal velocity (km/s)"], ["log_l_lsun", "log L/Lsun"],
+         ["t_23_k", "T at optical depth 2/3 (K)"], ["rstar_rsun", "Stellar radius (Rsun)"],
+         ["vdop_km_s", "Doppler velocity (km/s)"], ["derived_vturb_km_s", "Microturbulence (km/s)"]].forEach(function (entry) {
+          if (metadata[entry[0]] != null) { addSummaryLine(container, entry[1], formatParam(metadata[entry[0]])); }
+        });
       }
       if (fitSourceFromModel(model) === "phoenix") {
         addSummaryLine(container, "Wavelengths", "Vacuum");
@@ -371,9 +379,14 @@
       }
     }
 
-    var keys = ["teff_k", "log_g", "z_over_zsun", "vturb_km_s"];
+    var keys = fitSourceFromModel(best) === "powr" ?
+      ["teff_k", best.grid_metadata && best.grid_metadata.model_family === "ob" ? "log_g" : "r_trans_rsun", "log_mdot_msun_yr", "v_inf_km_s"] :
+      ["teff_k", "log_g", "z_over_zsun", "vturb_km_s"];
     var labels = {
-      teff_k: "Teff",
+      teff_k: fitSourceFromModel(best) === "powr" ? "T*" : "Teff",
+      r_trans_rsun: "Rt (Rsun)",
+      log_mdot_msun_yr: "log Mdot (Msun/yr)",
+      v_inf_km_s: "v_inf (km/s)",
       log_g: "log g",
       z_over_zsun: "Z/Zsun",
       vturb_km_s: "vturb",
@@ -421,6 +434,7 @@
   }
 
   function getFitSourceLabel(source) {
+    if (source === "powr") { return "PoWR grid"; }
     if (source === "phoenix") { return "PHOENIX grid"; }
     if (source === "bosz") { return "BOSZ grid"; }
     return source === "tlusty" ? "TLUSTY grid" : "CMFGEN grid";
@@ -1001,7 +1015,11 @@
     var thead = document.createElement("thead");
     var includeTlustyColumns = isNpzGrid(fitSourceFromModel(best));
     var includeCmfgenColumns = fitSourceFromModel(best) === "cmfgen";
-    if (includeTlustyColumns) {
+    var powrOb = fitSourceFromModel(best) === "powr" && best.grid_metadata && best.grid_metadata.model_family === "ob";
+    if (fitSourceFromModel(best) === "powr") {
+      thead.innerHTML = "<tr><th>Model</th><th>RMSE</th><th>Points</th><th>Spectrum</th><th>T* (K)</th><th>Rt (Rsun)</th><th>log Mdot (Msun/yr)</th><th>v_inf (km/s)</th></tr>";
+      if (powrOb) { thead.innerHTML = thead.innerHTML.replace("Rt (Rsun)", "log g"); }
+    } else if (includeTlustyColumns) {
       thead.innerHTML = "<tr><th>Model</th><th>RMSE</th><th>Points</th><th>Spectrum</th><th>Teff (K)</th><th>log g</th><th>Z/Zsun</th><th>vturb (km/s)</th></tr>";
     } else if (includeCmfgenColumns) {
       thead.innerHTML = "<tr><th>Model</th><th>RMSE</th><th>Points</th><th>Spectrum</th><th>Teff (K)</th><th>log g</th><th>Luminosity</th></tr>";
@@ -1035,7 +1053,14 @@
       tdFin.appendChild(codeElement(String(item.fin || "")));
       tr.appendChild(tdFin);
 
-      if (includeTlustyColumns) {
+      if (fitSourceFromModel(best) === "powr") {
+        [item.grid_params && item.grid_params.teff_k, powrOb ? item.grid_params && item.grid_params.log_g : item.grid_metadata && item.grid_metadata.r_trans_rsun,
+         item.grid_metadata && item.grid_metadata.log_mdot_msun_yr, item.grid_metadata && item.grid_metadata.v_inf_km_s].forEach(function (value) {
+          var cell = document.createElement("td");
+          cell.appendChild(codeElement(value == null ? "" : String(value)));
+          tr.appendChild(cell);
+        });
+      } else if (includeTlustyColumns) {
         var tdTeff = document.createElement("td");
         tdTeff.appendChild(codeElement(formatTlustyParam(item, "teff_k")));
         tr.appendChild(tdTeff);
