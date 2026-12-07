@@ -1,11 +1,11 @@
 {
   "schema_version": 1,
-  "captured_at_utc": "2026-11-02T12:05:43.269851+00:00",
+  "captured_at_utc": "2026-12-07T21:05:12.328367+00:00",
   "source_checkout": "~/CMFGEN2023/cur_cmf/",
   "baseline_release": "18jun25",
   "baseline_description": "CMFGEN website release as of 18 Jun 2025; extracted release contents, including documentation changes absent from the archive's Git tree",
   "patch_file": "cmfgen-current.patch",
-  "patch_sha256": "fc00a076e704fe874e85fe0b6bc78d4a6481133c54b44cde3f8fb824308b624e",
+  "patch_sha256": "e18e76341b0961b5be57a6dea92b187039319999ef3d8679706bd2e26804d573",
   "files": [
     {
       "path": "Makefile_definitions",
@@ -310,13 +310,37 @@
     {
       "path": "new_main/cmfgen_version.inc",
       "status": "added",
-      "sha256": "83dd75477972fca852f496145dde6c5bf56a13cfa3f17cb3cd96065d54f1efc0"
+      "sha256": "3c12f0ba88961dd6f3e75d9399ad5b655b2c0180be960bdcf3081c39194005f7"
     },
     {
       "path": "obs/Makefile",
       "status": "modified",
       "baseline_sha256": "ec1c75b0eed1450e874fc06ae4d8f9d521faf5fc3a614f03fe83316e723aac99",
       "sha256": "b52158c956877af8eaf26e9532fbc4ebe46042b9db3cd4ad4ff7508b0c1f9d2d"
+    },
+    {
+      "path": "newsubs/do_h0_ff.f",
+      "status": "modified",
+      "baseline_sha256": "5bd5fdfc63de54f205d0320da3e88f6aa9ffe904ee799c6ab5aae79e6975d0c6",
+      "sha256": "fde2a433f458156d4b88fb366fa13f21caf50078cd3171f645b2ffa994da0b85"
+    },
+    {
+      "path": "new_main/subs/var_op_v10.f",
+      "status": "modified",
+      "baseline_sha256": "6a190b44d02b1bdbbe084398161353c8b474f0876103d8a82a7e564f42a82ca4",
+      "sha256": "a980e1f2857eab1e444b27da5d73b1fee0baf222f2d0d2236569f3ca7b710fc2"
+    },
+    {
+      "path": "newsubs/genopaeta_v10.f",
+      "status": "modified",
+      "baseline_sha256": "56f588f77221f33d512a70a98c8c264425dcd4fc9cf79f656eb4c7280e51a6e4",
+      "sha256": "deccd3997b3a5287ce2412b74c696b7b9a0c4d5b803c7def725914872d79fcb9"
+    },
+    {
+      "path": "lte_hydro/genopaeta_v10.f",
+      "status": "modified",
+      "baseline_sha256": "bffa7b9c7def71e8ae8bfcc8cb026b0b5c451f96eef85afb050c8925b00e91f0",
+      "sha256": "ce3ffa8f5d742baeddbaa630135c3b1b71a371851d489331b549c111e29e2c7d"
     }
   ],
   "excluded_untracked_categories": [
@@ -367,7 +391,8 @@
     26,
     27,
     28,
-    34
+    34,
+    35
   ],
   "build_settings_preservation": {
     "patch_section_unchanged": true,
@@ -1584,16 +1609,55 @@
     32
   ],
   "dated_patch_version": {
-    "revision": "2026-11-02.1",
+    "revision": "2026-12-07.1",
     "stream": "CMFGEN_VIEWER_PATCH",
     "upstream": "18-Jun-2025",
-    "group": 34,
-    "description": "Defer automatic-Lambda X-ray normalization until a fresh full variable-temperature solve; preserve explicit Lambda bootstrap and existing target/scaling."
+    "group": 35,
+    "description": "Include analytic H-minus free-free opacity/emissivity derivatives and correct last-depth-only H-minus opacity evaluation."
   },
   "xray_normalization_gate": {
     "group": 34,
     "patch": "cmfgen-xray-normalization-gate.patch",
     "investigation": "../bstar3514-xray-normalization-investigation.md",
     "validation_status": "Passed O0/O2 native production branches, baseline replay, 50-file roundtrip, 129 Python tests and isolated native responses; installed and handed off checkpoint 122."
+  },
+  "hminus_freefree_jacobian": {
+    "group": 35,
+    "previous_patch_sha256": "fc00a076e704fe874e85fe0b6bc78d4a6481133c54b44cde3f8fb824308b624e",
+    "report": "../cmfgen-hminus-freefree-jacobian.md",
+    "validation": {
+      "native_driver": "../cmfgen-review-tests/check_hminus_freefree.py",
+      "derivative_checks_per_build": 3036,
+      "optimizations": [
+        "O0",
+        "O2"
+      ],
+      "opacity_paths": [
+        "newsubs/genopaeta_v10.f",
+        "lte_hydro/genopaeta_v10.f"
+      ],
+      "opacity_cooling_replay_values_per_build": 900,
+      "opacity_cooling_replay_rtol": 2e-14,
+      "python_patch_version_build_tests_passed": 49,
+      "source_patch_roundtrip": "All bundled file baseline/target hashes, forward/reverse application, and public update from the preceding bundle verified.",
+      "isolated_executable_build": "Passed with gfortran and existing CMFGEN libraries; installed source/executable unchanged.",
+      "cool_model_smoke": {
+        "model": "t74_wind1, isolated warm checkpoint-8 copy",
+        "iterations": 1,
+        "returncode": 0,
+        "saved_checkpoint": 9,
+        "checkpoint_health": "passed, populations finite and T/Ne positive",
+        "maximum_raw_correction_percent": 42800,
+        "converged": false
+      },
+      "hot_model_smoke": {
+        "model": "model_Bstar1057, isolated checkpoint-23 copy",
+        "status": "time_limit",
+        "timeout_seconds": 600,
+        "completed_iterations": 0,
+        "scope": "Startup and frequency sweep exercised; no completed full hot-model iteration or convergence claim."
+      }
+    },
+    "scope": "H-minus free-free Jacobian consistency and matching inner-depth opacity. No t74_wind1 convergence claim."
   }
 }

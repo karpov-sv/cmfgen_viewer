@@ -6575,15 +6575,6 @@ diff --git a/new_main/cmfgen.f b/new_main/cmfgen.f
  !
  ! Set constants.
  !
-diff --git a/new_main/cmfgen_version.inc b/new_main/cmfgen_version.inc
-new file mode 100644
---- /dev/null
-+++ b/new_main/cmfgen_version.inc
-@@ -0,0 +1,4 @@
-+! Maintained cumulative patch stream. Bump date/revision for every release.
-+      CHARACTER(LEN=*), PARAMETER :: PRODATE='02-Nov-2026'
-+      CHARACTER(LEN=*), PARAMETER :: UPSTREAM_DATE='18-Jun-2025'
-+      CHARACTER(LEN=*), PARAMETER :: PATCH_REVISION='2026-11-02.1'
 diff --git a/obs/Makefile b/obs/Makefile
 --- a/obs/Makefile
 +++ b/obs/Makefile
@@ -6604,3 +6595,223 @@ diff --git a/obs/Makefile b/obs/Makefile
 +              -L$(LIB_DIR) -l$(LN2) -l$(LN1) \
 +               $(LOCLIB) \
 +              -o  $(EXE_DIR)obs_frame.exe
+diff --git a/newsubs/do_h0_ff.f b/newsubs/do_h0_ff.f
+--- a/newsubs/do_h0_ff.f
++++ b/newsubs/do_h0_ff.f
+@@ -18,6 +18,34 @@
+ 	REAL(KIND=LDP) LOG_T
+ 	INTEGER T_INDX
+ 	INTEGER NU_INDX
++!
++!
++! Opacity per neutral H atom and electron, and its logarithmic T derivative.
++! Use the same cells and end-cell extrapolation as DO_H0_FF.
++        CONTAINS
++        SUBROUTINE H0_FF_COEFFICIENT(TEMP,FREQ,COEFFICIENT,DLOG_DT)
++        REAL(KIND=LDP), INTENT(IN) :: TEMP,FREQ
++        REAL(KIND=LDP), INTENT(OUT) :: COEFFICIENT,DLOG_DT
++        REAL(KIND=LDP) LT,LNU,FRACTION,LOWER_VALUE,UPPER_VALUE
++        INTEGER IT,INU
++        LT=LOG(TEMP); LNU=LOG(FREQ)
++        INU=1
++        DO WHILE(INU.LT.NNU-1)
++          IF(LNU.LE.LOG_NU_TAB(INU+1))EXIT
++          INU=INU+1
++        END DO
++        IT=1
++        DO WHILE(IT.LT.NT-1)
++          IF(LT.LT.LOG_T_TAB(IT+1))EXIT
++          IT=IT+1
++        END DO
++        FRACTION=(LNU-LOG_NU_TAB(INU))/(LOG_NU_TAB(INU+1)-LOG_NU_TAB(INU))
++        LOWER_VALUE=(1.0_LDP-FRACTION)*CROSS(IT,INU)+FRACTION*CROSS(IT,INU+1)
++        UPPER_VALUE=(1.0_LDP-FRACTION)*CROSS(IT+1,INU)+FRACTION*CROSS(IT+1,INU+1)
++        FRACTION=(LT-LOG_T_TAB(IT))/(LOG_T_TAB(IT+1)-LOG_T_TAB(IT))
++        COEFFICIENT=TEMP*EXP((1.0_LDP-FRACTION)*LOWER_VALUE+FRACTION*UPPER_VALUE)
++        DLOG_DT=1.0_LDP+(UPPER_VALUE-LOWER_VALUE)/(LOG_T_TAB(IT+1)-LOG_T_TAB(IT))
++        END SUBROUTINE H0_FF_COEFFICIENT
+ !
+ 	END MODULE H0_FF_DATA
+ !
+@@ -118,44 +146,9 @@
+ !
+ 	END IF
+ !
+-	LOG_NU=LOG(CONT_FREQ)
+-	IF(LOG_NU .GT. LOG_NU_TAB(NNU))THEN
+-	  NU_INDX=NNU-1
+-	ELSE IF(LOG_NU .LT. LOG_NU_TAB(1))THEN
+-	  NU_INDX=1
+-	ELSE
+-	  NU_INDX=1
+-	  DO WHILE(1 .EQ. 1)
+-	    IF(LOG_NU .LE. LOG_NU_TAB(NU_INDX+1))EXIT
+-	    NU_INDX=NU_INDX+1
+-	  END DO
+-	END IF
+-!
+-	DO I=1,ND
+-	  LOG_T=LOG(TEMP(I))
+-	  IF(LOG_T .GE. LOG_T_TAB(NT))THEN
+-	    T_INDX=NT-1
+-	  ELSE IF(LOG_T .LE. LOG_T_TAB(1))THEN
+-	    T_INDX=1
+-	  ELSE
+-	    T_INDX=1
+-	    DO WHILE(1 .EQ. 1)
+-	      IF(LOG_T .LT. LOG_T_TAB(T_INDX+1))EXIT
+-	      T_INDX=T_INDX+1
+-	    END DO
+-	  END IF
+-!
+-! The tabulated cross-section already contains the free-free cross-section.  We need
+-! to multiply by TEMP(I) as its per unit electron pressurse. The constants were incorporated
+-! into the cross-sectins earlier.
+-!
+-	  T1=(LOG_NU-LOG_NU_TAB(NU_INDX))/(LOG_NU_TAB(NU_INDX+1)-LOG_NU_TAB(NU_INDX))
+-	  T2=(1.0_LDP-T1)*CROSS(T_INDX,NU_INDX)+T1*CROSS(T_INDX,NU_INDX+1)
+-	  T3=(1.0_LDP-T1)*CROSS(T_INDX+1,NU_INDX)+T1*CROSS(T_INDX+1,NU_INDX+1)
+-!
+-	  T1=(LOG_T-LOG_T_TAB(T_INDX))/(LOG_T_TAB(T_INDX+1)-LOG_T_TAB(T_INDX))
+-	  T1=TEMP(I)*EXP( (1.0_LDP-T1)*T2+T1*T3 )*ED(I)*ION_DEN(I)
+-!	  WRITE(6,'(2I4,7ES14.4)')T_INDX,NU_INDX,TEMP(I),ED(I),ION_DEN(I),CHI(I),T1,T2,T3
++        DO I=1,ND
++          CALL H0_FF_COEFFICIENT(TEMP(I),CONT_FREQ,T1,T2)
++          T1=T1*ED(I)*ION_DEN(I)
+ 	  CHI(I)=CHI(I)+T1
+ 	  ETA(I)=ETA(I)+T1*TWOHCSQ*(CONT_FREQ**3)*EMHNUKT(I)/(1.0_LDP-EMHNUKT(I))
+ !
+@@ -181,43 +174,9 @@
+ 	REAL(KIND=LDP) T1,T2,T3
+ 	INTEGER I,J
+ !
+-	LOG_NU=LOG(CONT_FREQ)
+-	IF(LOG_NU .GT. LOG_NU_TAB(NNU))THEN
+-	  NU_INDX=NNU-1
+-	ELSE IF(LOG_NU .LT. LOG_NU_TAB(1))THEN
+-	  NU_INDX=1
+-	ELSE
+-	  NU_INDX=1
+-	  DO WHILE(1 .EQ. 1)
+-	    IF(LOG_NU .LE. LOG_NU_TAB(NU_INDX+1))EXIT
+-	    NU_INDX=NU_INDX+1
+-	  END DO
+-	END IF
+-!
+-	DO I=1,ND
+-	  LOG_T=LOG(TEMP(I))
+-	  IF(LOG_T .GE. LOG_T_TAB(NT))THEN
+-	    T_INDX=NT-1
+-	  ELSE IF(LOG_T .LE. LOG_T_TAB(1))THEN
+-	    T_INDX=1
+-	  ELSE
+-	    T_INDX=1
+-	    DO WHILE(1 .EQ. 1)
+-	      IF(LOG_T .LT. LOG_T_TAB(T_INDX+1))EXIT
+-	      T_INDX=T_INDX+1
+-	    END DO
+-	  END IF
+-!
+-! The tabulated cross-section already contains the free-free cross-section.  We need to
+-! multiply by TEMP(I) as its per unit electron pressure. The constants were incorporated
+-! into the cross-sectins earlier.
+-!
+-	  T1=(LOG_NU-LOG_NU_TAB(NU_INDX))/(LOG_NU_TAB(NU_INDX+1)-LOG_NU_TAB(NU_INDX))
+-	  T2=(1.0_LDP-T1)*CROSS(T_INDX,NU_INDX)+T1*CROSS(T_INDX,NU_INDX+1)
+-	  T3=(1.0_LDP-T1)*CROSS(T_INDX+1,NU_INDX)+T1*CROSS(T_INDX+1,NU_INDX+1)
+-!
+-	  T1=(LOG_T-LOG_T_TAB(T_INDX))/(LOG_T_TAB(T_INDX+1)-LOG_T_TAB(T_INDX))
+-	  T1=TEMP(I)*EXP( (1.0_LDP-T1)*T2+T1*T3 )*ED(I)*ION_DEN(I)
++        DO I=1,ND
++          CALL H0_FF_COEFFICIENT(TEMP(I),CONT_FREQ,T1,T2)
++          T1=T1*ED(I)*ION_DEN(I)
+ !
+ ! The constant in T2 is 4PI x 1.0E-10.
+ !
+@@ -227,3 +186,30 @@
+ !
+ 	RETURN
+ 	END
++!
++! Add H-minus free-free derivatives for neutral H, Ne, and T.
++! The table coefficient includes electron pressure and stimulated absorption.
++        SUBROUTINE VAR_H0_FF(VCHI,VETA,ION_DEN,ED,TEMP,EMHNUKT,
++     1                     FREQ,EQION,NVAR,ND,FIRST_DEPTH)
++        USE SET_KIND_MODULE
++        USE H0_FF_DATA, ONLY: H0_FF_COEFFICIENT
++        IMPLICIT NONE
++        INTEGER EQION,NVAR,ND,FIRST_DEPTH,I
++        REAL(KIND=LDP) VCHI(NVAR,ND),VETA(NVAR,ND)
++        REAL(KIND=LDP) ION_DEN(ND),ED(ND),TEMP(ND),EMHNUKT(ND),FREQ
++        REAL(KIND=LDP) CHIBF,CHIFF,HDKT,TWOHCSQ
++        COMMON/CONSTANTS/ CHIBF,CHIFF,HDKT,TWOHCSQ
++        REAL(KIND=LDP) COEFFICIENT,DLOG_DT,PLANCK,DPLANCK_DT,OPACITY
++        DO I=FIRST_DEPTH,ND
++          CALL H0_FF_COEFFICIENT(TEMP(I),FREQ,COEFFICIENT,DLOG_DT)
++          PLANCK=TWOHCSQ*(FREQ**3)*EMHNUKT(I)/(1.0_LDP-EMHNUKT(I))
++          DPLANCK_DT=PLANCK*HDKT*FREQ/TEMP(I)/TEMP(I)/(1.0_LDP-EMHNUKT(I))
++          OPACITY=COEFFICIENT*ED(I)*ION_DEN(I)
++          VCHI(EQION,I)=VCHI(EQION,I)+COEFFICIENT*ED(I)
++          VETA(EQION,I)=VETA(EQION,I)+COEFFICIENT*ED(I)*PLANCK
++          VCHI(NVAR-1,I)=VCHI(NVAR-1,I)+COEFFICIENT*ION_DEN(I)
++          VETA(NVAR-1,I)=VETA(NVAR-1,I)+COEFFICIENT*ION_DEN(I)*PLANCK
++          VCHI(NVAR,I)=VCHI(NVAR,I)+OPACITY*DLOG_DT/TEMP(I)
++          VETA(NVAR,I)=VETA(NVAR,I)+OPACITY*(PLANCK*DLOG_DT/TEMP(I)+DPLANCK_DT)
++        END DO
++        END
+diff --git a/new_main/subs/var_op_v10.f b/new_main/subs/var_op_v10.f
+--- a/new_main/subs/var_op_v10.f
++++ b/new_main/subs/var_op_v10.f
+@@ -173,7 +173,12 @@
+ C
+ C Free-free processes
+ C
+-	IF( IONFF .AND. PHOT_ID .EQ. 1)THEN
++        IF(Z.EQ.0.0_LDP)THEN
++! H-minus free-free uses the neutral-H ground state, independent of IONFF.
++! Match GENOPAETA_V10, including its first/last-depth selection.
++          CALL VAR_H0_FF(PCHI,PETA,DI_S(1,:),ED,T,EMHNUKT,
++     1                   NU,GS_ION_EQ,NT,ND,K_ST)
++        ELSE IF( IONFF .AND. PHOT_ID .EQ. 1)THEN
+ C
+ C Compute free-free gaunt factors. Replaces call to GFF in following DO loop.
+ C
+diff --git a/newsubs/genopaeta_v10.f b/newsubs/genopaeta_v10.f
+--- a/newsubs/genopaeta_v10.f
++++ b/newsubs/genopaeta_v10.f
+@@ -131,9 +131,9 @@
+ 	IF(ZION .EQ. 0.0_LDP)THEN
+ 	  I=7
+ 	  IF(LST_DEPTH_ONLY)THEN
+-	    K=ND_LOC
++	    K=ND
+ 	    COR_FAC(K)=DI(1,K)
+-	    CALL DO_H0_FF(ETA(K),CHI(K),COR_FAC(K),ED(K),T(K),EMHNUKT(K),NU,I,K)
++	    CALL DO_H0_FF(ETA(K),CHI(K),COR_FAC(K),ED(K),T(K),EMHNUKT(K),NU,I,ND_LOC)
+ 	  ELSE
+ 	    COR_FAC=DI(1,1:ND)
+ 	    CALL DO_H0_FF(ETA,CHI,COR_FAC,ED,T,EMHNUKT,NU,I,ND)
+diff --git a/lte_hydro/genopaeta_v10.f b/lte_hydro/genopaeta_v10.f
+--- a/lte_hydro/genopaeta_v10.f
++++ b/lte_hydro/genopaeta_v10.f
+@@ -133,9 +133,9 @@
+ 	IF(ZION .EQ. 0.0_LDP)THEN
+ 	  I=7
+ 	  IF(LST_DEPTH_ONLY)THEN
+-	    K=ND_LOC
++	    K=ND
+ 	    COR_FAC(K)=DI(1,K)
+-	    CALL DO_H0_FF(ETA(K),CHI(K),COR_FAC(K),ED(K),T(K),EMHNUKT(K),NU,I,K)
++	    CALL DO_H0_FF(ETA(K),CHI(K),COR_FAC(K),ED(K),T(K),EMHNUKT(K),NU,I,ND_LOC)
+ 	  ELSE
+ 	    COR_FAC=DI(1,1:ND)
+ 	    CALL DO_H0_FF(ETA,CHI,COR_FAC,ED,T,EMHNUKT,NU,I,ND)
+diff --git a/new_main/cmfgen_version.inc b/new_main/cmfgen_version.inc
+new file mode 100644
+--- /dev/null
++++ b/new_main/cmfgen_version.inc
+@@ -0,0 +1,4 @@
++! Maintained cumulative patch stream. Bump date/revision for every release.
++      CHARACTER(LEN=*), PARAMETER :: PRODATE='07-Dec-2026'
++      CHARACTER(LEN=*), PARAMETER :: UPSTREAM_DATE='18-Jun-2025'
++      CHARACTER(LEN=*), PARAMETER :: PATCH_REVISION='2026-12-07.1'

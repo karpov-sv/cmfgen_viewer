@@ -1,7 +1,7 @@
 # CMFGEN dated patch revisions
 
 The maintained cumulative patch stream identifies itself as
-`CMFGEN_VIEWER_PATCH 2026-11-02.1`. The date is the source release date; the final
+`CMFGEN_VIEWER_PATCH 2026-12-07.1`. The date is the source release date; the final
 number distinguishes releases made on the same day. It is not a compilation
 timestamp. Every later revision must contain all earlier fixes in this stream.
 A newer upstream CMFGEN date alone does not imply any local repairs.
@@ -47,6 +47,12 @@ authorize X-ray normalization while the full variable-temperature solve is
 unsettled. This source scheduling repair applies during normal and automatic
 runs; it preserves the existing target and scaling formula and deliberately
 requested Lambda bootstrap. See the [Bstar3514 investigation](bstar3514-xray-normalization-investigation.md).
+
+Revision `2026-12-07.1` adds group 35 with analytic H-minus free-free opacity
+and emissivity derivatives and matching innermost-depth opacity evaluation in
+the main and LTE implementations. See the [Jacobian validation](cmfgen-hminus-freefree-jacobian.md).
+This consistency repair does not introduce a new automatic remedy or change
+existing remedy revision requirements.
 
 New remedies can specify a later minimum explicitly:
 
