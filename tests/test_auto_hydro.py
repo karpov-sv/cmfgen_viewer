@@ -11,7 +11,7 @@ from cmfgen_viewer.auto_hydro import capture_controls, native_updates
 from cmfgen_viewer.runner import main, run_plan
 from cmfgen_viewer.runner_recipe import RunnerError
 
-pytestmark = pytest.mark.slow
+pytestmark = [pytest.mark.slow, pytest.mark.stub_process_scan]
 
 RVSIG = '2 !Number of depth points\n2 20 0 0.1 1\n1 10 0 100 2\n'
 

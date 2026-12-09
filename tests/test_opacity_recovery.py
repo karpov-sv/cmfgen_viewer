@@ -11,7 +11,7 @@ from cmfgen_viewer.auto_policies import Context, choose
 from cmfgen_viewer.auto_diagnostics import control_value
 from cmfgen_viewer.runner import run_plan
 
-pytestmark = pytest.mark.slow
+pytestmark = [pytest.mark.slow, pytest.mark.stub_process_scan]
 
 REPORT = SOURCE_FLOOR_MARKER + '''
 ITERATION= 1 DEPTH= 75 FREQUENCY= 4.15375D-1

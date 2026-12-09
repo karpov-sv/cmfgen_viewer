@@ -11,7 +11,7 @@ from test_auto_global_ng import ng_workspace, ng_model, projection_model
 from cmfgen_viewer import auto_history
 from cmfgen_viewer.runner import run_plan
 
-pytestmark = pytest.mark.slow
+pytestmark = [pytest.mark.slow, pytest.mark.stub_process_scan]
 
 
 @pytest.fixture

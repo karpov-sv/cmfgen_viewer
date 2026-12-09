@@ -9,7 +9,7 @@ from test_runner_auto import auto_workspace
 from cmfgen_viewer.runner import run_plan
 from cmfgen_viewer import auto_trial_resume
 
-pytestmark = pytest.mark.slow
+pytestmark = [pytest.mark.slow, pytest.mark.stub_process_scan]
 
 
 def interrupted(make, pair=2):

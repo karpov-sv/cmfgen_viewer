@@ -12,7 +12,7 @@ from cmfgen_viewer.app import create_app
 from cmfgen_viewer.detached_jobs import fingerprint, snapshot_job, cancel_job
 from cmfgen_viewer.runner_job_views import parse_options
 
-pytestmark = pytest.mark.slow
+pytestmark = [pytest.mark.slow, pytest.mark.stub_process_scan]
 
 
 def client_for(model):

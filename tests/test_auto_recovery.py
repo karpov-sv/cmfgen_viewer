@@ -14,7 +14,7 @@ from cmfgen_viewer.checkpoint_physics import checkpoint_physics, compare_physics
 from cmfgen_viewer.runner import run_plan
 from cmfgen_viewer.runner_recipe import RunnerError
 
-pytestmark = pytest.mark.slow
+pytestmark = [pytest.mark.slow, pytest.mark.stub_process_scan]
 
 
 def stamp_version(exe, revision='2026-10-31.1'):

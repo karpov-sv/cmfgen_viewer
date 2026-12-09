@@ -10,7 +10,7 @@ from cmfgen_viewer.auto_hydro import capture_controls, native_updates
 from cmfgen_viewer.runner import run_plan
 from cmfgen_viewer.runner_recipe import RunnerError
 
-pytestmark = pytest.mark.slow
+pytestmark = [pytest.mark.slow, pytest.mark.stub_process_scan]
 
 
 TRANSITION = (

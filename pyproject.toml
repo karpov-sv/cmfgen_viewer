@@ -7,6 +7,8 @@ pythonpath = ["."]
 addopts = ["--strict-markers"]
 markers = [
     "slow: runner/automatic-convergence integration and browser tests; deselect with -m 'not slow'",
+    "stub_process_scan: model activity guards skip the host-wide process walk (see tests/conftest.py)",
+    "real_process_scan: keep the real process walk in a stub_process_scan module",
 ]
 
 [tool.ruff]

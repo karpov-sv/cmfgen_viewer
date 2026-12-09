@@ -13,7 +13,7 @@ from cmfgen_viewer.checkpoint_health import RECORD_BYTES
 from cmfgen_viewer.population_projection import localized_population_projection, propose_projection
 from cmfgen_viewer.runner import run_plan
 
-pytestmark = pytest.mark.slow
+pytestmark = [pytest.mark.slow, pytest.mark.stub_process_scan]
 
 
 NATIVE = r'''
