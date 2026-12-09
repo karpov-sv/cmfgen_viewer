@@ -1,6 +1,7 @@
 """Executable version queries are isolated from models and identify our stream."""
 from pathlib import Path
 import sys
+import time
 
 import pytest
 
@@ -101,3 +102,12 @@ def test_legacy_build_record_cannot_authorize_an_unidentified_binary(tmp_path):
               'executables': {exe.name: {'sha256': hashlib.sha256(exe.read_bytes()).hexdigest()}}}
     (tmp_path/'cmfgen-local-build.json').write_text(json.dumps(record))
     assert not supports_revision({'executable': str(exe)})
+
+
+def test_executable_ignoring_version_query_is_stopped_and_unidentified(tmp_path, monkeypatch):
+    from cmfgen_viewer import native_version
+    monkeypatch.setattr(native_version, 'VERSION_QUERY_TIMEOUT', 0.3)
+    exe = executable(tmp_path, "import time\ntime.sleep(30)\nprint('CMFGEN_VIEWER_PATCH 2026-10-31.1')\n")
+    started = time.monotonic()
+    assert executable_revision(exe) is None
+    assert time.monotonic() - started < 5

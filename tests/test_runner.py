@@ -6,6 +6,7 @@ import sys
 import pytest
 
 from cmfgen_viewer import runner, runner_recipe, runner_status
+from cmfgen_viewer.native_version import MINIMUM_PATCH_REVISION
 from cmfgen_viewer.runner import run_plan, _progress, _validate
 from cmfgen_viewer.runner_recipe import RunnerError, build_run_plan, override_controls, snapshot
 from test_checkpoint_health import write_checkpoint
@@ -21,6 +22,12 @@ p=Path('.')
 (p/'MODEL').write_text('new model')
 (p/'OUTGEN').write_text('computation done')
 """
+
+
+# Fake native programs answer the runner's --version probe like a current patched
+# build. Fakes that only sleep would otherwise make every plan wait out the probe timeout.
+VERSION_QUERY = ("import sys\nif sys.argv[1:] == ['--version']:\n"
+                 f"    print('CMFGEN_VIEWER_PATCH {MINIMUM_PATCH_REVISION}')\n    raise SystemExit(0)\n")
 
 
 @pytest.fixture
@@ -40,7 +47,7 @@ def workspace(tmp_path, monkeypatch):
     def make_plan(code=SUCCESS, **options):
         stage = options.pop("stage", "test")
         exe = tmp_path / "cmf/exe" / runner_recipe.PROGRAMS[stage]
-        exe.write_text(f"#!{sys.executable}\n" + code)
+        exe.write_text(f"#!{sys.executable}\n" + VERSION_QUERY + code)
         exe.chmod(0o755)
         return build_run_plan(model, stage=stage, cmfgen_root=tmp_path / "cmf", atomic_root=tmp_path / "atomic", **options)
     return model, make_plan
@@ -55,6 +62,7 @@ def test_success_restores_controls_and_archives_old_logs(workspace):
     assert plan["memory_mib"] is None
     assert plan["threads"] is None
     assert plan["no_core_dumps"] is False
+    assert plan["native_patch_revision"] == MINIMUM_PATCH_REVISION
     assert not (model / ".cmfgen-runs").exists()
     events = []
     original_mtime = (model / "IN_ITS").stat().st_mtime_ns
@@ -65,7 +73,9 @@ def test_success_restores_controls_and_archives_old_logs(workspace):
     archive = Path(result["journal"])
     assert (archive / "test/IN_ITS").read_text() == "0 [NUM_ITS]\n"
     assert (archive / "test/before/OUTGEN").read_text() == "old failure"
-    assert json.loads((archive / "result.json").read_text())["status"] == "tested"
+    recorded = json.loads((archive / "result.json").read_text())
+    assert recorded["status"] == "tested"
+    assert recorded["native_patch_revision"] == MINIMUM_PATCH_REVISION
     assert events[-1]["event"] == "run_finished"
     assert result["scientific_acceptance"] == "not assessed"
 

@@ -11,6 +11,8 @@ PATCH_STREAM = 'CMFGEN_VIEWER_PATCH'
 MINIMUM_PATCH_REVISION = '2026-10-31.1'
 OUTPUT_PREFIX = 'CMFGEN viewer patch revision:'
 UPSTREAM_PREFIX = 'CMFGEN upstream release:'
+# Old executables may ignore --version and start computing instead.
+VERSION_QUERY_TIMEOUT = 5
 
 
 def revision_key(value):
@@ -35,7 +37,7 @@ def _probe(identity):
         try:
             result = subprocess.run([str(path), '--version'], cwd=folder, env=env,
                                     stdin=subprocess.DEVNULL, stdout=output,
-                                    stderr=subprocess.DEVNULL, timeout=5)
+                                    stderr=subprocess.DEVNULL, timeout=VERSION_QUERY_TIMEOUT)
             output.seek(0)
             text = output.read(4097)
             if result.returncode or len(text) > 4096 or _identity(path) != identity:
