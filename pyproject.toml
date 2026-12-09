@@ -1,0 +1,29 @@
+# Tool configuration only: the viewer is run from a checkout, not installed.
+# Runtime dependencies stay in requirements.txt.
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+addopts = ["--strict-markers"]
+markers = [
+    "slow: runner/automatic-convergence integration and browser tests; deselect with -m 'not slow'",
+    "stub_process_scan: model activity guards skip the host-wide process walk (see tests/conftest.py)",
+    "real_process_scan: keep the real process walk in a stub_process_scan module",
+]
+
+[tool.ruff]
+target-version = "py310"
+line-length = 120
+extend-exclude = ["data", "models", "tmp"]
+
+[tool.ruff.lint]
+# Pinned to ruff's long-standing defaults; newer ruff releases enable many more rules.
+select = ["E4", "E7", "E9", "F"]
+# Compact one-line statements are a deliberate style in this codebase.
+ignore = ["E701", "E702"]
+
+[tool.ruff.lint.per-file-ignores]
+# Fixtures imported from shared test modules are then requested as arguments.
+"tests/**" = ["F811"]
+# Route modules are imported for their side effects; helpers are re-exported.
+"cmfgen_viewer/views.py" = ["F401"]

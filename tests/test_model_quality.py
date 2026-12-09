@@ -155,8 +155,11 @@ def test_results_page_expands_quality_review_and_renders_source_links(tmp_path):
     response = app.test_client().get("/model-actions/main-computation/model")
     assert response.status_code == 200
     page = response.data.decode()
-    assert "Results need review" in page
-    assert 'p-2 mb-3" open>' in page
+    # Quality warnings are reported as diagnostics findings and not repeated in the screening panel.
+    assert "Quality screening" in page
+    assert "Additional quality findings appear in diagnostics" in page
+    assert 'p-2 mb-3" open>' not in page
+    assert "Manual review needed" in page
     assert "Photospheric hydrostatic balance" in page
     assert "59.38%" in page
     assert '/view/model/J_COMP' in page

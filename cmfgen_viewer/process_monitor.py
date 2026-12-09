@@ -15,12 +15,16 @@ PROGRAM_RE = re.compile(r"^(?:cmfgen[\w.-]*|cmf_flux[\w.-]*|main_lte[\w.-]*|wind
 SHELL_NAMES = {"sh", "bash", "zsh", "csh", "tcsh", "dash", "ksh"}
 
 
-def scan_model_processes(target_dir: Path, *, recursive=False, tokens=None, now_epoch=None):
-    """Return matching processes and uncertainty; never infer idle from denied reads."""
-    records, uncertainties = [], []
-    target = target_dir.expanduser().resolve()
+def snapshot_native_processes(*, now_epoch=None):
+    """Walk host processes once and keep every native candidate in enumeration order.
+
+    Status pages that inspect several workspaces can share one snapshot; write
+    guards take a fresh one immediately before each check.
+    """
+    entries = []
     if psutil is None:
-        return [], ["Process visibility is unavailable; install the psutil dependency."]
+        return tuple(entries) + ({"kind": "unavailable",
+                                  "message": "Process visibility is unavailable; install the psutil dependency."},)
     now = time.time() if now_epoch is None else now_epoch
     try:
         for process in psutil.process_iter(["name", "cmdline", "status"], ad_value=None):
@@ -49,11 +53,8 @@ def scan_model_processes(target_dir: Path, *, recursive=False, tokens=None, now_
                         continue
                     except (psutil.AccessDenied, OSError, ValueError):
                         pass  # A still-unidentified process remains unsafe.
-                    uncertainties.append(f"Cannot identify process {process.pid}; model activity is uncertain.")
-                continue
-            if tokens and not any(token in arg.lower() for arg in names for token in tokens):
-                continue
-            if info.get("status") in {psutil.STATUS_ZOMBIE, psutil.STATUS_DEAD}:
+                    entries.append({"kind": "unidentified",
+                                    "message": f"Cannot identify process {process.pid}; model activity is uncertain."})
                 continue
             try:
                 # Check PID identity before using a cached process_iter object.
@@ -62,17 +63,16 @@ def scan_model_processes(target_dir: Path, *, recursive=False, tokens=None, now_
                 data = process.as_dict(attrs=["cwd", "create_time", "cpu_times", "memory_info",
                                               "num_threads", "ppid"], ad_value=None)
                 if not data.get("cwd"):
-                    uncertainties.append(f"Cannot inspect working directory of process {process.pid}; model activity is uncertain.")
+                    entries.append({"kind": "problem", "names": names, "message":
+                                    f"Cannot inspect working directory of process {process.pid}; model activity is uncertain."})
                     continue
                 cwd = Path(data["cwd"]).resolve()
-                if cwd != target and not (recursive and target in cwd.parents):
-                    continue
-                if info.get("status") is None:
-                    uncertainties.append(f"Cannot inspect state of process {process.pid}; model activity is uncertain.")
                 cpu = data.get("cpu_times")
                 memory = data.get("memory_info")
                 start = data.get("create_time")
-                records.append({
+                entries.append({"kind": "process", "names": names, "cwd": cwd, "state_known": info.get("status") is not None,
+                                "message": f"Cannot inspect state of process {process.pid}; model activity is uncertain.",
+                                "record": {
                     "pid": process.pid, "ppid": data.get("ppid"),
                     "name": name or names[0], "arguments": arguments or [],
                     "command": " ".join(arguments or [name or names[0]]), "cwd": str(cwd),
@@ -80,11 +80,41 @@ def scan_model_processes(target_dir: Path, *, recursive=False, tokens=None, now_
                     "start_epoch": start, "elapsed_seconds": max(0, now - start) if start else None,
                     "cpu_seconds": cpu.user + cpu.system if cpu else None,
                     "rss_bytes": memory.rss if memory else None, "threads": data.get("num_threads"),
-                })
+                }})
             except psutil.NoSuchProcess:
                 continue  # Exited during inspection (includes ZombieProcess).
             except (psutil.AccessDenied, OSError, ValueError):
-                uncertainties.append(f"Cannot inspect process {process.pid}; model activity is uncertain.")
+                entries.append({"kind": "problem", "names": names,
+                                "message": f"Cannot inspect process {process.pid}; model activity is uncertain."})
     except (psutil.Error, OSError):
-        uncertainties.append("Process visibility is unavailable; cannot establish that the model is idle.")
+        entries.append({"kind": "unavailable",
+                        "message": "Process visibility is unavailable; cannot establish that the model is idle."})
+    return tuple(entries)
+
+
+def scan_model_processes(target_dir: Path, *, recursive=False, tokens=None, now_epoch=None, snapshot=None):
+    """Return matching processes and uncertainty; never infer idle from denied reads.
+
+    Without a snapshot the host is walked now. Uncertainty about processes of
+    other native programs is reported only when no program tokens are given.
+    """
+    if snapshot is None:
+        snapshot = snapshot_native_processes(now_epoch=now_epoch)
+    records, uncertainties = [], []
+    target = target_dir.expanduser().resolve()
+    for entry in snapshot:
+        if entry["kind"] in {"unidentified", "unavailable"}:
+            uncertainties.append(entry["message"])
+            continue
+        if tokens and not any(token in arg.lower() for arg in entry["names"] for token in tokens):
+            continue
+        if entry["kind"] == "problem":
+            uncertainties.append(entry["message"])
+            continue
+        cwd = entry["cwd"]
+        if cwd != target and not (recursive and target in cwd.parents):
+            continue
+        if not entry["state_known"]:
+            uncertainties.append(entry["message"])
+        records.append(dict(entry["record"]))
     return records, list(dict.fromkeys(uncertainties))

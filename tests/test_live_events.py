@@ -66,7 +66,7 @@ def test_runtime_stream_detects_external_start_progress_phase_and_completion(app
     state = {"kind": "main", "active": False, "phase": "main", "progress": None,
              "diagnostics": [], "checked_at": "00:00:00"}
     monkeypatch.setattr("cmfgen_viewer.live_event_views.inspect_workflow_runtime",
-                        lambda target, kind: dict(state))
+                        lambda target, kind, **kwargs: dict(state))
     response = app.test_client().get("/tasks/events?runtime=main:model_a", buffered=False)
     assert frame(response)[0] == "tasks"
     assert frame(response)[1]["runtime"]["active"] is False
@@ -87,7 +87,7 @@ def test_runtime_stream_uses_output_progress_and_final_diagnostics(app, monkeypa
     (model / "IN_ITS").write_text("10 [NUM_ITS]\n")
     active = [False]
     monkeypatch.setattr("cmfgen_viewer.model_runtime._native_workflow_processes",
-                        lambda target, kind, now_epoch=None: (
+                        lambda target, kind, now_epoch=None, snapshot=None: (
                             [{"pid": 123, "start_epoch": 1}] if active[0] and kind == "main" else [], []))
     monkeypatch.setattr("cmfgen_viewer.live_event_views.inspect_workflow_runtime",
                         inspect_workflow_runtime)
@@ -117,7 +117,7 @@ def test_runtime_stream_uses_output_progress_and_final_diagnostics(app, monkeypa
 def test_runtime_stream_suppresses_timestamp_only_updates_and_supports_both_lte_panels(app, monkeypatch):
     calls = []
 
-    def inspect(target, kind):
+    def inspect(target, kind, **kwargs):
         calls.append(kind)
         return {"kind": kind, "active": False, "checked_at": str(len(calls))}
 
@@ -153,7 +153,7 @@ def test_stream_requires_configured_authentication(tmp_path):
 def test_runtime_stream_recovers_after_inspection_error(app, monkeypatch):
     broken = [False]
 
-    def inspect(target, kind):
+    def inspect(target, kind, **kwargs):
         if broken[0]:
             raise OSError("Temporarily unreadable")
         return {"kind": kind, "active": False}

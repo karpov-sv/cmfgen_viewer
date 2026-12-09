@@ -13,6 +13,8 @@ from cmfgen_viewer.auto_diagnostics import oscillating_region, recovery_action, 
 from cmfgen_viewer.model_activity import model_run_reservation, model_mutation_guard
 from test_checkpoint_health import checkpoint_bytes
 
+pytestmark = [pytest.mark.slow, pytest.mark.stub_process_scan]
+
 # The fake executable produces actual text outputs/checkpoint markers; tests do
 # not mock run_plan, its output validation, control restoration or subprocesses.
 FAKE = r'''
@@ -123,6 +125,7 @@ def test_auto_recovers_missing_chk_ng_without_overwriting_legacy_setting(auto_wo
         assert sum(a["policy_id"] == "missing_chk_ng" for a in result["actions"]) == 1
 
 
+@pytest.mark.real_process_scan
 def test_auto_verifies_fresh_matrices_and_keeps_quality_separate(auto_workspace):
     model,plan=auto_workspace
     events=[]
@@ -178,6 +181,7 @@ def test_cycle_selects_local_relaxation_then_independent_verification(auto_works
     assert result['attempts'][0]['evidence']['candidate'] is False
 
 
+@pytest.mark.real_process_scan
 def test_failed_cache_attempt_restores_checkpoint_before_one_retry(auto_workspace):
     model,plan=auto_workspace
     # First create a valid state and then capture its exact checkpoint for retry.

@@ -19,6 +19,8 @@ from cmfgen_viewer.app import create_app
 from cmfgen_viewer.cache_jobs import cache_maintenance_job_create
 from cmfgen_viewer.upload_service import create_upload_bundle
 
+pytestmark = pytest.mark.slow
+
 
 @pytest.mark.skipif(
     os.environ.get("CMFGEN_BROWSER_TESTS") != "1", reason="Opt-in browser smoke check"

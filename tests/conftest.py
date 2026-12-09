@@ -17,3 +17,17 @@ def pending_notices():
         with client.session_transaction() as session:
             return "\n".join(str(message) for _, message in session.get("_flashes", []))
     return read
+
+
+@pytest.fixture(autouse=True)
+def _stub_host_process_scan(request, monkeypatch):
+    """Skip the host-wide process walk in model activity guards where marked.
+
+    Runner integration tests reach the scan only as the "is the model idle?" guard
+    between native batches, so a real scan always finds nothing while costing tens
+    of milliseconds per call. Tests marked ``real_process_scan`` keep the real walk
+    so a runner that ever blocks on its own child process is still caught.
+    """
+    if request.node.get_closest_marker("stub_process_scan") and not request.node.get_closest_marker("real_process_scan"):
+        from cmfgen_viewer import model_activity
+        monkeypatch.setattr(model_activity, "scan_model_processes", lambda *args, **kwargs: ([], []))

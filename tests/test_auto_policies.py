@@ -12,6 +12,8 @@ from cmfgen_viewer.auto_diagnostics import control_value
 from cmfgen_viewer.runner import run_plan
 from cmfgen_viewer.runner_recipe import RunnerError
 
+pytestmark = [pytest.mark.slow, pytest.mark.stub_process_scan]
+
 
 def register(monkeypatch, handler, *, steps=False):
     rule=policies.Policy('test_remedy',1,'failure','Regression remedy',handler,1)

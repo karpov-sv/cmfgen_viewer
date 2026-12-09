@@ -12,6 +12,8 @@ from test_detached_jobs import wait_for
 from test_auto_performance import performance_workspace
 from test_auto_recovery import population_workspace
 
+pytestmark = [pytest.mark.slow, pytest.mark.stub_process_scan]
+
 
 def slow_native(model, make_plan):
     # The fake rereads NUM_ITS at a boundary, then does one final output step,

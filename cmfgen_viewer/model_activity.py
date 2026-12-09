@@ -32,7 +32,12 @@ def model_workspace_root(path: Path) -> Path:
     return root
 
 
-def inspect_model_activity(model_dir: Path, *, proc_root: Path | None = None) -> dict:
+def inspect_model_activity(model_dir: Path, *, proc_root: Path | None = None, snapshot=None) -> dict:
+    """Report whether a model can be modified.
+
+    ``snapshot`` lets read-only status pages share one process walk; write guards
+    must omit it so every check observes the host immediately before mutation.
+    """
     root = model_workspace_root(model_dir)
     if root not in (_OWNED_RUN_MODEL, _RESERVED_MODEL.get()) and ((root / RUN_LOCK_NAME).exists() or (root / RUN_LOCK_NAME).is_symlink()):
         descriptor = None
@@ -57,7 +62,7 @@ def inspect_model_activity(model_dir: Path, *, proc_root: Path | None = None) ->
             if descriptor is not None:
                 os.close(descriptor)
     if proc_root is None:
-        processes, uncertainties = scan_model_processes(root, recursive=True)
+        processes, uncertainties = scan_model_processes(root, recursive=True, snapshot=snapshot)
         return _activity_payload(root, processes, uncertainties)
     processes, uncertainties = [], []
     try:

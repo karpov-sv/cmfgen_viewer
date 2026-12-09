@@ -34,6 +34,7 @@ from .model_editor import (
 )
 from .model_runtime import inspect_workflow_runtime
 from .model_activity import inspect_model_activity, model_mutation_guard
+from .process_monitor import snapshot_native_processes
 from .model_templates import resolve_model_template
 from .workflow_preflight import inspect_stage_preflight
 from .workflow_plan import external_stage_command
@@ -755,7 +756,9 @@ def _promotion_vadat_warnings(model_dir: Path, lte_dir: Path) -> list[str]:
 
 def inspect_lte_hydro_workflow(basepath: str, *, model_relpath: str, config: dict | None = None, template_root: str | None = None) -> dict[str, object]:
     normalized, model_dir = _resolve_model(basepath, model_relpath)
-    activity = inspect_model_activity(model_dir)
+    # One process walk serves the activity check and both runtime panels of this status view.
+    processes = snapshot_native_processes()
+    activity = inspect_model_activity(model_dir, snapshot=processes)
     lte_dir = model_dir / "lte"
     root_files = [
         {**_file_state(model_dir / name), "required": name in ROOT_REQUIRED_INPUTS}
@@ -803,8 +806,8 @@ def inspect_lte_hydro_workflow(basepath: str, *, model_relpath: str, config: dic
     hydro_preflight = inspect_stage_preflight(model_dir, "hydro", config=config, activity=activity)
     lte_configured = bool(prepared and not missing_lte_control_keys)
     lte_ready = bool(lte_configured and not lte_preflight["blocking"])
-    lte_runtime = inspect_workflow_runtime(lte_dir, "lte")
-    hydro_runtime = inspect_workflow_runtime(lte_dir, "hydro")
+    lte_runtime = inspect_workflow_runtime(lte_dir, "lte", snapshot=processes)
+    hydro_runtime = inspect_workflow_runtime(lte_dir, "hydro", snapshot=processes)
     lte_ready = lte_ready and not lte_runtime["active"] and not hydro_runtime["active"]
     lte_diagnostics = inspect_lte_diagnostics(lte_dir, active=bool(lte_runtime["active"]))
     hydro_diagnostics = inspect_wind_hyd_diagnostics(

@@ -25,7 +25,8 @@ def test_checkpoint_detected_with_selected_iteration(checkpoint):
     assert result["pointer"]["iterations"] == 9
     assert not result["errors"]
     assert result["health"]["status"] == "unavailable"
-    assert any("health cannot be checked" in warning for warning in result["warnings"])
+    assert any("RVTJ is absent" in warning for warning in result["warnings"])
+    assert any("Binary checkpoint health is unverified" in warning for warning in result["warnings"])
 
 
 def test_finite_rvtj_core_passes_checkpoint_health_check(checkpoint):

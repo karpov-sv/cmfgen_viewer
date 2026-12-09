@@ -15,6 +15,8 @@ from cmfgen_viewer.model_activity import inspect_model_activity
 from cmfgen_viewer.runner_recipe import RunnerError
 from test_runner import workspace, SUCCESS
 
+pytestmark = pytest.mark.slow
+
 
 def wait_for(base, job_id, predicate, timeout=15):
     deadline = time.monotonic() + timeout

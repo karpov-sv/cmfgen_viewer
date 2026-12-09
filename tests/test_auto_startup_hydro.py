@@ -14,6 +14,8 @@ from cmfgen_viewer.runner import run_plan
 from cmfgen_viewer.auto_diagnostics import control_value
 from cmfgen_viewer.auto_hydro import structure_fixed
 
+pytestmark = [pytest.mark.slow, pytest.mark.stub_process_scan]
+
 
 @pytest.fixture
 def startup_hydro_workspace(population_workspace):

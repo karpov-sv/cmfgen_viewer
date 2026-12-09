@@ -7,6 +7,7 @@ from flask import Response, abort, current_app, request, stream_with_context
 
 from .model_runtime import inspect_workflow_runtime
 from .model_runtime_views import resolve_runtime_target
+from .process_monitor import snapshot_native_processes
 from .task_views import background_tasks_payload
 from .view_common import bp
 
@@ -55,9 +56,10 @@ def live_events():
                 # Reconcile their durable state while active and at idle heartbeats.
                 next_external = now + (5.0 if any(task["kind"] == "model-run" for task in tasks["tasks"]) else 15.0)
             if targets and now >= next_runtime:
+                processes = snapshot_native_processes()  # One host walk per refresh round.
                 for key, kind, target in targets:
                     try:
-                        runtime = inspect_workflow_runtime(target, kind)
+                        runtime = inspect_workflow_runtime(target, kind, snapshot=processes)
                     except OSError:
                         last_runtime.pop(key, None)
                         yield event_frame("runtime-error", {"key": key})
