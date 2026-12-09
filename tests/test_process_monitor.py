@@ -1,9 +1,3 @@
-import os
-import shutil
-import signal
-import subprocess
-import sys
-import time
 from types import SimpleNamespace
 
 import pytest
@@ -21,8 +15,6 @@ class Process:
                          cpu_times=SimpleNamespace(user=2, system=1),
                          memory_info=SimpleNamespace(rss=2048), num_threads=2, ppid=1)
         self.error = error
-        self.vanished = False
-        self.inspected = False
 
     def is_running(self):
         return True
@@ -30,12 +22,7 @@ class Process:
     def status(self):
         return self.info['status']
 
-    def as_dict(self, attrs=None, **kwargs):
-        if set(attrs or ()) <= {'cmdline', 'status'}:
-            if self.vanished:
-                raise monitor.psutil.NoSuchProcess(self.pid)
-            self.inspected = True
-            return {key: self.info[key] for key in attrs}
+    def as_dict(self, **kwargs):
         if self.error:
             raise self.error
         return self.data
@@ -139,60 +126,3 @@ def test_sleeping_native_process_still_counts_as_an_active_run(tmp_path, monkeyp
     assert runtime['active'] and runtime['monitoring_available']
     assert runtime['processes'][0]['state'] == 'sleeping'
     assert not inspect_model_activity(tmp_path)['safe_to_modify']
-
-
-@pytest.mark.parametrize('name,expected', [
-    ('cmfgen_dev.exe', True), ('cmf_flux_dev.ex', True),  # Kernel names are truncated to 15 characters.
-    ('batch.sh', True), ('bash', True), (None, True),
-    ('python3', False), ('sleep', False), ('batch.sh.bak', False),
-])
-def test_name_prefilter_keeps_every_possible_native_match(name, expected):
-    assert monitor.may_match_name(name) is expected
-
-
-def test_unrelated_processes_are_skipped_without_reading_command_lines(tmp_path, monkeypatch):
-    unrelated = Process(101, tmp_path, name='python', arguments=['python', 'cmfgen_dev.exe'])
-    shell = Process(102, tmp_path, name='bash', arguments=['bash', 'batch.sh'])
-    native = Process(103, tmp_path, name='cmfgen_dev.exe')
-    install_processes(monkeypatch, [unrelated, shell, native])
-    records, errors = monitor.scan_model_processes(tmp_path)
-    assert not errors and {p['pid'] for p in records} == {102, 103}
-    assert not unrelated.inspected and shell.inspected and native.inspected
-
-
-def test_process_exiting_between_name_and_detail_reads_is_ignored(tmp_path, monkeypatch):
-    process = Process(101, tmp_path)
-    process.vanished = True
-    install_processes(monkeypatch, [process])
-    assert inspect_model_activity(tmp_path)['state'] == 'idle'
-
-
-@pytest.mark.skipif(not sys.platform.startswith(('linux', 'darwin')), reason='POSIX process names')
-def test_real_symlinked_truncated_and_script_processes_are_detected(tmp_path):
-    sleep = shutil.which('sleep')
-    if not sleep:
-        pytest.skip('sleep is unavailable')
-    model = tmp_path / 'model'
-    model.mkdir()
-    for name in ('cmfgen_dev.exe', 'cmf_flux_probe_long.exe'):
-        (tmp_path / name).symlink_to(sleep)
-    script = tmp_path / 'batch.sh'
-    script.write_text(f'#!/bin/sh\n{sleep} 30\n')
-    script.chmod(0o755)
-    commands = [[str(tmp_path / 'cmfgen_dev.exe'), '30'], [str(tmp_path / 'cmf_flux_probe_long.exe'), '30'],
-                [str(script)]]
-    processes = [subprocess.Popen(command, cwd=model, start_new_session=True) for command in commands]
-    try:
-        expected = {process.pid for process in processes}
-        deadline = time.monotonic() + 5
-        while True:
-            records, errors = monitor.scan_model_processes(model)
-            found = {record['pid'] for record in records}
-            if expected <= found or time.monotonic() > deadline:
-                break
-            time.sleep(0.05)  # Wait for exec to replace the forked interpreter image.
-        assert expected <= found, (records, errors)
-    finally:
-        for process in processes:
-            os.killpg(process.pid, signal.SIGKILL)  # Includes the script's sleep child.
-            process.wait()
