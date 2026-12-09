@@ -9,7 +9,9 @@ from .browser import is_model_directory, resolve_path
 from .model_convergence import inspect_model_convergence
 from .model_editor import model_inputs_modified_since_solution
 from .model_preflight import inspect_model_preflight
+from .model_activity import inspect_model_activity
 from .model_runtime import inspect_workflow_runtime
+from .process_monitor import snapshot_native_processes
 from .workflow_preflight import inspect_stage_preflight
 from .workflow_plan import external_stage_command
 
@@ -85,7 +87,10 @@ def inspect_main_model_workflow(basepath: str, *, model_relpath: str, config: di
     missing = [str(item["name"]) for item in prerequisites if not item["exists"]]
     files_ready = not missing
     preflight = inspect_model_preflight(model_dir)
-    stage_preflight = inspect_stage_preflight(model_dir, "main", config=config)
+    # One process walk serves the activity check and runtime panel of this status view.
+    processes = snapshot_native_processes()
+    stage_preflight = inspect_stage_preflight(
+        model_dir, "main", config=config, activity=inspect_model_activity(model_dir, snapshot=processes))
     script_errors = {issue.get("file") for issue in preflight["issues"]
                      if issue["code"] == "script-not-executable"}
     preflight["issues"].extend(
@@ -138,7 +143,7 @@ def inspect_main_model_workflow(basepath: str, *, model_relpath: str, config: di
         result_status = "current"
     else:
         result_status = "stale"
-    runtime = inspect_workflow_runtime(model_dir, "main")
+    runtime = inspect_workflow_runtime(model_dir, "main", snapshot=processes)
     from .retrospective_diagnostics import inspect_main_recommendations
     recommendations = inspect_main_recommendations(
         model_dir, active=runtime["active"] or stage_preflight["activity"]["state"] != "idle")

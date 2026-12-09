@@ -126,3 +126,59 @@ def test_sleeping_native_process_still_counts_as_an_active_run(tmp_path, monkeyp
     assert runtime['active'] and runtime['monitoring_available']
     assert runtime['processes'][0]['state'] == 'sleeping'
     assert not inspect_model_activity(tmp_path)['safe_to_modify']
+
+
+def count_walks(monkeypatch, processes):
+    walks = []
+
+    def process_iter(*args, **kwargs):
+        walks.append(1)
+        return iter(processes)
+
+    monkeypatch.setattr(monitor.psutil, 'process_iter', process_iter)
+    return walks
+
+
+def test_shared_snapshot_matches_separate_scans_including_program_scoped_uncertainty(tmp_path, monkeypatch):
+    lte = tmp_path / 'lte'
+    lte.mkdir()
+    unreadable_flux = Process(201, None, name='cmf_flux.exe')
+    unknown_state = Process(202, lte, name='main_lte.exe', status=None)
+    processes = [Process(101, lte, name='main_lte.exe'), unreadable_flux, unknown_state,
+                 Process(103, tmp_path / 'other', name='cmfgen.exe')]
+    unknown_state.info['status'] = None
+    walks = count_walks(monkeypatch, processes)
+    separate = (monitor.scan_model_processes(tmp_path, recursive=True, now_epoch=110),
+                monitor.scan_model_processes(lte, tokens=('main_lte',), now_epoch=110),
+                monitor.scan_model_processes(lte, tokens=('wind_hyd',), now_epoch=110))
+    assert len(walks) == 3
+    snapshot = monitor.snapshot_native_processes(now_epoch=110)
+    shared = (monitor.scan_model_processes(tmp_path, recursive=True, snapshot=snapshot),
+              monitor.scan_model_processes(lte, tokens=('main_lte',), snapshot=snapshot),
+              monitor.scan_model_processes(lte, tokens=('wind_hyd',), snapshot=snapshot))
+    assert len(walks) == 4
+    assert shared == separate
+    activity, lte_runtime, hydro_runtime = shared
+    assert any('201' in message for message in activity[1])  # Unreadable native process blocks writes.
+    assert not any('201' in message for message in lte_runtime[1])  # Other programs do not cloud panels.
+    assert any('202' in message for message in lte_runtime[1])
+    assert hydro_runtime == ([], [])
+
+
+def test_shared_snapshot_records_are_independent_copies(tmp_path, monkeypatch):
+    count_walks(monkeypatch, [Process(101, tmp_path)])
+    snapshot = monitor.snapshot_native_processes()
+    first = monitor.scan_model_processes(tmp_path, snapshot=snapshot)[0]
+    first[0]['state'] = 'changed by a caller'
+    assert monitor.scan_model_processes(tmp_path, snapshot=snapshot)[0][0]['state'] == 'running'
+
+
+def test_write_guards_walk_processes_afresh_after_a_status_snapshot(tmp_path, monkeypatch):
+    walks = count_walks(monkeypatch, [])
+    snapshot = monitor.snapshot_native_processes()
+    assert inspect_model_activity(tmp_path, snapshot=snapshot)['safe_to_modify']
+    count_walks(monkeypatch, [Process(101, tmp_path)])
+    with pytest.raises(ValueError, match='active'):
+        with model_mutation_guard(tmp_path):
+            pytest.fail('A guard must not reuse an earlier snapshot')
+    assert len(walks) == 1

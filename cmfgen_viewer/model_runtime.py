@@ -8,7 +8,7 @@ from pathlib import Path
 import re
 import time
 
-from .process_monitor import scan_model_processes
+from .process_monitor import scan_model_processes, snapshot_native_processes
 from .parsers.common import parse_float_token
 from .model_run_diagnostics import diagnose_flux_run, diagnose_main_run
 
@@ -165,11 +165,11 @@ def _process_record(
     }
 
 
-def _native_workflow_processes(target_dir, kind, now_epoch=None):
+def _native_workflow_processes(target_dir, kind, now_epoch=None, snapshot=None):
     tokens = PROCESS_TOKENS.get(kind)
     if tokens is None:
         return [], []
-    records, uncertainties = scan_model_processes(target_dir, tokens=tokens, now_epoch=now_epoch)
+    records, uncertainties = scan_model_processes(target_dir, tokens=tokens, now_epoch=now_epoch, snapshot=snapshot)
     for record in records:
         elapsed, cpu, start = record["elapsed_seconds"], record["cpu_seconds"], record["start_epoch"]
         record.update({
@@ -516,10 +516,14 @@ def inspect_workflow_runtime(
     *,
     proc_root: Path | None = None,
     now_epoch: float | None = None,
+    snapshot=None,
 ) -> dict[str, object]:
+    """Describe native workflow processes; ``snapshot`` shares a process walk."""
     uncertainties = []
     if proc_root is None:
-        processes, uncertainties = _native_workflow_processes(target_dir, kind, now_epoch)
+        if snapshot is None:
+            snapshot = snapshot_native_processes(now_epoch=now_epoch)
+        processes, uncertainties = _native_workflow_processes(target_dir, kind, now_epoch, snapshot)
         monitoring_available = not uncertainties
     else:
         monitoring_available = _proc_uptime(proc_root) > 0
@@ -538,7 +542,7 @@ def inspect_workflow_runtime(
         flux_dir = target_dir / "obs"
         if flux_dir.is_dir():
             if proc_root is None:
-                flux_processes, flux_uncertainties = _native_workflow_processes(flux_dir, "flux", now_epoch)
+                flux_processes, flux_uncertainties = _native_workflow_processes(flux_dir, "flux", now_epoch, snapshot)
                 uncertainties.extend(flux_uncertainties)
                 monitoring_available = not uncertainties
             else:

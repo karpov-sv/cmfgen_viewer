@@ -281,3 +281,12 @@ def test_main_computation_requires_promoted_structure_when_lte_workspace_exists(
     )
     (model / "ROSSELAND_LTE_TAB").write_text("opacity\n", encoding="utf-8")
     assert inspect_main_model_workflow(str(tmp_path), model_relpath="model_a")["ready"] is True
+
+
+def test_status_view_walks_host_processes_once(tmp_path, monkeypatch):
+    _write_model(tmp_path)
+    from cmfgen_viewer import process_monitor
+    walks = []
+    monkeypatch.setattr(process_monitor.psutil, "process_iter", lambda *a, **k: walks.append(1) or iter(()))
+    inspect_main_model_workflow(str(tmp_path), model_relpath="model_a")
+    assert len(walks) == 1

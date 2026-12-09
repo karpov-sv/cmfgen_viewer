@@ -88,7 +88,7 @@ def _make_outputs_fresh(model: Path) -> None:
 def test_preparation_and_promotion_refuse_non_idle_models(tmp_path, monkeypatch, state):
     model = _write_model(tmp_path)
     _write_templates(tmp_path)
-    refused = lambda _: {"safe_to_modify": False, "reason": state}
+    refused = lambda _, **kwargs: {"safe_to_modify": False, "reason": state}
     with monkeypatch.context() as patch:
         patch.setattr(model_activity, "inspect_model_activity", refused)
         with pytest.raises(ModelWorkflowError, match=state):
@@ -113,8 +113,8 @@ def test_running_stage_blocks_fresh_output_handoff(tmp_path, monkeypatch, runnin
     prepare_lte_hydro_workspace(str(tmp_path), model_relpath="model_a")
     _make_outputs_fresh(model)
     inspect_runtime = model_workflow.inspect_workflow_runtime
-    def runtime(path, kind):
-        result = inspect_runtime(path, kind)
+    def runtime(path, kind, **kwargs):
+        result = inspect_runtime(path, kind, **kwargs)
         result["active"] = kind == running_stage
         return result
     monkeypatch.setattr(model_workflow, "inspect_workflow_runtime", runtime)
@@ -863,3 +863,15 @@ def test_failed_promotion_preserves_readonly_original_modes_on_rollback(tmp_path
     with pytest.raises(ModelWorkflowError,match='simulated marker failure'):
         promote_lte_hydro_results(str(tmp_path),model_relpath='model_a')
     assert before == {p:(p.read_bytes(),p.stat().st_mode & 0o777) for p in old}
+
+
+def test_status_view_walks_host_processes_once(tmp_path, monkeypatch):
+    model = _write_model(tmp_path)
+    _write_templates(tmp_path)
+    prepare_lte_hydro_workspace(str(tmp_path), model_relpath="model_a")
+    _make_outputs_fresh(model)
+    from cmfgen_viewer import process_monitor
+    walks = []
+    monkeypatch.setattr(process_monitor.psutil, "process_iter", lambda *a, **k: walks.append(1) or iter(()))
+    inspect_lte_hydro_workflow(str(tmp_path), model_relpath="model_a")
+    assert len(walks) == 1
