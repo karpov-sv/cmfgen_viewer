@@ -16,7 +16,9 @@ const window = {
   localStorage: {getItem: key => storage.get(key) || null, setItem: (key, value) => storage.set(key, value)},
   addEventListener(name, fn) { (listeners[name] ||= []).push(fn); },
   dispatchEvent(event) { (listeners[event.type] || []).forEach(fn => fn(event)); },
-  requestAnimationFrame(fn) { frames.push(fn); return frames.length; }
+  requestAnimationFrame(fn) { frames.push(fn); return frames.length; },
+  // base.html loads plot_theme.js on every page; stub the parts spectral_lines.js uses.
+  CmfgenPlotTheme: {layout: value => value, trace: value => value, background: () => 'white', bind() {}}
 };
 const Plotly = { relayout(target, update) {
   for (const [key, value] of Object.entries(update)) {

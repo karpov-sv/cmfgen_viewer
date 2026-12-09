@@ -414,7 +414,8 @@ def test_color_auto_and_explicit_controls(monkeypatch):
     {"current": 4, "total": -1}, {"current": float("nan"), "total": 10},
     {"current": 4, "total": "unknown"},
 ])
-def test_progress_without_estimate_is_silent(interactive, estimate):
+def test_progress_without_estimate_is_silent(interactive, estimate, monkeypatch):
+    monkeypatch.setenv("NO_COLOR", "1")  # Plain tags even when the stream claims to be a terminal.
     stream = io.StringIO()
     stream.isatty = lambda: interactive
     output = TerminalOutput(stream)
