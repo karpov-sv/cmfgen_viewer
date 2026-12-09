@@ -12,6 +12,8 @@ from cmfgen_viewer.app import create_app
 from cmfgen_viewer.detached_jobs import fingerprint, snapshot_job, cancel_job
 from cmfgen_viewer.runner_job_views import parse_options
 
+pytestmark = pytest.mark.slow
+
 
 def client_for(model):
     return create_app(basepath=str(model.parent), read_write_enabled=True, secret_key='auto-ui',

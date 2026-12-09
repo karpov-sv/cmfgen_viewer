@@ -9,6 +9,8 @@ from test_runner_auto import auto_workspace
 from cmfgen_viewer.runner import run_plan
 from cmfgen_viewer import auto_trial_resume
 
+pytestmark = pytest.mark.slow
+
 
 def interrupted(make, pair=2):
     stop=False

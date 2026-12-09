@@ -9,6 +9,8 @@ from test_runner_auto import auto_workspace
 from cmfgen_viewer.auto_diagnostics import control_value
 from cmfgen_viewer.runner import run_plan
 
+pytestmark = pytest.mark.slow
+
 
 @pytest.fixture
 def performance_workspace(population_workspace):

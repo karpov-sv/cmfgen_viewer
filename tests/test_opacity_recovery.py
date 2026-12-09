@@ -11,6 +11,8 @@ from cmfgen_viewer.auto_policies import Context, choose
 from cmfgen_viewer.auto_diagnostics import control_value
 from cmfgen_viewer.runner import run_plan
 
+pytestmark = pytest.mark.slow
+
 REPORT = SOURCE_FLOOR_MARKER + '''
 ITERATION= 1 DEPTH= 75 FREQUENCY= 4.15375D-1
 CHI= -0.05 CHI_CONT= -0.1 CHI_NOSCAT= -0.2

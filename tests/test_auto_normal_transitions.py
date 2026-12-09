@@ -14,6 +14,8 @@ from cmfgen_viewer.auto_native_events import grid_revisions, checkpoint_updates
 from cmfgen_viewer.runner import run_plan
 from cmfgen_viewer.runner_recipe import RunnerError
 
+pytestmark = pytest.mark.slow
+
 
 def record(counter=1, value=25, *, lam=False):
     return (f'Current great iteration count is {counter}\nBA matrix computed\n'+

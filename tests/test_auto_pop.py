@@ -12,6 +12,8 @@ from cmfgen_viewer.runner import run_plan
 from cmfgen_viewer.runner_output import TerminalOutput
 from cmfgen_viewer.runner_recipe import build_run_plan
 
+pytestmark = pytest.mark.slow
+
 SOURCE = '24-FEB-2004 !Format date\n1 1 1 2\n2 1 10 1 0 0 1\n1\n1 1 20 2 0 0 1\n1\n'
 
 PREFIX = r'''

@@ -15,6 +15,8 @@ from cmfgen_viewer.auto_policies import Context, TrialRejected
 from cmfgen_viewer.runner import run_plan
 from cmfgen_viewer.runner_auto import RECOVERY_NAMES
 
+pytestmark = pytest.mark.slow
+
 
 def recovery_bytes(action):
     journal = Path(action['directory']).parent

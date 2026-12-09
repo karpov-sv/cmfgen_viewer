@@ -13,6 +13,8 @@ from cmfgen_viewer.auto_diagnostics import oscillating_region, recovery_action, 
 from cmfgen_viewer.model_activity import model_run_reservation, model_mutation_guard
 from test_checkpoint_health import checkpoint_bytes
 
+pytestmark = pytest.mark.slow
+
 # The fake executable produces actual text outputs/checkpoint markers; tests do
 # not mock run_plan, its output validation, control restoration or subprocesses.
 FAKE = r'''

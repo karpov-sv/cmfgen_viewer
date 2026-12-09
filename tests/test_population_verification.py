@@ -11,6 +11,8 @@ from cmfgen_viewer.auto_diagnostics import control_value
 from cmfgen_viewer.runner import run_plan
 from cmfgen_viewer.runner_output import TerminalOutput
 
+pytestmark = pytest.mark.slow
+
 
 @pytest.fixture
 def fallback_workspace(population_workspace):

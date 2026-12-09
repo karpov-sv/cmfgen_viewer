@@ -14,6 +14,8 @@ from cmfgen_viewer.auto_diagnostics import assess, population_cycle, control_val
 from cmfgen_viewer.runner import run_plan
 from cmfgen_viewer.runner_recipe import build_run_plan, snapshot
 
+pytestmark = pytest.mark.slow
+
 
 def write_solutions(path, values, *, nt=4, nd=2):
     with path.open('w') as f:

@@ -8,6 +8,8 @@ from test_auto_hydro import hydro_workspace
 from cmfgen_viewer import auto_policies as policies
 from cmfgen_viewer.runner import run_plan
 
+pytestmark = pytest.mark.slow
+
 
 def _evidence(*, increase=1000, decrease=2000, temperature=200, count=50):
     return {
