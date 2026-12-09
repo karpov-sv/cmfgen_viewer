@@ -15,6 +15,16 @@ PROGRAM_RE = re.compile(r"^(?:cmfgen[\w.-]*|cmf_flux[\w.-]*|main_lte[\w.-]*|wind
 SHELL_NAMES = {"sh", "bash", "zsh", "csh", "tcsh", "dash", "ksh"}
 
 
+def may_match_name(name):
+    """Whether a process with this name needs its command line and state inspected.
+
+    Native names match by prefix, so the kernel's 15-character name truncation keeps
+    them. Shells may be running a workflow script, and an unreadable name keeps the
+    fail-closed handling of unidentified processes.
+    """
+    return name is None or name in SHELL_NAMES or bool(PROGRAM_RE.fullmatch(Path(name).name))
+
+
 def scan_model_processes(target_dir: Path, *, recursive=False, tokens=None, now_epoch=None):
     """Return matching processes and uncertainty; never infer idle from denied reads."""
     records, uncertainties = [], []
@@ -23,10 +33,15 @@ def scan_model_processes(target_dir: Path, *, recursive=False, tokens=None, now_
         return [], ["Process visibility is unavailable; install the psutil dependency."]
     now = time.time() if now_epoch is None else now_epoch
     try:
-        for process in psutil.process_iter(["name", "cmdline", "status"], ad_value=None):
-            if process.pid == os.getpid():
+        # Names come from a cheap stat read; command lines and states only for candidates.
+        for process in psutil.process_iter(["name"], ad_value=None):
+            if process.pid == os.getpid() or not may_match_name(process.info.get("name")):
                 continue
-            info = process.info
+            name = process.info.get("name")
+            try:
+                info = {"name": name, **process.as_dict(attrs=["cmdline", "status"], ad_value=None)}
+            except psutil.NoSuchProcess:
+                continue  # Exited since enumeration, as process_iter would have skipped it.
             if info.get("status") in {psutil.STATUS_ZOMBIE, psutil.STATUS_DEAD}:
                 continue
             name, arguments = info.get("name"), info.get("cmdline")
