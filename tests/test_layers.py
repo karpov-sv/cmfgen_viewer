@@ -123,7 +123,7 @@ def test_imports_follow_the_layers() -> None:
         layer = layer_of(module)
         for line, target in imported_modules(path):
             target_layer = layer_of(target)
-            if target == PACKAGE or target_layer in (None, layer) or target_layer in ALLOWED[layer]:
+            if target_layer in (None, layer) or target_layer in ALLOWED[layer]:
                 continue
             violations.append(f"{path.relative_to(ROOT)}:{line} ({layer}) imports {target} ({target_layer})")
     assert not violations, "Imports against the layer order:\n" + "\n".join(sorted(set(violations)))
