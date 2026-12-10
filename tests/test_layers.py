@@ -25,7 +25,7 @@ PACKAGE = "cmfgen_viewer"
 
 LAYER_MODULES = {
     "formats": "formats",
-    "core": "core config_options job_store live_events workflow_permissions",
+    "core": "core",
     "model": """
         checkpoint_health control_files correction_history history_inputs lte_cleanup lte_hydro_diagnostics
         lte_structure_seed model_activity model_convergence model_detection model_editor model_history

@@ -15,7 +15,7 @@ import uuid
 
 import psutil
 
-from .workflow_permissions import make_readable, mkdir_readable, open_readable
+from .core.workflow_permissions import make_readable, mkdir_readable, open_readable
 from .model_activity import model_mutation_guard, RUN_LOCK_NAME, fcntl, validate_lock_inode
 from .core.errors import RunnerError
 from .core.locations import CHECKOUT_ROOT

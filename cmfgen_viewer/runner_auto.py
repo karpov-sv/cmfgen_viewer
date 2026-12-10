@@ -23,7 +23,7 @@ from .core.errors import RunnerError
 from .core.file_snapshot import snapshot
 from .runner_recipe import build_run_plan
 from .runner_restart import RESTART_FILES, read_pointer
-from .workflow_permissions import copy_readable, mkdir_readable, open_readable
+from .core.workflow_permissions import copy_readable, mkdir_readable, open_readable
 
 RECOVERY_NAMES = (*RESTART_FILES, *NATIVE_CONTROLS, 'ADJUST_CORRECTIONS', 'MODEL', 'RVTJ', 'MOD_SUM',
                   'OUTGEN', 'CORRECTION_SUM', 'CORRECTION_LINK')
@@ -234,7 +234,7 @@ def _action(model, journal, actions, kind, reason, changes=None, caches=(), *, p
                 # .bak also survives the ordinary recovery-compaction policy.
                 # Rename within the model filesystem; do not duplicate a large
                 # cache or replace it with the runner's bounded log excerpt.
-                from .workflow_permissions import make_readable
+                from .core.workflow_permissions import make_readable
                 destination = folder/(name + '.bak')
                 path.rename(destination)
                 make_readable(destination)
@@ -243,7 +243,7 @@ def _action(model, journal, actions, kind, reason, changes=None, caches=(), *, p
                 retire_recovery(path, folder/name)
     for name, data in rendered.items():
         path = model/name
-        from .workflow_permissions import readable_mode
+        from .core.workflow_permissions import readable_mode
         write_control_file(path, data, readable_mode(path.stat().st_mode if path.exists() else 0o644))
     record['status'] = 'applied'
     write_json_report(folder/'action.json', record)

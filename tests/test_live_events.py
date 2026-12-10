@@ -7,8 +7,8 @@ from types import SimpleNamespace
 import pytest
 
 from cmfgen_viewer.app import create_app
-from cmfgen_viewer.live_events import ChangeSignal
-from cmfgen_viewer.job_store import JobStore
+from cmfgen_viewer.core.live_events import ChangeSignal
+from cmfgen_viewer.core.job_store import JobStore
 from cmfgen_viewer.model_runtime import inspect_workflow_runtime
 
 

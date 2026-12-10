@@ -1,7 +1,7 @@
 import pytest
 
 from cmfgen_viewer.grid_jobs import grid_search_job_create, run_upload_grid_search_job
-from cmfgen_viewer.job_store import JobStore
+from cmfgen_viewer.core.job_store import JobStore
 
 
 @pytest.mark.parametrize("cancel", [False, True])

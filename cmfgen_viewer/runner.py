@@ -14,7 +14,7 @@ import tempfile
 import time
 import uuid
 
-from .workflow_permissions import copy_readable, make_readable, mkdir_readable, open_readable, readable_mode
+from .core.workflow_permissions import copy_readable, make_readable, mkdir_readable, open_readable, readable_mode
 from .recovery_files import compact_recovery, copy_recovery, retire_recovery, retention_action
 from .model_activity import model_mutation_guard, model_run_reservation
 from .model_initialization import lte_initialization_controls, opacity_lte_seed_controls

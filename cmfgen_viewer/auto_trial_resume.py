@@ -19,7 +19,7 @@ def _policy_version():
 
 def begin(model, plan, decision, recovery, journal):
     """Before seeding, bind the original state and diagnostics to this trial."""
-    from .workflow_permissions import copy_readable, mkdir_readable
+    from .core.workflow_permissions import copy_readable, mkdir_readable
     from .runner_auto import RECOVERY_NAMES
     if any(auto_history.digest(model/n) != auto_history.digest(recovery/n) for n in RECOVERY_NAMES):
         raise RunnerError('Trial baseline does not match its conservative recovery')
@@ -60,7 +60,7 @@ def _candidate(model, name):
 def save_pair(model, plan, state, pair, evidence, journal, action):
     from .runner import write_json_report
     from .runner_auto import capture_recovery, RECOVERY_NAMES
-    from .workflow_permissions import copy_readable
+    from .core.workflow_permissions import copy_readable
     if pair not in (1, 2) or evidence['checkpoint'] != state['baseline']['checkpoint']+2*pair:
         raise RunnerError('Only fully validated intermediate pairs can be saved')
     folder = journal/'trial-resume'
@@ -146,7 +146,7 @@ def activate(model, plan, value, journal, *, action_directory):
     """Restore the saved pair; caller already retained the conservative baseline."""
     from .runner import write_json_report, publish_product
     from .runner_auto import restore_recovery
-    from .workflow_permissions import mkdir_readable
+    from .core.workflow_permissions import mkdir_readable
     from .auto_ng import trial_decision
     candidate = _candidate(model, value['candidate'])
     decision = replace(trial_decision(value['baseline'], global_trial=True), policy_id='global_ng')

@@ -4,7 +4,8 @@ from pathlib import Path
 
 import pytest
 
-from cmfgen_viewer import cli, config_options
+from cmfgen_viewer import cli
+from cmfgen_viewer.core import config_options
 
 
 def test_parse_bool_config_value_accepts_supported_inputs() -> None:

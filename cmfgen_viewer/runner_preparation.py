@@ -6,7 +6,7 @@ import json
 from pathlib import Path
 import uuid
 
-from .workflow_permissions import mkdir_readable, open_readable
+from .core.workflow_permissions import mkdir_readable, open_readable
 from .model_workflow import (
     ModelWorkflowError,
     hydro_alignment_from_records,

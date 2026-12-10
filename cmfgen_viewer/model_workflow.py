@@ -12,7 +12,7 @@ import tempfile
 from datetime import datetime, timezone
 from pathlib import Path
 
-from .workflow_permissions import copy_readable, copy_working_file, mkdir_readable, readable_mode
+from .core.workflow_permissions import copy_readable, copy_working_file, mkdir_readable, readable_mode
 from .lte_cleanup import (
     LteCleanupError,
     archive_lte_temporaries,

@@ -27,7 +27,7 @@ from .grid_fitting import (
     grid_fit_worker_task,
     resolve_grid_fit_pool_size,
 )
-from .job_store import JobStore
+from .core.job_store import JobStore
 
 GRID_SEARCH_TOP_RESULTS = 12
 

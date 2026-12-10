@@ -9,7 +9,7 @@ import shutil
 import tempfile
 from threading import Lock
 
-from .workflow_permissions import copy_readable, make_readable, mkdir_readable, readable_mode
+from .core.workflow_permissions import copy_readable, make_readable, mkdir_readable, readable_mode
 from .core.paths import resolve_path
 from .model_detection import is_model_directory
 from .model_activity import model_mutation_guard, model_read_guard

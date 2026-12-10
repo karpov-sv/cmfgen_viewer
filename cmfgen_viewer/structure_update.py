@@ -17,7 +17,7 @@ from .control_files import control_occurrences
 from .formats.tokens import parse_float_token
 from .model_activity import model_mutation_guard
 from .model_staging import MODEL_WRITE_LOCK
-from .workflow_permissions import mkdir_readable, open_readable
+from .core.workflow_permissions import mkdir_readable, open_readable
 
 STATE_FILE = '.cmfgen-structure-update.json'
 MODIFIED_FILE = '.cmfgen-viewer-input-modified.json'

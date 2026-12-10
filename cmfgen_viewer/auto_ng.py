@@ -18,7 +18,7 @@ from .bounded_ng import propose
 from .checkpoint_physics import checkpoint_physics, compare_physics
 from .formats.tokens import parse_float_token
 from .core.errors import RunnerError
-from .workflow_permissions import make_readable, mkdir_readable
+from .core.workflow_permissions import make_readable, mkdir_readable
 
 
 RECEIPT = 'bounded-ng-trials.json'

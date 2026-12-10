@@ -31,8 +31,8 @@ def create_app(
 ) -> Flask:
     """Create Flask app for browsing CMFGEN model outputs."""
     app = Flask(__name__, template_folder=str(TEMPLATES_DIR), static_folder=str(STATIC_DIR))
-    from .job_store import JobStore
-    from .live_events import ChangeSignal
+    from .core.job_store import JobStore
+    from .core.live_events import ChangeSignal
 
     signal = ChangeSignal()
     app.extensions["cmfgen_changes"] = signal

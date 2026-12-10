@@ -2,7 +2,7 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 
 from cmfgen_viewer.app import create_app
-from cmfgen_viewer.job_store import JobStore
+from cmfgen_viewer.core.job_store import JobStore
 
 
 def test_job_stores_are_app_scoped_and_snapshots_are_isolated(tmp_path):
@@ -78,5 +78,5 @@ def test_direct_snapshot_expires_old_finished_jobs(monkeypatch):
     now = time.time()
     store.insert({"job_id": "finished", "status": "running", "created_at": now})
     store.update("finished", status="completed", finished_at=now)
-    monkeypatch.setattr("cmfgen_viewer.job_store.time.time", lambda: now + 11)
+    monkeypatch.setattr("cmfgen_viewer.core.job_store.time.time", lambda: now + 11)
     assert store.snapshot("finished") is None

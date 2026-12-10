@@ -6,7 +6,7 @@ import secrets
 import time
 from pathlib import Path
 
-from .job_store import JobStore
+from .core.job_store import JobStore
 from .model_metadata import read_model
 from .model_summary import summary_from_model
 from .summary_cache import (

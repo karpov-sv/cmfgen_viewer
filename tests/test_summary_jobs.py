@@ -5,7 +5,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 from cmfgen_viewer import summary_jobs
 from cmfgen_viewer.cache_jobs import cache_maintenance_job_create
-from cmfgen_viewer.job_store import JobStore
+from cmfgen_viewer.core.job_store import JobStore
 from cmfgen_viewer.summary_cache import list_model_summaries
 
 

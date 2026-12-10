@@ -16,7 +16,7 @@ from .model_staging import MODEL_WRITE_LOCK
 from .runner_restart import MAIN_STATE_FILES
 from .recovery_files import INPUT_FILES, compact_recovery
 from .core.file_snapshot import snapshot
-from .workflow_permissions import copy_readable, mkdir_readable, open_readable, make_readable
+from .core.workflow_permissions import copy_readable, mkdir_readable, open_readable, make_readable
 
 
 def digest(path):

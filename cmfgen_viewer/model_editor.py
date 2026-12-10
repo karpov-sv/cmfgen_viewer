@@ -11,7 +11,7 @@ import tempfile
 from datetime import datetime, timezone
 from pathlib import Path
 
-from .workflow_permissions import mkdir_readable, open_readable
+from .core.workflow_permissions import mkdir_readable, open_readable
 from .core.paths import resolve_path
 from .model_detection import is_model_directory
 from .control_files import tokenize_control
