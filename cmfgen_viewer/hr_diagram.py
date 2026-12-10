@@ -4,11 +4,11 @@ from __future__ import annotations
 
 import math
 from functools import lru_cache
-from pathlib import Path
 
+from .core.locations import DATA_DIR
 from .formats.tokens import parse_float_token
 
-HR_AUX_DIR = Path(__file__).resolve().parent.parent / "data"
+HR_AUX_DIR = DATA_DIR
 
 
 MAMAJEK_TABLE_PATH = HR_AUX_DIR / "EEM_dwarf_UBVIJHK_colors_Teff.txt"

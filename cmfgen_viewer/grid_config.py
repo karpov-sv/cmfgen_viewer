@@ -5,6 +5,8 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
+from .core.locations import DATA_DIR
+
 GRID_FIT_SOURCE_CMFGEN = "cmfgen"
 
 
@@ -16,14 +18,12 @@ NPZ_GRID_FIT_SOURCES = {GRID_FIT_SOURCE_POWR, GRID_FIT_SOURCE_TLUSTY, GRID_FIT_S
 
 
 GRID_FIT_SOURCE_VALUES = {GRID_FIT_SOURCE_CMFGEN, *NPZ_GRID_FIT_SOURCES}
-BOSZ_DEFAULT_ROOT = Path(__file__).resolve().parent.parent / "data" / "bosz"
-POWR_DEFAULT_ROOT = Path(__file__).resolve().parent.parent / "data" / "powr"
-PHOENIX_DEFAULT_ROOT = Path(__file__).resolve().parent.parent / "data" / "phoenix"
+BOSZ_DEFAULT_ROOT = DATA_DIR / "bosz"
+POWR_DEFAULT_ROOT = DATA_DIR / "powr"
+PHOENIX_DEFAULT_ROOT = DATA_DIR / "phoenix"
 
 
-TLUSTY_DEFAULT_ROOT = (
-    Path(__file__).resolve().parent.parent / "data" / "tlusty"
-).resolve()
+TLUSTY_DEFAULT_ROOT = (DATA_DIR / "tlusty").resolve()
 
 
 TLUSTY_FIT_MAX_MODEL_POINTS = 20000

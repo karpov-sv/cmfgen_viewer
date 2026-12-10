@@ -18,6 +18,7 @@ import psutil
 from .workflow_permissions import make_readable, mkdir_readable, open_readable
 from .model_activity import model_mutation_guard, RUN_LOCK_NAME, fcntl, validate_lock_inode
 from .core.errors import RunnerError
+from .core.locations import CHECKOUT_ROOT
 
 JOB_DIR = ".cmfgen-runner-jobs"
 ACTIVE = {"starting", "running", "stopping", "unknown", "orphaned", "finishing"}
@@ -32,6 +33,9 @@ STAGE_LABELS = {"prepare-lte": "Prepare LTE", "lte": "LTE", "hydro": "Hydro",
     "cleanup": "Cleanup", "test": "Startup test", "sequence": "Stage sequence",
     "flux-15": "Spectra (15 km/s)", "flux-10": "Spectra (10 km/s)",
     "flux-20": "Spectra (20 km/s)", "continuum": "Continuum"}
+
+# The worker runs as "python -m"; job recovery recognises it by this name.
+WORKER_MODULE = f"{__package__}.detached_worker"
 
 
 def timestamp_label(value):
@@ -95,7 +99,7 @@ def _worker_process(directory, identity):
         if process.status() == psutil.STATUS_ZOMBIE:
             return None
         args = process.cmdline()
-        if "cmfgen_viewer.detached_worker" not in args or str(directory) not in args:
+        if WORKER_MODULE not in args or str(directory) not in args:
             return None
         return process
     except (psutil.NoSuchProcess, KeyError):
@@ -213,8 +217,8 @@ def launch_job(base, model, options, build_plan, expected_fingerprint):
                 "created_epoch": time.time(), "created_at": datetime.now(timezone.utc).isoformat()})
             write_json(directory / "plan.json", plan)
             with open_readable(directory / "worker.log", "xb") as output:
-                child = subprocess.Popen([sys.executable, "-m", "cmfgen_viewer.detached_worker", str(directory), str(lock_fd)],
-                    cwd=Path(__file__).resolve().parent.parent, stdin=subprocess.DEVNULL,
+                child = subprocess.Popen([sys.executable, "-m", WORKER_MODULE, str(directory), str(lock_fd)],
+                    cwd=CHECKOUT_ROOT, stdin=subprocess.DEVNULL,
                     stdout=output, stderr=subprocess.STDOUT, start_new_session=True, pass_fds=(lock_fd,), umask=0o022)
             identity = {"pid": child.pid, "create_time": psutil.Process(child.pid).create_time()}
             write_json(directory / "process.json", identity)

@@ -7,6 +7,8 @@ from pathlib import Path
 
 from flask import Flask, Response, request
 
+from .core.locations import STATIC_DIR, SUMMARY_CACHE_DB, TEMPLATES_DIR
+
 
 def create_app(
     *,
@@ -28,7 +30,7 @@ def create_app(
     cmfgen_config_sources: dict[str, str] | None = None,
 ) -> Flask:
     """Create Flask app for browsing CMFGEN model outputs."""
-    app = Flask(__name__)
+    app = Flask(__name__, template_folder=str(TEMPLATES_DIR), static_folder=str(STATIC_DIR))
     from .job_store import JobStore
     from .live_events import ChangeSignal
 
@@ -39,9 +41,7 @@ def create_app(
         "grid": JobStore(max_jobs=32, on_change=signal.notify),
         "cache": JobStore(max_jobs=16, on_change=signal.notify),
     }
-    default_summary_cache_db = (
-        Path(__file__).resolve().parent.parent / "model_summary_cache.sqlite"
-    ).resolve()
+    default_summary_cache_db = SUMMARY_CACHE_DB.resolve()
     default_upload_root = (
         Path(tempfile.gettempdir()) / "cmfgen_viewer_uploads"
     ).resolve()

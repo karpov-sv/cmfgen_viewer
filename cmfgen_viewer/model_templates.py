@@ -2,7 +2,8 @@
 
 from pathlib import Path
 
-PACKAGED_TEMPLATE_ROOT = Path(__file__).parent / "data" / "templates"
+from .core.locations import PACKAGED_TEMPLATE_ROOT
+
 
 
 def resolve_model_template(model: Path, relative_path: str, *, template_root=None) -> dict:

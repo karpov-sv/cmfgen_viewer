@@ -7,6 +7,7 @@ import re
 from markupsafe import Markup
 from pygments.formatters import HtmlFormatter
 
+from .core.locations import DOCS_DIR
 from .syntax import dark_syntax_css, highlight_text, syntax_css
 
 try:
@@ -15,7 +16,6 @@ except ModuleNotFoundError:  # pragma: no cover - optional dependency fallback
     md = None
 
 
-DOCS_DIR = Path(__file__).resolve().parent.parent / "doc"
 MENU_ORDER = (
     "getting-started",
     "lte-hydro",
