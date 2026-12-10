@@ -7,7 +7,7 @@ import math
 import re
 
 from .formats.tokens import parse_float_token
-from .runner_recipe import snapshot
+from .core.file_snapshot import snapshot
 
 
 def negative_moment_intensities(model, before, started, iteration):

@@ -17,7 +17,7 @@ from .auto_hydro import bridge_evidence, enabled, guard_measurements, revisions
 from .control_files import control_occurrences
 from .model_initialization import lte_initialization_controls
 from .pop_initialization import POP_MARKER, pop_source_evidence
-from .runner_recipe import RunnerError
+from .core.errors import RunnerError
 
 DEFAULT_MAX_ATTEMPTS = 100
 DEFAULT_MAX_ITERATIONS = 500

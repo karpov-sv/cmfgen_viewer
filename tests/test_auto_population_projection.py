@@ -251,7 +251,7 @@ def test_authenticated_cross_build_projection_starts_with_provisional_native_ver
     from pathlib import Path
     from cmfgen_viewer import auto_history
     from cmfgen_viewer.auto_diagnostics import assess
-    from cmfgen_viewer.runner_recipe import snapshot
+    from cmfgen_viewer.core.file_snapshot import snapshot
 
     model, plan = projection_workspace
     native = plan('projection')

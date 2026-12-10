@@ -12,7 +12,8 @@ from .control_files import control_occurrences
 from .model_convergence import parse_iteration_records
 from .native_diagnostics import latest_main_log
 from .formats.tokens import parse_float_token
-from .runner_recipe import RunnerError, snapshot
+from .core.errors import RunnerError
+from .core.file_snapshot import snapshot
 from .runner_validation import validate_rvsig_structure
 
 COUPLED_CONTROLS = ('VADAT', 'RVSIG_COL', 'HYDRO_DEFAULTS')

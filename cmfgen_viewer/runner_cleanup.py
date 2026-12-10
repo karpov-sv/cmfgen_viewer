@@ -6,7 +6,7 @@ from pathlib import Path
 
 from .model_activity import inspect_model_activity
 from .model_staging import ModelStagingError, plan_model_cleanup
-from .runner_recipe import RunnerError
+from .core.errors import RunnerError
 
 
 def _human_size(size: int) -> str:

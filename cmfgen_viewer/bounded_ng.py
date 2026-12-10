@@ -13,7 +13,8 @@ import tempfile
 import numpy as np
 from .population_projection import read_scrtemp_state
 from .checkpoint_health import read_words, WORDS_PER_RECORD, RECORD_BYTES, MAX_RECOVERY_CHECKPOINT_BYTES
-from .runner_recipe import RunnerError, snapshot
+from .core.errors import RunnerError
+from .core.file_snapshot import snapshot
 from .runner_restart import read_pointer
 from .auto_diagnostics import control_value, number
 FILES = ('POINT1', 'POINT2', 'SCRTEMP', 'MODEL', 'MODEL_SPEC', 'VADAT', 'IN_ITS',

@@ -8,7 +8,9 @@ import pytest
 from cmfgen_viewer import runner, runner_recipe, runner_status
 from cmfgen_viewer.native_version import MINIMUM_PATCH_REVISION
 from cmfgen_viewer.runner import run_plan, _progress, _validate
-from cmfgen_viewer.runner_recipe import RunnerError, build_run_plan, override_controls, snapshot
+from cmfgen_viewer.core.errors import RunnerError
+from cmfgen_viewer.core.file_snapshot import snapshot
+from cmfgen_viewer.runner_recipe import build_run_plan, override_controls
 from test_checkpoint_health import write_checkpoint
 
 

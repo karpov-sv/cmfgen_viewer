@@ -13,7 +13,7 @@ from .model_workflow import (
     inspect_lte_hydro_workflow,
     prepare_lte_hydro_workspace,
 )
-from .runner_recipe import RunnerError
+from .core.errors import RunnerError
 
 
 def build_preparation_plan(model: Path, *, template_root: Path | None = None) -> dict:

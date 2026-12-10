@@ -6,7 +6,7 @@ import pytest
 from test_runner_auto import FAKE, auto_workspace
 from cmfgen_viewer.auto_diagnostics import ng_accelerations
 from cmfgen_viewer.runner import run_plan
-from cmfgen_viewer.runner_recipe import RunnerError
+from cmfgen_viewer.core.errors import RunnerError
 
 pytestmark = [pytest.mark.slow, pytest.mark.stub_process_scan]
 

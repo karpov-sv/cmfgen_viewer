@@ -19,7 +19,9 @@ from .model_activity import model_mutation_guard, model_run_reservation
 from .native_diagnostics import latest_main_log
 from .recovery_files import retire_recovery
 from .runner_controls import patch_control_text
-from .runner_recipe import RunnerError, build_run_plan, snapshot
+from .core.errors import RunnerError
+from .core.file_snapshot import snapshot
+from .runner_recipe import build_run_plan
 from .runner_restart import RESTART_FILES, read_pointer
 from .workflow_permissions import copy_readable, mkdir_readable, open_readable
 

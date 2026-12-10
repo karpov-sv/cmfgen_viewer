@@ -8,7 +8,7 @@ import pytest
 from cmfgen_viewer import runner
 from cmfgen_viewer.runner import run_plan
 from cmfgen_viewer.runner_cleanup import build_cleanup_plan
-from cmfgen_viewer.runner_recipe import RunnerError
+from cmfgen_viewer.core.errors import RunnerError
 
 
 @pytest.fixture

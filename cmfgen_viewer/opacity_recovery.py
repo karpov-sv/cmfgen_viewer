@@ -64,7 +64,7 @@ def source_opacity_recovery(ctx):
 
 
 def _opacity_lte_seed_check(ctx):
-    from .runner_recipe import RunnerError
+    from .core.errors import RunnerError
     if not ctx.evidence.get('initialized_only') or not ctx.evidence.get('charge_relative_error', 1) < 1e-6:
         raise RunnerError('Opacity LTE recovery did not establish an audited initialization-only checkpoint')
     return {'opacity_lte_seed_initialized': True}

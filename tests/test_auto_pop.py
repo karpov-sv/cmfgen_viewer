@@ -229,7 +229,7 @@ def test_pop_accepts_different_source_and_target_depth_counts(pop_workspace):
 
 def test_no_stage_summary_shows_pop_remedy_even_when_next_preflight_is_blocked(pop_workspace,monkeypatch,capsys):
     from cmfgen_viewer import runner
-    from cmfgen_viewer.runner_recipe import snapshot
+    from cmfgen_viewer.core.file_snapshot import snapshot
     model, make=pop_workspace
     assert run_plan(ordinary(make('pop_good')))['status']=='failed'
     before={p.relative_to(model):snapshot(p) for p in model.rglob('*')}

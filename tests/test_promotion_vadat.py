@@ -6,7 +6,7 @@ from cmfgen_viewer import model_workflow
 from cmfgen_viewer.app import create_app
 from cmfgen_viewer.model_editor import ModelEditorError
 from cmfgen_viewer.runner import run_plan
-from cmfgen_viewer.runner_recipe import RunnerError
+from cmfgen_viewer.core.errors import RunnerError
 from cmfgen_viewer.runner_promotion import build_promotion_plan
 from test_runner_promotion import promotable_model
 

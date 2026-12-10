@@ -11,7 +11,7 @@ from test_population_projection import projection_model, _relocate_history_beyon
 from cmfgen_viewer import bounded_ng as ng
 from cmfgen_viewer.auto_ng import mark_attempt, fingerprint
 from cmfgen_viewer.checkpoint_health import RECORD_BYTES
-from cmfgen_viewer.runner_recipe import RunnerError
+from cmfgen_viewer.core.errors import RunnerError
 
 
 @pytest.fixture

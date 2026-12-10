@@ -9,7 +9,7 @@ import pytest
 from test_runner_auto import auto_workspace
 from test_main_recommendations import ordinary
 from cmfgen_viewer.runner import run_plan
-from cmfgen_viewer.runner_recipe import snapshot
+from cmfgen_viewer.core.file_snapshot import snapshot
 from cmfgen_viewer.retrospective_diagnostics import inspect_main_recommendations
 
 

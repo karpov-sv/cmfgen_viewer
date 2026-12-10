@@ -19,7 +19,8 @@ from .checkpoint_health import RECORD_BYTES, WORDS_PER_RECORD, MAX_RECOVERY_CHEC
 from .checkpoint_physics import (
     ABUNDANCE_TOLERANCE, checkpoint_physics, compare_physics, nominal_abundance_reference,
 )
-from .runner_recipe import RunnerError, snapshot
+from .core.errors import RunnerError
+from .core.file_snapshot import snapshot
 from .runner_restart import inspect_restart
 from .formats.tokens import parse_float_token
 

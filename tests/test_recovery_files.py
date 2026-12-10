@@ -186,7 +186,7 @@ def test_removed_recovery_flags_are_rejected(flag, tmp_path):
 
 def test_removed_recovery_rc_setting_is_rejected(tmp_path, monkeypatch):
     from cmfgen_viewer.runner_config import _read_rc
-    from cmfgen_viewer.runner_recipe import RunnerError
+    from cmfgen_viewer.core.errors import RunnerError
     config = tmp_path / '.cmfgenrc'
     config.write_text('keep_large_files = true\n')
     with pytest.raises(RunnerError, match='supported viewer/runner setting'):

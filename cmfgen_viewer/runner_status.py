@@ -8,7 +8,7 @@ import re
 from .control_files import control_occurrences
 from .model_activity import inspect_model_activity
 from .model_run_diagnostics import diagnose_main_run
-from .runner_recipe import RunnerError
+from .core.errors import RunnerError
 from .runner_restart import inspect_restart
 
 

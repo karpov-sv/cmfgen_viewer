@@ -12,7 +12,8 @@ from .model_workflow import (
     rvsig_generated_values,
     inspect_lte_hydro_workflow,
 )
-from .runner_recipe import RunnerError, snapshot
+from .core.errors import RunnerError
+from .core.file_snapshot import snapshot
 
 
 def build_promotion_plan(model: Path) -> dict[str, object]:

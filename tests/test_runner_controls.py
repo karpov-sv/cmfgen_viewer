@@ -5,7 +5,7 @@ import pytest
 from cmfgen_viewer.control_files import control_occurrences
 from cmfgen_viewer.runner import write_control_file, run_plan
 from cmfgen_viewer.runner_controls import TemporaryControl, patch_control_text
-from cmfgen_viewer.runner_recipe import RunnerError
+from cmfgen_viewer.core.errors import RunnerError
 from test_runner import workspace, SUCCESS
 
 

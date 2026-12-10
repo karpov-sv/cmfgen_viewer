@@ -11,7 +11,7 @@ from cmfgen_viewer import auto_policies as policies
 from cmfgen_viewer.auto_hydro import capture_controls, native_updates
 from cmfgen_viewer.auto_native_events import grid_revisions, checkpoint_updates
 from cmfgen_viewer.runner import run_plan
-from cmfgen_viewer.runner_recipe import RunnerError
+from cmfgen_viewer.core.errors import RunnerError
 
 pytestmark = [pytest.mark.slow, pytest.mark.stub_process_scan]
 

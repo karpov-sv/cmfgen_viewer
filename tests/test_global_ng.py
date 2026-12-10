@@ -14,7 +14,7 @@ from cmfgen_viewer.auto_ng import mark_attempt as _mark_attempt, fingerprint
 def mark_attempt(*args):
     return _mark_attempt(*args, global_trial=True)
 from cmfgen_viewer.checkpoint_health import RECORD_BYTES
-from cmfgen_viewer.runner_recipe import RunnerError
+from cmfgen_viewer.core.errors import RunnerError
 
 
 @pytest.fixture

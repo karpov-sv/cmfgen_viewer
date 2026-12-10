@@ -13,7 +13,7 @@ from cmfgen_viewer.native_diagnostics import analyze_main_diagnostics
 from cmfgen_viewer.runner import run_plan
 from cmfgen_viewer.runner import build_sequence_plan
 from cmfgen_viewer.runner_job_views import parse_options
-from cmfgen_viewer.runner_recipe import RunnerError
+from cmfgen_viewer.core.errors import RunnerError
 from test_runner import workspace, SUCCESS
 
 

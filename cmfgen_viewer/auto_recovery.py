@@ -6,7 +6,8 @@ from .auto_diagnostics import (control_value, number, recent_accepted_batches,
                                recent_temperature_steps, temperature_cycle)
 from .auto_hydro import enabled, structure_fixed
 from .formats.tokens import parse_float_token
-from .runner_recipe import RunnerError, snapshot
+from .core.errors import RunnerError
+from .core.file_snapshot import snapshot
 
 from .native_version import MINIMUM_PATCH_REVISION, supports_revision
 

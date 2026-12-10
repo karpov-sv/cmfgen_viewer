@@ -3,7 +3,7 @@ import math
 
 from .auto_diagnostics import number, oscillating_region
 from .auto_hydro import enabled, guard_measurements
-from .runner_recipe import RunnerError
+from .core.errors import RunnerError
 
 
 def solver_change_metrics(evidence):

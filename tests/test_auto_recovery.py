@@ -9,7 +9,7 @@ from cmfgen_viewer.auto_diagnostics import control_value
 from cmfgen_viewer.auto_recovery import ray_refinement, repaired_runtime
 from cmfgen_viewer.checkpoint_physics import checkpoint_physics, compare_physics
 from cmfgen_viewer.runner import run_plan
-from cmfgen_viewer.runner_recipe import RunnerError
+from cmfgen_viewer.core.errors import RunnerError
 
 pytestmark = [pytest.mark.slow, pytest.mark.stub_process_scan]
 
@@ -175,7 +175,7 @@ def test_ray_refinement_requires_negative_fresh_profile_and_original_moment_grid
     (tmp_path/'VADAT').write_text('0.5 [VFRAC_MOM]\n')
     with pytest.raises(policies.Declined,match='moment grids'):ray_refinement(ctx)
     ctx=ray_context(tmp_path)
-    from cmfgen_viewer.runner_recipe import snapshot
+    from cmfgen_viewer.core.file_snapshot import snapshot
     with pytest.raises(policies.Declined,match='refreshed'):
         ray_refinement(replace(ctx,before={'OBSFLUX':snapshot(tmp_path/'OBSFLUX')}))
 

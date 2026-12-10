@@ -8,7 +8,7 @@ import numpy as np
 
 from .checkpoint_health import WORDS_PER_RECORD, file_identity, read_words
 from .runner_restart import inspect_restart
-from .runner_recipe import RunnerError
+from .core.errors import RunnerError
 from .runner_validation import rvtj_vector
 
 

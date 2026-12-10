@@ -9,7 +9,8 @@ from test_auto_performance import performance_workspace
 from cmfgen_viewer import auto_history
 from cmfgen_viewer.auto_diagnostics import assess, population_cycle, control_value, recent_population_cycle
 from cmfgen_viewer.runner import run_plan
-from cmfgen_viewer.runner_recipe import build_run_plan, snapshot
+from cmfgen_viewer.core.file_snapshot import snapshot
+from cmfgen_viewer.runner_recipe import build_run_plan
 
 pytestmark = [pytest.mark.slow, pytest.mark.stub_process_scan]
 
@@ -357,7 +358,7 @@ def test_interrupted_convergence_trial_restores_accepted_state(convergence_works
 def test_source_comparison_reset_requires_audited_physical_baseline(tmp_path):
     from cmfgen_viewer.auto_convergence_remedies import _validate
     from cmfgen_viewer.auto_policies import Context
-    from cmfgen_viewer.runner_recipe import RunnerError
+    from cmfgen_viewer.core.errors import RunnerError
     context=Context(tmp_path,'success',{}, {}, {}, {'records':[{},{}],'source_changed':True}, [],'iterate',[],'')
     with pytest.raises(RunnerError,match='audited physical baseline'):
         _validate(context,{})

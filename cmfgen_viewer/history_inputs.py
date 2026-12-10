@@ -15,7 +15,7 @@ from .model_history import HistoryError, get_archive, safe_path, read_small_json
 from .model_staging import MODEL_WRITE_LOCK
 from .model_workflow import MAIN_STATE_FILES
 from .recovery_files import INPUT_FILES, compact_recovery
-from .runner_recipe import snapshot
+from .core.file_snapshot import snapshot
 from .workflow_permissions import copy_readable, mkdir_readable, open_readable, make_readable
 
 

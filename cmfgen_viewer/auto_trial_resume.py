@@ -5,7 +5,7 @@ import re
 import shutil
 
 from . import auto_history
-from .runner_recipe import RunnerError
+from .core.errors import RunnerError
 
 NAME = 'global-ng-resume.json'
 MAX_RESUMES = 2

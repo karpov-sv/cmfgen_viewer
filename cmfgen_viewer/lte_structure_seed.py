@@ -8,7 +8,7 @@ from .runner_validation import validate_rvsig_structure
 
 
 def lte_structure_source(model):
-    from .runner_recipe import snapshot
+    from .core.file_snapshot import snapshot
 
     model = Path(model)
     folder = model/'lte'

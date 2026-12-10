@@ -17,7 +17,7 @@ from .auto_performance import solver_change_metrics, thermal_steps_complete
 from .bounded_ng import propose
 from .checkpoint_physics import checkpoint_physics, compare_physics
 from .formats.tokens import parse_float_token
-from .runner_recipe import RunnerError
+from .core.errors import RunnerError
 from .workflow_permissions import make_readable, mkdir_readable
 
 

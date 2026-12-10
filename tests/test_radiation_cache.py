@@ -15,7 +15,7 @@ from cmfgen_viewer.auto_policies import Context, choose
 from cmfgen_viewer.recovery_files import compact_recovery
 from cmfgen_viewer.runner import run_plan
 from cmfgen_viewer.runner_auto import _action
-from cmfgen_viewer.runner_recipe import RunnerError
+from cmfgen_viewer.core.errors import RunnerError
 
 
 def cache(model, *, order='<', word=8, integer=4, bad=None):

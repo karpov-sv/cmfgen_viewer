@@ -9,7 +9,7 @@ import pytest
 from cmfgen_viewer import runner
 from cmfgen_viewer.runner import run_plan
 from cmfgen_viewer.runner_promotion import build_promotion_plan
-from cmfgen_viewer.runner_recipe import RunnerError
+from cmfgen_viewer.core.errors import RunnerError
 
 
 GENERATED_RVSIG = (

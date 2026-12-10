@@ -218,7 +218,8 @@ def test_opacity_seed_declines_unvalidated_initialization_modes(extra):
 
 
 def test_opacity_seed_mode_does_not_relax_the_public_lte_flag(opacity_seed_workspace):
-    from cmfgen_viewer.runner_recipe import RunnerError,build_run_plan
+    from cmfgen_viewer.core.errors import RunnerError
+    from cmfgen_viewer.runner_recipe import build_run_plan
     model,make=opacity_seed_workspace
     root=model.parent/'cmf';atomic=model.parent/'atomic'
     normal=build_run_plan(model,stage='test',cmfgen_root=root,atomic_root=atomic,

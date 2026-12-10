@@ -11,7 +11,7 @@ from cmfgen_viewer.app import create_app
 from cmfgen_viewer import detached_jobs
 from cmfgen_viewer.detached_jobs import launch_job, snapshot_job, cancel_job, fingerprint
 from cmfgen_viewer.model_activity import inspect_model_activity
-from cmfgen_viewer.runner_recipe import RunnerError
+from cmfgen_viewer.core.errors import RunnerError
 from test_runner import workspace, SUCCESS
 
 pytestmark = pytest.mark.slow

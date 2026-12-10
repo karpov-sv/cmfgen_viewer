@@ -28,7 +28,9 @@ from .runner_config import resolve_runner_config
 from .runner_cleanup import build_cleanup_plan
 from .runner_preparation import build_preparation_plan, run_preparation_plan
 from .runner_promotion import build_promotion_plan
-from .runner_recipe import RunnerError, build_run_plan, snapshot
+from .core.errors import RunnerError
+from .core.file_snapshot import snapshot
+from .runner_recipe import build_run_plan
 from .runner_validation import validate_rosseland_table, validate_rvsig_structure, validate_rvtj_core
 from .runner_restart import RESTART_FILES, inspect_restart, observe_startup
 from .runner_output import TerminalOutput

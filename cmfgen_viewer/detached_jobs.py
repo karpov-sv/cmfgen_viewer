@@ -17,7 +17,7 @@ import psutil
 
 from .workflow_permissions import make_readable, mkdir_readable, open_readable
 from .model_activity import model_mutation_guard, RUN_LOCK_NAME, fcntl, validate_lock_inode
-from .runner_recipe import RunnerError
+from .core.errors import RunnerError
 
 JOB_DIR = ".cmfgen-runner-jobs"
 ACTIVE = {"starting", "running", "stopping", "unknown", "orphaned", "finishing"}

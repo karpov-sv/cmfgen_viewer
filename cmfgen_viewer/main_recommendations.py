@@ -12,7 +12,7 @@ from pathlib import Path
 from . import auto_policies as policies
 from .auto_diagnostics import assess, convergence_status
 from .auto_hydro import revisions
-from .runner_recipe import snapshot
+from .core.file_snapshot import snapshot
 from .recovery_files import INPUT_FILES
 
 EVIDENCE_FILES = ('OUTGEN', 'CORRECTION_SUM', 'RVTJ', 'OBSFLUX', 'MEANOPAC', 'MOM_J_ERRORS')

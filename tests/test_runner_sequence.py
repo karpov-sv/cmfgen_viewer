@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 
 from cmfgen_viewer import runner
-from cmfgen_viewer.runner_recipe import RunnerError
+from cmfgen_viewer.core.errors import RunnerError
 
 
 def _sequence(model: Path, stages: list[str]) -> dict[str, object]:

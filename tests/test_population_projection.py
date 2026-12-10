@@ -11,7 +11,7 @@ from cmfgen_viewer.checkpoint_physics import checkpoint_physics, compare_physics
 from cmfgen_viewer.population_projection import apply_projection, propose_projection, projected_raw_requests
 from cmfgen_viewer.population_projection import localized_population_projection
 from cmfgen_viewer.auto_policies import Context, Declined
-from cmfgen_viewer.runner_recipe import RunnerError
+from cmfgen_viewer.core.errors import RunnerError
 
 
 @pytest.fixture

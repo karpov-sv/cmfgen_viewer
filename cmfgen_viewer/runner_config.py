@@ -5,7 +5,7 @@ from pathlib import Path
 import shlex
 
 from .config_options import CONFIG_KEY_ALIASES, normalize_config_value
-from .runner_recipe import RunnerError
+from .core.errors import RunnerError
 
 
 KEYS = {

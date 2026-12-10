@@ -7,7 +7,7 @@ from pathlib import Path
 import stat
 
 from .recovery_files import INPUT_FILES
-from .runner_recipe import RunnerError
+from .core.errors import RunnerError
 from .runner_restart import read_pointer
 
 NAME = 'auto-history.json'
@@ -196,7 +196,7 @@ def _legacy(model, plan, *, exclude=None):
     exact original filesystem fingerprint; moving/rebuilding those dependencies
     requires fresh evidence. Model/checkpoint copies are compared by contents.
     """
-    from .runner_recipe import snapshot
+    from .core.file_snapshot import snapshot
     root = model/'.cmfgen-runs'
     if root.is_symlink() or not root.is_dir():
         raise RunnerError('No accepted automatic history')
@@ -309,7 +309,7 @@ def validate_refresh(model, before, checkpoint_before):
 
 def inputs_unchanged(model, plan, journal, *, ignore=(), require_complete=True):
     """Confirm run-start inputs/dependencies before promoting ordinary evidence."""
-    from .runner_recipe import snapshot
+    from .core.file_snapshot import snapshot
     manifest = read_accepted_result(Path(journal)/'fresh-inputs.json')
     if (require_complete and not manifest.get('complete')) or snapshot(Path(plan['executable'])) != plan['executable_snapshot']:
         return False

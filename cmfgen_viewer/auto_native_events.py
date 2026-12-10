@@ -3,7 +3,7 @@ import re
 
 from .control_files import control_occurrences
 from .model_convergence import parse_iteration_records
-from .runner_recipe import RunnerError
+from .core.errors import RunnerError
 
 
 def grid_revisions(process_text):

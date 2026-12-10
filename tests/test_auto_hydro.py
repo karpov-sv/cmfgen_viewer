@@ -9,7 +9,7 @@ from test_runner_auto import auto_workspace, FAKE
 from cmfgen_viewer.auto_diagnostics import control_value
 from cmfgen_viewer.auto_hydro import capture_controls, native_updates
 from cmfgen_viewer.runner import main, run_plan
-from cmfgen_viewer.runner_recipe import RunnerError
+from cmfgen_viewer.core.errors import RunnerError
 
 pytestmark = [pytest.mark.slow, pytest.mark.stub_process_scan]
 

@@ -15,7 +15,8 @@ from .model_convergence import (ITERATION_RE, SOLVER_CHANGE_RE,
 from .model_quality import inspect_quality
 from .native_diagnostics import latest_main_log
 from .formats.tokens import parse_float_token
-from .runner_recipe import RunnerError, snapshot
+from .core.errors import RunnerError
+from .core.file_snapshot import snapshot
 from .runner_restart import inspect_restart
 from .runner_validation import validate_rvtj_core
 

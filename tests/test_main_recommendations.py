@@ -256,7 +256,7 @@ def test_detached_main_job_displays_recommendations(auto_workspace):
 @pytest.mark.parametrize('options',[[],['--plan'],['--json']])
 def test_no_stage_summary_displays_current_recommendations_without_mutation(auto_workspace,monkeypatch,capsys,options):
     from cmfgen_viewer import runner
-    from cmfgen_viewer.runner_recipe import snapshot
+    from cmfgen_viewer.core.file_snapshot import snapshot
     model, make=auto_workspace
     result=run_plan(ordinary(make()))
     before={p.relative_to(model):snapshot(p) for p in model.rglob('*')}

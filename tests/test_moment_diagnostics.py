@@ -3,7 +3,7 @@ import os
 import pytest
 
 from cmfgen_viewer.moment_diagnostics import negative_moment_intensities
-from cmfgen_viewer.runner_recipe import snapshot
+from cmfgen_viewer.core.file_snapshot import snapshot
 
 
 ROW = ' 123 7.41 -0.00014 3.6e-14 9.5e-5 5.5e-6 .3 .09 0 1 2 -0.00014 4 5\n'

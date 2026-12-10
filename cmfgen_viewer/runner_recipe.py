@@ -3,7 +3,6 @@
 Atomic declarations are read as data; shell launchers are never executed.
 """
 
-import hashlib
 import json
 import math
 import os
@@ -12,6 +11,8 @@ import shlex
 import shutil
 import sys
 
+from .core.errors import RunnerError
+from .core.file_snapshot import snapshot
 from .native_version import executable_revision
 from .model_initialization import lte_initialization_controls, opacity_lte_seed_controls
 from .pop_initialization import pop_initialization_controls, pop_source_evidence
@@ -25,10 +26,6 @@ from .runner_restart import RESTART_FILES, inspect_restart
 from .model_templates import resolve_model_template
 
 
-class RunnerError(ValueError):
-    pass
-
-
 PROGRAMS = {"main": "cmfgen_dev.exe", "test": "cmfgen_dev.exe", "lte": "main_lte.exe",
             "hydro": "wind_hyd.exe", "flux": "cmf_flux.exe"}
 # Observer passes use different grids/profiles. The legacy script discards
@@ -36,15 +33,6 @@ PROGRAMS = {"main": "cmfgen_dev.exe", "test": "cmfgen_dev.exe", "lte": "main_lte
 # the first pass so reruns cannot consume caches from an earlier invocation.
 FLUX_CACHE_FILES = ("EDDFACTOR", "EDDFACTOR_INFO", "ES_J_CONV", "ES_J_CONV_INFO",
                     "J_COMP", "MEANOPAC", "TRANS_INFO")
-
-
-def snapshot(path: Path) -> dict:
-    result = {"path": str(path), "exists": path.is_file()}
-    if result["exists"]:
-        info = path.stat()
-        result.update(size=info.st_size, mtime_ns=info.st_mtime_ns, ctime_ns=info.st_ctime_ns)
-        result["sha256"] = hashlib.sha256(path.read_bytes()).hexdigest() if info.st_size <= 2 * 1024**2 else None
-    return result
 
 
 def override_controls(text: str, values: dict) -> str:
