@@ -6,7 +6,7 @@ be interpreted as atmosphere depth indices when VFRAC_MOM inserts points.
 import math
 import re
 
-from .parsers.common import parse_float_token
+from .formats.tokens import parse_float_token
 from .runner_recipe import snapshot
 
 

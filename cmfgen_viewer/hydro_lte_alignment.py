@@ -9,7 +9,7 @@ import stat
 
 from .control_files import control_occurrences
 from .model_editor import atomic_replace, mark_model_inputs_modified
-from .parsers.common import parse_float_token
+from .formats.tokens import parse_float_token
 from .runner_validation import validate_rosseland_table
 
 

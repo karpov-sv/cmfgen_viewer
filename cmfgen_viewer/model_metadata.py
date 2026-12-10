@@ -7,8 +7,8 @@ from functools import lru_cache
 from pathlib import Path
 
 from .control_files import tokenize_control
-from .parsers.common import format_number, parse_float_token
-from .parsers.mod_sum import read_mod_sum
+from .formats.tokens import format_number, parse_float_token
+from .formats.mod_sum import read_mod_sum
 from .spectrum_constants import MAX_MODEL_TIME_LINES, MAX_SPECIES_ROWS
 
 VADAT_ENTRY_RE = re.compile(r"^\s*(\S+)\s+\[(\S*)\]")

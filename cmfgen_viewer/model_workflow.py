@@ -39,7 +39,7 @@ from .model_templates import resolve_model_template
 from .workflow_preflight import inspect_stage_preflight
 from .workflow_plan import external_stage_command
 from .model_staging import MODEL_WRITE_LOCK, is_sn_model_directory
-from .parsers.common import parse_float_token
+from .formats.tokens import parse_float_token
 
 
 class ModelWorkflowError(ValueError):

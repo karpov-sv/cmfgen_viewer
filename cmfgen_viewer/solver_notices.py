@@ -7,7 +7,7 @@ Conditions are shared with the quick editor's live checks through JSON.
 import math
 
 from .control_files import control_occurrences
-from .parsers.common import parse_float_token
+from .formats.tokens import parse_float_token
 
 
 SOLVER_NOTICES = (

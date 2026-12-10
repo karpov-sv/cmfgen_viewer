@@ -446,7 +446,7 @@ and exit codes. Execution checks do not establish scientific convergence.
   - `browser.py`: directory/file metadata and role classification.
   - `model_metadata.py`, `model_summary.py`: model metadata, named scientific summaries,
     versioned cache payloads, and table presentation. Both model summaries and file previews
-    use the structured `MOD_SUM` reader in `parsers/mod_sum.py`.
+    use the structured `MOD_SUM` reader in `formats/mod_sum.py`.
   - `spectrum_io.py`, `spectrum_transforms.py`, `spectrum_fitting.py`, `spectrum_plots.py`:
     spectrum discovery/parsing, physical transformations, numerical fitting, and Plotly presentation.
     `spectrum_constants.py` and `spectrum_options.py` hold shared units/defaults and option validation.

@@ -6,7 +6,7 @@ import math
 from functools import lru_cache
 from pathlib import Path
 
-from .parsers.common import parse_float_token
+from .formats.tokens import parse_float_token
 
 HR_AUX_DIR = Path(__file__).resolve().parent.parent / "data"
 

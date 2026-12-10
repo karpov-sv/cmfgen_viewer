@@ -7,7 +7,7 @@ import re
 from dataclasses import asdict, dataclass, fields
 from datetime import datetime, timezone
 
-from .parsers.common import format_number, parse_float_token
+from .formats.tokens import format_number, parse_float_token
 
 SUMMARY_SCHEMA_VERSION = 1
 

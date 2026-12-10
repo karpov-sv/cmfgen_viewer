@@ -4,7 +4,7 @@ import re
 
 from .control_files import control_occurrences
 from .model_convergence import parse_iteration_records
-from .parsers.common import parse_float_token
+from .formats.tokens import parse_float_token
 from .runner_recipe import RunnerError
 
 

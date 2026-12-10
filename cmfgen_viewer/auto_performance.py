@@ -197,7 +197,7 @@ def _damping_release_settings(ctx):
         return None
     current = number(ctx.model, 'ADJUST_CORRECTIONS', 'RELAX', 1)
     original = ctx.original_controls.get('ADJUST_CORRECTIONS', {}).get('RELAX', '1')
-    from .parsers.common import parse_float_token
+    from .formats.tokens import parse_float_token
     ceiling = parse_float_token(original)
     if ceiling is None or not math.isfinite(ceiling) or not 0 < current < ceiling <= 1:
         return None

@@ -71,7 +71,7 @@ def test_output_stamp_is_historical_identity_only(tmp_path):
 
 
 def test_mod_sum_keeps_upstream_and_patch_revision_separate(tmp_path):
-    from cmfgen_viewer.parsers.mod_sum import read_mod_sum
+    from cmfgen_viewer.formats.mod_sum import read_mod_sum
     path = tmp_path/'MOD_SUM'
     path.write_text('Main program last changed on: 31-Oct-2026\n'
                     'CMFGEN viewer patch revision: 2026-10-31.1\n'

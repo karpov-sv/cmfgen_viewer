@@ -16,7 +16,7 @@ from .grid_config import (
     TLUSTY_FIT_MAX_MODEL_POINTS,
     normalize_grid_fit_source,
 )
-from .parsers.common import downsample_xy
+from .core.plot_data import downsample_xy
 from .spectrum_constants import (
     FIT_CANCELED_MESSAGE,
     SPECTRUM_TRANSFORM_DEFAULTS,

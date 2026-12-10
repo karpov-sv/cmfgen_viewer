@@ -18,7 +18,7 @@ from .pop_initialization import pop_initialization_controls, pop_source_evidence
 from .control_files import control_occurrences
 from .model_activity import inspect_model_activity
 from .model_preflight import inspect_model_preflight
-from .parsers.common import parse_float_token
+from .formats.tokens import parse_float_token
 from .hydro_lte_alignment import preview_lte_hydro_alignment
 from .runner_validation import validate_rosseland_table, validate_rvtj_core
 from .runner_restart import RESTART_FILES, inspect_restart

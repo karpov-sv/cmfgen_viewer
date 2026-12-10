@@ -15,7 +15,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
-from .parsers.common import parse_float_token
+from .formats.tokens import parse_float_token
 
 try:
     import numpy as np

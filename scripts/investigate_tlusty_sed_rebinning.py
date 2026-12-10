@@ -17,7 +17,7 @@ import sys
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from cmfgen_viewer.parsers.common import downsample_xy
+from cmfgen_viewer.core.plot_data import downsample_xy
 from cmfgen_viewer.spectrum_fitting import sample_model_on_observed_grid
 from cmfgen_viewer.spectrum_transforms import reddening_scale
 from cmfgen_viewer.vizier_photometry import FILTER_LIBRARY

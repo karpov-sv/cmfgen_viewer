@@ -6,7 +6,8 @@ import math
 import re
 
 from .model_metadata import as_text
-from .parsers.common import downsample_xy, format_number
+from .core.plot_data import downsample_xy
+from .formats.tokens import format_number
 from .spectrum_constants import (
     OBSERVED_ERROR_BAR_CAP_WIDTH,
     OBSERVED_ERROR_BAR_COLOR,

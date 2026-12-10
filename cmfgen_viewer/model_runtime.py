@@ -9,7 +9,7 @@ import re
 import time
 
 from .process_monitor import scan_model_processes, snapshot_native_processes
-from .parsers.common import parse_float_token
+from .formats.tokens import parse_float_token
 from .model_run_diagnostics import diagnose_flux_run, diagnose_main_run
 
 

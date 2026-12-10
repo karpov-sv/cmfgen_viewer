@@ -5,7 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 import re
 
-from .parsers.common import format_number, parse_float_token
+from .formats.tokens import format_number, parse_float_token
 
 
 MAX_HEAD_BYTES = 2 * 1024 * 1024

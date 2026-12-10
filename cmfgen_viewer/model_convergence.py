@@ -7,7 +7,7 @@ import math
 from pathlib import Path
 import re
 
-from .parsers.common import format_number, parse_float_token, parse_numeric_tokens
+from .formats.tokens import format_number, parse_float_token, parse_numeric_tokens
 
 
 MAX_OUTGEN_BYTES = 32 * 1024 * 1024

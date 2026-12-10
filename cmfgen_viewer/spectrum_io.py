@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import Any
 
 from .model_metadata import safe_stat
-from .parsers.common import parse_numeric_tokens
+from .formats.tokens import parse_numeric_tokens
 from .spectrum_constants import LIGHT_SPEED_ANGSTROM_PER_10P15_HZ
 
 try:

@@ -5,7 +5,7 @@ import pytest
 from cmfgen_viewer.app import create_app
 from cmfgen_viewer.model_convergence import inspect_model_convergence
 from cmfgen_viewer.parsers import parse_known_file
-from cmfgen_viewer.parsers.correction_link import read_correction_link
+from cmfgen_viewer.formats.correction_link import read_correction_link
 
 
 SNAPSHOT = """

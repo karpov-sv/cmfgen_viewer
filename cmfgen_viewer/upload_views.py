@@ -19,7 +19,7 @@ from .observed_spectrum import (
     remove_upload_bundle,
     write_upload_manifest,
 )
-from .parsers.common import format_number, parse_float_token
+from .formats.tokens import format_number, parse_float_token
 from .spectrum_options import spectrum_lambda_bounds
 from .upload_service import create_photometry_bundle as _create_photometry_bundle
 from .upload_service import create_upload_bundle

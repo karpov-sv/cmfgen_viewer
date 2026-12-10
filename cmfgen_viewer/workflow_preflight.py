@@ -13,7 +13,7 @@ import shutil
 
 from .control_files import control_occurrences
 from .model_activity import inspect_model_activity
-from .parsers.common import parse_float_token
+from .formats.tokens import parse_float_token
 
 STAGE_INPUTS = {
     "main": ("VADAT", "MODEL_SPEC", "IN_ITS"),

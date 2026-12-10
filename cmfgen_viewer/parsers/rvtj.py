@@ -2,13 +2,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from .common import (
-    build_plotly_line_plot,
-    format_number,
-    maybe_number,
-    normalize_space,
-    parse_numeric_tokens,
-)
+from ..core.plot_data import build_plotly_line_plot
+from ..formats.tokens import format_number, maybe_number, normalize_space, parse_numeric_tokens
 
 RVTJ_VECTOR_HEADINGS: list[tuple[str, str, str]] = [
     ("Radius", "radius", "10^10 cm"),

@@ -15,7 +15,7 @@ from .model_editor import (
     review_model_parameter_edit,
     save_model_parameter_edit,
 )
-from .parsers.common import parse_float_token
+from .formats.tokens import parse_float_token
 from .model_initialization import lte_initialization_controls
 from .solver_notices import solver_settings_notices
 

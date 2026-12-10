@@ -21,7 +21,7 @@ from .checkpoint_physics import (
 )
 from .runner_recipe import RunnerError, snapshot
 from .runner_restart import inspect_restart
-from .parsers.common import parse_float_token
+from .formats.tokens import parse_float_token
 
 
 MINIMUM_PEAK_CONTRAST = 50

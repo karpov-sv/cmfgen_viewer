@@ -23,7 +23,7 @@ from .control_files import control_occurrences
 from .runner_controls import TemporaryControl, TemporaryInput
 from .native_diagnostics import analyze_main_diagnostics
 from .native_crash import macos_crash_evidence
-from .parsers.common import parse_float_token
+from .formats.tokens import parse_float_token
 from .runner_config import resolve_runner_config
 from .runner_cleanup import build_cleanup_plan
 from .runner_preparation import build_preparation_plan, run_preparation_plan

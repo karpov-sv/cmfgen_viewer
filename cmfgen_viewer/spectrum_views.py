@@ -16,7 +16,7 @@ from .observed_spectrum import (
     read_upload_manifest,
     remove_upload_bundle,
 )
-from .parsers.common import format_number
+from .formats.tokens import format_number
 from .spectrum_fitting import fit_model_to_observed
 from .spectrum_io import discover_final_spectrum_files, load_obs_spectrum
 from .spectrum_options import (

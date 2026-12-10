@@ -11,7 +11,7 @@ from pathlib import Path
 import re
 
 from .control_files import control_occurrences
-from .parsers.common import parse_float_token
+from .formats.tokens import parse_float_token
 
 
 def latest_main_log(text: str) -> str:

@@ -4,7 +4,7 @@ from collections import Counter
 from pathlib import Path
 import re
 
-from .common import format_number, parse_float_token, parse_numeric_tokens
+from ..formats.tokens import format_number, parse_float_token, parse_numeric_tokens
 
 NT_RE = re.compile(r"\bNT\s*=\s*([+\-0-9.EeDd]+)\b", re.IGNORECASE)
 HEADER_RE = re.compile(r"^\s*Depth\b", re.IGNORECASE)

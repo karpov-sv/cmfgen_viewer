@@ -10,7 +10,7 @@ from pathlib import Path
 
 from .control_files import NATIVE_VADAT_KEY_SPELLINGS, control_occurrences
 from .model_editor import EDITABLE_MODEL_FILES
-from .parsers.common import parse_float_token
+from .formats.tokens import parse_float_token
 from .runner_validation import validate_rosseland_table
 
 SEVERITIES = ("error", "warning", "info")
