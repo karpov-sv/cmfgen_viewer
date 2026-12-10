@@ -22,3 +22,16 @@ def test_ordinary_runner_modules_do_not_load_automatic_convergence():
     automatic = [module for module in modules_in("auto") if module != "cmfgen_viewer.runner.auto"]
     loaded = f"[m for m in {automatic!r} if m in sys.modules]"
     _assert_in_fresh_interpreter(modules_in("runner", "auto.entry"), f"assert not {loaded}, {loaded}")
+
+
+def test_viewer_starts_without_the_unix_resource_module():
+    # Only the runner child process needs resource; run.py must find it by path.
+    # psutil is loaded first because its Linux backend imports resource itself.
+    subprocess.run(
+        [sys.executable, "-c",
+         "import sys, psutil; sys.modules['resource'] = None\n"
+         "from cmfgen_viewer.runner.run import CHILD_SCRIPT\n"
+         "from cmfgen_viewer import create_app; create_app()\n"
+         "assert CHILD_SCRIPT.is_file(), CHILD_SCRIPT"],
+        check=True,
+    )

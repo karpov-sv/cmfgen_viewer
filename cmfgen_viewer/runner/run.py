@@ -29,13 +29,15 @@ from .cleanup import build_cleanup_plan
 from .preparation import build_preparation_plan, run_preparation_plan
 from .promotion import build_promotion_plan
 from ..core.errors import RunnerError
-from . import child as runner_child  # launched by file path; imported only to locate it
 from ..core.file_snapshot import snapshot
 from .recipe import build_run_plan
 from ..model.validation import validate_rosseland_table, validate_rvsig_structure, validate_rvtj_core
 from ..model.checkpoint_state import RESTART_FILES, inspect_restart, observe_startup
 from .output import TerminalOutput
 from .status import inspect_model_status
+
+# Launched by file path, never imported here: it needs the Unix-only resource module.
+CHILD_SCRIPT = Path(__file__).with_name("child.py")
 
 
 NATIVE_STAGES = {"test", "main", "lte", "hydro", "flux"}
@@ -640,7 +642,7 @@ def run_plan(plan: dict, emit=None, *, diagnose_main=True, stop_requested=None) 
             if plan.get("threads") is not None:
                 for key in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS"):
                     env[key] = str(plan["threads"])
-            child_command = [sys.executable, str(Path(runner_child.__file__)), plan["executable"]]
+            child_command = [sys.executable, str(CHILD_SCRIPT), plan["executable"]]
             if plan.get("memory_mib") is not None:
                 child_command.extend(["--memory-mib", str(plan["memory_mib"])])
             if plan.get("no_core_dumps"):
