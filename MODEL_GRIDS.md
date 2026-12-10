@@ -364,7 +364,7 @@ The manifest's `spectrum_storage` identifies `shared-wavelength-v1`.
 
 Keep the whole `spectra/` directory together when copying a grid. For scripts
 that read converted spectra directly, use
-`cmfgen_viewer.grid_storage.load_spectrum(path)` to obtain logical arrays.
+`cmfgen_viewer.spectra.grid_storage.load_spectrum(path)` to obtain logical arrays.
 Legacy standalone NPZ files remain readable, including mixed caches during
 migration. Existing caches can be compacted in place:
 

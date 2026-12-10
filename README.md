@@ -425,44 +425,47 @@ and exit codes. Execution checks do not establish scientific convergence.
 - `cmfgen_model.py`: standalone model copying, cleanup, and quick-parameter maintenance.
 - `cmfgen_patch.py`: standalone installer/updater for the bundled native CMFGEN source patches.
 - `MODEL_GRIDS.md`: model-grid preparation, import, conventions, and fitting guide.
-- `cmfgen_viewer/`:
-  - `app.py`, `cli.py`: app factory and CLI configuration.
-  - `runner.py`, `runner_recipe.py`, `runner_status.py`, `runner_output.py`:
+- `cmfgen_viewer/`: subpackages by layer, from the bottom up: `formats/` (file-format readers), `core/`
+  (generic infrastructure and path anchors), `model/`, `spectra/`, `parsers/` (file previews), `runner/`
+  with `runner/auto/` (automatic convergence, entered only through `runner/auto/entry.py`), and `web/`.
+  `tests/test_layers.py` lists which layer each module belongs to and what it may import.
+  - `web/app.py`, `web/cli.py`: app factory and CLI configuration.
+  - `runner/run.py`, `runner/recipe.py`, `runner/status.py`, `runner/output.py`:
     standalone execution, stage recipes, read-only model inspection, and terminal reporting.
-  - `views.py`, `view_common.py`: blueprint assembly and shared route helpers.
-  - `browser_views.py`, `model_views.py`, `spectrum_views.py`, `upload_views.py`:
+  - `web/views.py`, `web/view_common.py`: blueprint assembly and shared route helpers.
+  - `web/browser_views.py`, `web/model_views.py`, `web/spectrum_views.py`, `web/upload_views.py`:
     browser, model-summary, spectrum, and upload route groups.
-  - `grid_views.py`, `grid_jobs.py`, `grid_fitting.py`, `grid_catalog.py`:
+  - `web/grid_views.py`, `spectra/grid_jobs.py`, `spectra/grid_fitting.py`, `spectra/grid_catalog.py`:
     model-grid APIs, job orchestration, numerical fitting, and grid discovery.
-  - `system_views.py`, `cache_jobs.py`, `summary_cache.py`:
+  - `web/system_views.py`, `spectra/cache_jobs.py`, `spectra/summary_cache.py`:
     runtime status, explicit cache maintenance jobs, and cached model-summary storage.
-  - `model_write_views.py`, `model_staging.py`:
+  - `web/model_write_views.py`, `model/staging.py`:
     guarded model-operation routes and non-SN model staging contracts.
-  - `model_editor_views.py`, `model_editor.py`, `model_quick_editor.py`:
+  - `web/model_editor_views.py`, `model/editor.py`, `model/quick_editor.py`:
     allowlisted control-file editing routes, structured quick edits, diff review, backups, and safe persistence.
-  - `model_preflight.py`, `model_convergence.py`, `model_run_workflow.py`, `model_runtime.py`:
+  - `model/preflight.py`, `model/convergence.py`, `runner/main_workflow.py`, `runner/runtime.py`:
     pre-run consistency guards, convergence summaries, external-run workflow state, process/progress monitoring,
     and result diagnostics.
-  - `browser.py`: directory/file metadata and role classification.
-  - `model_metadata.py`, `model_summary.py`: model metadata, named scientific summaries,
+  - `web/browser.py`: directory/file metadata and role classification.
+  - `model/metadata.py`, `model/summary.py`: model metadata, named scientific summaries,
     versioned cache payloads, and table presentation. Both model summaries and file previews
     use the structured `MOD_SUM` reader in `formats/mod_sum.py`.
-  - `spectrum_io.py`, `spectrum_transforms.py`, `spectrum_fitting.py`, `spectrum_plots.py`:
+  - `spectra/io.py`, `spectra/transforms.py`, `spectra/fitting.py`, `spectra/plots.py`:
     spectrum discovery/parsing, physical transformations, numerical fitting, and Plotly presentation.
-    `spectrum_constants.py` and `spectrum_options.py` hold shared units/defaults and option validation.
-  - `control_files.py`: shared lossless control-row tokenization for editing, metadata, and validation.
-  - `upload_service.py`: upload bundle creation with failure rollback and atomic manifest persistence.
-  - `job_store.py`: shared thread-safe job lifecycle; each app owns separate grid and cache job stores
+    `spectra/constants.py` and `spectra/options.py` hold shared units/defaults and option validation.
+  - `model/control_files.py`: shared lossless control-row tokenization for editing, metadata, and validation.
+  - `spectra/upload_service.py`: upload bundle creation with failure rollback and atomic manifest persistence.
+  - `core/job_store.py`: shared thread-safe job lifecycle; each app owns separate grid and cache job stores
     through `app.extensions["cmfgen_jobs"]`. Background workers receive their store explicitly.
-  - `live_events.py`, `live_event_views.py`: application-local job notifications and a shared
+  - `core/live_events.py`, `web/live_event_views.py`: application-local job notifications and a shared
     server-sent event endpoint for task navigation and model runtime panels.
-  - `grid_config.py`, `hr_diagram.py`: grid definitions and reference HR-diagram data without Flask dependencies.
-  - `observed_spectrum.py`: uploaded observed-spectrum parsing and upload-manifest lifecycle.
-  - `syntax.py`: syntax highlighting and CMFGEN input lexer.
-  - `parsers/`: parsed-view implementations for core and diagnostic file families.
-  - `templates/`, `static/`: Jinja templates, client-side JS, and CSS.
+  - `spectra/grid_config.py`, `spectra/hr_diagram.py`: grid definitions and reference HR-diagram data without Flask dependencies.
+  - `spectra/observed_spectrum.py`: uploaded observed-spectrum parsing and upload-manifest lifecycle.
+  - `web/syntax.py`: syntax highlighting and CMFGEN input lexer.
+  - `parsers/`: parsed-view implementations for core and diagnostic file families; `formats/` holds the
+    readers that model code shares with them.
+  - `templates/`, `static/`: Jinja templates, client-side JS, and CSS (located through `core/locations.py`).
 - `doc/`: user guides in the Documentation menu; `doc/reference/` holds linked technical investigations and `doc/developer/` holds implementation notes and test history.
-- `CMFGEN_*_investigation_*.txt`: source investigation logs.
 
 ## Notes
 
@@ -492,7 +495,7 @@ shared components rather than copied into a page adapter.
 
 - The UI is optimized for local analysis workflows and iterative parser development.
 - Large-file parsing is guarded (`MAX_PARSE_FILE_BYTES`) to avoid heavy accidental loads.
-- Documentation pages are generated from repository markdown. Menu order is defined in `cmfgen_viewer/documentation.py`; technical references are linked through `doc/file-reference.md`. Developer notes are not served in the app.
+- Documentation pages are generated from repository markdown. Menu order is defined in `cmfgen_viewer/web/documentation.py`; technical references are linked through `doc/file-reference.md`. Developer notes are not served in the app.
 - Upload grid fitting requires a populated summary cache database (`model_summary_cache.sqlite`). Visiting a model folder that contains both `VADAT` and `MOD_SUM` automatically adds it to the cache, or refreshes its entry when either file has changed. The folder-level `Summarize` workflow remains available for adding multiple selected models at once; cache maintenance refreshes stale entries already known to the cache but does not discover new models.
 - Folder-level `Summarize` starts a background job and redirects immediately to
   a bookmarkable result page. It shows progress, the current folder, elapsed
