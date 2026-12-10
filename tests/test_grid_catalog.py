@@ -38,7 +38,7 @@ def test_grid_inventory_uses_fit_rules_and_updates_when_files_appear(tmp_path):
                 # Inventory must inspect indices/file presence, never decompress spectra.
                 (root / row["spectrum_relpath"]).touch()
         _write_imported_index(root, rows)
-    inventory = {item["source"]: item for item in grid_catalog._imported_grid_inventory(config)}
+    inventory = {item["source"]: item for item in grid_catalog.imported_grid_inventory(config)}
     assert inventory["tlusty"]["status"] == "Not installed"
     assert inventory["bosz"]["indexed_spectra"] == 3
     assert inventory["bosz"]["absolute_candidates"] == 1
@@ -49,7 +49,7 @@ def test_grid_inventory_uses_fit_rules_and_updates_when_files_appear(tmp_path):
     assert inventory["phoenix"]["normalized_candidates"] is None
     assert inventory["phoenix"]["status"] == "Available"
     (tmp_path / "bosz" / "spectra" / "missing.npz").touch()
-    updated = {item["source"]: item for item in grid_catalog._imported_grid_inventory(config)}
+    updated = {item["source"]: item for item in grid_catalog.imported_grid_inventory(config)}
     assert updated["bosz"]["absolute_candidates"] == 2
     assert updated["bosz"]["normalized_candidates"] == 2
 
@@ -61,7 +61,7 @@ def test_grid_inventory_reports_missing_empty_and_unreadable_indices(tmp_path):
     (tmp_path / "bosz" / "models.csv").write_text("grid,model_name,spectrum_relpath\n")
     _write_imported_index(tmp_path / "phoenix", [dict(grid="phoenix", model_name="x" * 200000,
                                                    spectrum_relpath="spectra/invalid.npz")])
-    inventory = {item["source"]: item for item in grid_catalog._imported_grid_inventory(config)}
+    inventory = {item["source"]: item for item in grid_catalog.imported_grid_inventory(config)}
     assert inventory["tlusty"]["status"] == "Index missing"
     assert inventory["bosz"]["status"] == "No fitting candidates"
     assert inventory["phoenix"]["status"] == "Index unreadable"
@@ -75,7 +75,7 @@ def test_tlusty_resolution_note_distinguishes_sed_binning_from_broadening(tmp_pa
         dict(grid="ostar", model_name="sed", spectrum_relpath="sed.npz", sed_binning_power=3000),
         dict(grid="ostar", model_name="native", spectrum_relpath="native.npz"),
     ])
-    note = grid_catalog._imported_grid_resolution_note({"tlusty_root": str(tmp_path)}, "tlusty")
+    note = grid_catalog.imported_grid_resolution_note({"tlusty_root": str(tmp_path)}, "tlusty")
     assert "R=50000" in note["label"]
     assert "other spectra not recorded" in note["label"]
     assert "SED binning λ/Δλ=3000" in note["label"]
@@ -96,24 +96,24 @@ def test_inventory_reuses_counts_and_invalidates_changed_catalogues(tmp_path, mo
         return original(config, sources=sources)
 
     monkeypatch.setattr(grid_catalog, "_build_imported_grid_inventory", build)
-    first = grid_catalog._imported_grid_inventory(config)
+    first = grid_catalog.imported_grid_inventory(config)
     assert calls == ["tlusty", "bosz", "phoenix", "powr"]
-    assert grid_catalog._imported_grid_inventory(config) == first
+    assert grid_catalog.imported_grid_inventory(config) == first
     assert len(calls) == 4
     # Callers cannot mutate the cached inventory.
     first[0]["status"] = "changed"
-    assert grid_catalog._imported_grid_inventory(config)[0]["status"] == "Not installed"
+    assert grid_catalog.imported_grid_inventory(config)[0]["status"] == "Not installed"
     _write_imported_index(tmp_path / "bosz", [dict(
         grid="bosz", model_name="new", spectrum_relpath="new.npz", resolving_power=50000,
         available_arrays=["flux_lambda_cgs", "continuum_lambda_cgs"],
     )])
-    updated = grid_catalog._imported_grid_inventory(config)
+    updated = grid_catalog.imported_grid_inventory(config)
     assert calls == ["tlusty", "bosz", "phoenix", "powr", "bosz"]
     assert updated[1]["indexed_spectra"] == 1
     assert updated[1]["resolution"] == "R=50000"
     # TTL bounds staleness even for changes not reflected by directory timestamps.
     clock[0] += 30
-    grid_catalog._imported_grid_inventory(config)
+    grid_catalog.imported_grid_inventory(config)
     assert calls[-4:] == ["tlusty", "bosz", "phoenix", "powr"]
     assert len(calls) == 9
 
@@ -214,7 +214,7 @@ def test_tlusty_discovery_excludes_incomplete_photometry_segments(tmp_path: Path
 
     assert error is None
     assert [candidate["model_name"] for candidate in candidates] == ["BG25000g400v2.flux"]
-    inventory = grid_catalog._imported_grid_inventory({
+    inventory = grid_catalog.imported_grid_inventory({
         "tlusty_root": str(tmp_path), "bosz_root": str(tmp_path / "absent-bosz"),
         "phoenix_root": str(tmp_path / "absent-phoenix"),
     })

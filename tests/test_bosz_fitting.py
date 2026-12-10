@@ -6,9 +6,9 @@ import numpy as np
 import pytest
 
 from cmfgen_viewer.app import create_app
-from cmfgen_viewer.grid_catalog import _discover_grid_fit_candidates
-from cmfgen_viewer.grid_config import _grid_fit_source_label
-from cmfgen_viewer.grid_fitting import _fit_single_grid_candidate
+from cmfgen_viewer.grid_catalog import discover_grid_fit_candidates
+from cmfgen_viewer.grid_config import grid_fit_source_label
+from cmfgen_viewer.grid_fitting import fit_single_grid_candidate
 from cmfgen_viewer.spectrum_options import normalize_fit_bounds
 from cmfgen_viewer.spectrum_fitting import sample_model_on_observed_grid
 from cmfgen_viewer.upload_service import create_upload_bundle
@@ -37,7 +37,7 @@ def bosz_case(tmp_path):
 
 
 def discover(root, **kwargs):
-    return _discover_grid_fit_candidates(
+    return discover_grid_fit_candidates(
         {"bosz_root": str(root)}, fit_source="bosz", mode=kwargs.pop("mode", "normalized"),
         basepath="unused", summary_cache_db="unused", model_name_pattern=kwargs.pop("model_name_pattern", ""),
         **kwargs,
@@ -214,11 +214,11 @@ def test_bosz_fit_and_overlay_api(bosz_case, tmp_path, monkeypatch, mode, diagno
 
 def test_bosz_bounds_and_cancel(bosz_case):
     root, wave, _, norm = bosz_case
-    assert _grid_fit_source_label("bosz") == "BOSZ Grid"
+    assert grid_fit_source_label("bosz") == "BOSZ Grid"
     bounds = normalize_fit_bounds({}, mode="both", fit_source="bosz")
     assert "distance_kpc" not in bounds
     candidate = discover(root)[0][0]
-    fit = _fit_single_grid_candidate(
+    fit = fit_single_grid_candidate(
         fit_source="bosz", candidate=candidate, mode="normalized",
         observed={"wavelength": wave.tolist(), "flux": norm.tolist(), "flux_mode": "normalized"},
         fit_bounds={}, lambda_min=4000, lambda_max=7000, should_cancel=lambda: True,
@@ -234,8 +234,8 @@ def test_bosz_keeps_native_samples(bosz_case, monkeypatch):
         captured.update(kwargs)
         return None, None, "stop after inspecting preparation"
 
-    monkeypatch.setattr("cmfgen_viewer.grid_fitting._build_tlusty_model_series", load)
-    _fit_single_grid_candidate(
+    monkeypatch.setattr("cmfgen_viewer.grid_fitting.build_tlusty_model_series", load)
+    fit_single_grid_candidate(
         fit_source="bosz", candidate=discover(root)[0][0], mode="both", observed={},
         fit_bounds={}, lambda_min=4000, lambda_max=7000,
     )
@@ -254,7 +254,7 @@ def test_bosz_absolute_photometry(bosz_case):
     candidates, error = discover(root, mode="both", observed=observed)
     assert error is None
     fits = [
-        _fit_single_grid_candidate(
+        fit_single_grid_candidate(
             fit_source="bosz", candidate=candidate, mode="both", observed=observed,
             fit_bounds={"redshift": (0, 0), "broadening_km_s": (0, 0), "ebv": (0, 0)},
             lambda_min=4000, lambda_max=7000,

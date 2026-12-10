@@ -99,15 +99,15 @@ TLUSTY_MODEL_SUFFIXES = (
 )
 
 
-def _normalize_grid_fit_source(raw_source: object) -> str:
+def normalize_grid_fit_source(raw_source: object) -> str:
     source = str(raw_source or GRID_FIT_SOURCE_CMFGEN).strip().lower()
     if source not in GRID_FIT_SOURCE_VALUES:
         return GRID_FIT_SOURCE_CMFGEN
     return source
 
 
-def _grid_fit_source_label(source: str) -> str:
-    normalized = _normalize_grid_fit_source(source)
+def grid_fit_source_label(source: str) -> str:
+    normalized = normalize_grid_fit_source(source)
     if normalized == GRID_FIT_SOURCE_POWR:
         return "PoWR Grid"
     if normalized == GRID_FIT_SOURCE_TLUSTY:
@@ -119,16 +119,16 @@ def _grid_fit_source_label(source: str) -> str:
     return "Cached CMFGEN Models"
 
 
-def _tlusty_root(config: dict[str, object]) -> Path:
+def tlusty_root_path(config: dict[str, object]) -> Path:
     raw = str(config.get("tlusty_root", str(TLUSTY_DEFAULT_ROOT)))
     return Path(raw).expanduser().resolve()
 
 
-def _npz_grid_root(config: dict[str, object], source: str) -> Path:
+def npz_grid_root_path(config: dict[str, object], source: str) -> Path:
     if source == GRID_FIT_SOURCE_POWR:
         return Path(str(config.get("powr_root", POWR_DEFAULT_ROOT))).expanduser().resolve()
     if source == GRID_FIT_SOURCE_PHOENIX:
         return Path(str(config.get("phoenix_root", PHOENIX_DEFAULT_ROOT))).expanduser().resolve()
     if source == GRID_FIT_SOURCE_BOSZ:
         return Path(str(config.get("bosz_root", BOSZ_DEFAULT_ROOT))).expanduser().resolve()
-    return _tlusty_root(config)
+    return tlusty_root_path(config)

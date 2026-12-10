@@ -6,8 +6,8 @@ import numpy as np
 import pytest
 
 from cmfgen_viewer.app import create_app
-from cmfgen_viewer.grid_catalog import _discover_grid_fit_candidates, _imported_grid_inventory
-from cmfgen_viewer.grid_fitting import _build_tlusty_model_series
+from cmfgen_viewer.grid_catalog import discover_grid_fit_candidates, imported_grid_inventory
+from cmfgen_viewer.grid_fitting import build_tlusty_model_series
 from cmfgen_viewer.grid_storage import load_spectrum
 from cmfgen_viewer.upload_service import create_upload_bundle
 from cmfgen_viewer.wavelengths import air_to_vacuum, vacuum_to_air
@@ -35,7 +35,7 @@ def powr_case(tmp_path):
 
 
 def discover(root, mode="both"):
-    return _discover_grid_fit_candidates(
+    return discover_grid_fit_candidates(
         {"powr_root": str(root)}, fit_source="powr", mode=mode,
         basepath="unused", summary_cache_db="unused", model_name_pattern="",
     )
@@ -46,7 +46,7 @@ def test_import_native_products_metadata_and_inventory(powr_case):
     stored = load_spectrum(root / "spectra/wne_03-06.npz")
     for mode, product in (("both", "line_calib"), ("normalized", "line")):
         raw = np.loadtxt(source / f"griddl-wne-{product}/wne_03-06_{product}.txt")
-        wave, values, error = _build_tlusty_model_series(
+        wave, values, error = build_tlusty_model_series(
             mode=mode, spectrum_path=root / "spectra/wne_03-06.npz", continuum_path=None,
             as_arrays=True,
         )
@@ -63,7 +63,7 @@ def test_import_native_products_metadata_and_inventory(powr_case):
     assert stored["normalized_wavelength_angstrom"].size == 600
     selected = load_spectrum(root / "spectra/wne_03-06.npz", keys=["normalized_flux_candidate"])
     np.testing.assert_array_equal(selected["normalized_flux_candidate"], stored["normalized_flux_candidate"])
-    candidates, error = _discover_grid_fit_candidates(
+    candidates, error = discover_grid_fit_candidates(
         {"powr_root": str(root)}, fit_source="powr", mode="both",
         basepath="unused", summary_cache_db="unused", model_name_pattern="",
         observed={"observation_type": "photometry", "wavelength": [22000], "band_width": [1000]},
@@ -71,7 +71,7 @@ def test_import_native_products_metadata_and_inventory(powr_case):
     assert not candidates and error
     manifest = json.loads((root / "manifest.json").read_text())
     assert all(len(item["sha256"]) == 64 for item in manifest["files"])
-    inventory = next(row for row in _imported_grid_inventory({"powr_root": str(root)}) if row["source"] == "powr")
+    inventory = next(row for row in imported_grid_inventory({"powr_root": str(root)}) if row["source"] == "powr")
     assert inventory["absolute_candidates"] == inventory["normalized_candidates"] == 1
     with pytest.raises(FileExistsError):
         import_grid(source, root)
@@ -100,7 +100,7 @@ def test_invalid_import_never_publishes(powr_case, tmp_path, problem):
 @pytest.mark.parametrize("mode", ["both", "normalized"])
 def test_fit_job_and_overlay(powr_case, tmp_path, monkeypatch, mode):
     _, root = powr_case
-    wave, flux, error = _build_tlusty_model_series(
+    wave, flux, error = build_tlusty_model_series(
         mode=mode, spectrum_path=root / "spectra/wne_03-06.npz", continuum_path=None, as_arrays=True,
     )
     assert error is None

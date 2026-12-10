@@ -8,7 +8,7 @@ import pytest
 from scripts.import_bosz_spectra import import_grid
 from cmfgen_viewer.grid_storage import load_spectrum
 from cmfgen_viewer.grid_catalog import _discover_tlusty_grid_models
-from cmfgen_viewer.grid_fitting import _build_tlusty_model_series
+from cmfgen_viewer.grid_fitting import build_tlusty_model_series
 from cmfgen_viewer.wavelengths import air_to_vacuum
 
 
@@ -42,7 +42,7 @@ def test_bosz_preserves_flux_continuum_and_distinct_atmospheres(tmp_path):
         np.testing.assert_array_equal(arrays["flux_lambda_cgs"], [1, 3, 5])
         np.testing.assert_array_equal(arrays["continuum_lambda_cgs"], [2, 4, 6])
         np.testing.assert_allclose(arrays["normalized_flux_candidate"], [0.5, 0.75, 5/6])
-        x, y, error = _build_tlusty_model_series(
+        x, y, error = build_tlusty_model_series(
             mode="normalized", spectrum_path=output / row["spectrum_relpath"], continuum_path=None,
         )
         assert error is None

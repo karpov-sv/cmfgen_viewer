@@ -3,7 +3,7 @@
 import numpy as np
 import pytest
 
-from cmfgen_viewer.grid_fitting import _build_tlusty_model_series
+from cmfgen_viewer.grid_fitting import build_tlusty_model_series
 from cmfgen_viewer.grid_catalog import _tlusty_row_covers_observed_photometry
 from cmfgen_viewer.grid_storage import write_compact_spectrum
 from cmfgen_viewer.spectrum_fitting import fit_model_to_observed
@@ -24,11 +24,11 @@ def test_imported_model_axis_and_flux_convention(tmp_path, metadata, air):
     path = tmp_path / "spectrum.npz"
     np.savez(path, wavelength_angstrom=wave, flux_lambda_cgs=flux,
              normalized_flux_candidate=flux / 2, **metadata)
-    x, y, error = _build_tlusty_model_series(mode="normalized", spectrum_path=path, continuum_path=None)
+    x, y, error = build_tlusty_model_series(mode="normalized", spectrum_path=path, continuum_path=None)
     assert error is None
     np.testing.assert_allclose(x, air_to_vacuum(wave) if air else wave, atol=1e-10)
     np.testing.assert_array_equal(y, flux / 2)
-    vx, vy, error = _build_tlusty_model_series(mode="both", spectrum_path=path, continuum_path=None)
+    vx, vy, error = build_tlusty_model_series(mode="both", spectrum_path=path, continuum_path=None)
     assert error is None
     # Loading must leave the stored cache unchanged; Air roundtrips preserve F_lambda.
     if air:
@@ -49,7 +49,7 @@ def test_synspec_air_fit_recovers_velocity_and_aligns_reference(tmp_path, bosz):
     metadata = {} if bosz else {"x_axis_kind": "wavelength_input"}
     np.savez(path, wavelength_angstrom=air_wave, flux_lambda_cgs=profile,
              normalized_flux_candidate=profile, **metadata)
-    mx, my, error = _build_tlusty_model_series(mode="normalized", spectrum_path=path, continuum_path=None, as_arrays=True)
+    mx, my, error = build_tlusty_model_series(mode="normalized", spectrum_path=path, continuum_path=None, as_arrays=True)
     assert error is None
     true_z = -40 / 299792.458
     # Construct the observation from the known physical vacuum rest axis,
@@ -97,7 +97,7 @@ def test_existing_cache_release_conventions(tmp_path, compact, name, grid, air):
     else:
         np.savez(path, **arrays)
     original = path.read_bytes()
-    x, y, error = _build_tlusty_model_series(mode="both", spectrum_path=path, continuum_path=None)
+    x, y, error = build_tlusty_model_series(mode="both", spectrum_path=path, continuum_path=None)
     assert error is None
     np.testing.assert_allclose(x, air_to_vacuum(wave) if air else wave)
     np.testing.assert_allclose(y, flux / vacuum_to_air(x, flux_jacobian=True) if air else flux)

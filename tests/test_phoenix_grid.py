@@ -8,9 +8,9 @@ import pytest
 
 from cmfgen_viewer.app import create_app
 from cmfgen_viewer.grid_storage import load_spectrum
-from cmfgen_viewer.grid_catalog import _discover_grid_fit_candidates
-from cmfgen_viewer.grid_config import _grid_fit_source_label
-from cmfgen_viewer.grid_fitting import _fit_single_grid_candidate
+from cmfgen_viewer.grid_catalog import discover_grid_fit_candidates
+from cmfgen_viewer.grid_config import grid_fit_source_label
+from cmfgen_viewer.grid_fitting import fit_single_grid_candidate
 from cmfgen_viewer.spectrum_fitting import sample_model_on_observed_grid
 from cmfgen_viewer.spectrum_options import normalize_fit_bounds
 from cmfgen_viewer.upload_service import create_upload_bundle
@@ -52,7 +52,7 @@ def phoenix_case(tmp_path_factory):
 
 
 def discover(root, **kwargs):
-    return _discover_grid_fit_candidates(
+    return discover_grid_fit_candidates(
         {"phoenix_root": str(root)}, fit_source="phoenix", mode=kwargs.pop("mode", "both"),
         basepath="unused", summary_cache_db="unused", model_name_pattern=kwargs.pop("model_name_pattern", ""),
         **kwargs,
@@ -60,7 +60,7 @@ def discover(root, **kwargs):
 
 
 def fit(candidate, observed, **kwargs):
-    return _fit_single_grid_candidate(
+    return fit_single_grid_candidate(
         fit_source="phoenix", candidate=candidate, mode=kwargs.pop("mode", "both"), observed=observed,
         fit_bounds={"redshift": (0, 0), "broadening_km_s": (0, 0), "ebv": (0, 0)},
         lambda_min=3000, lambda_max=25000, **kwargs,
@@ -143,7 +143,7 @@ def test_discovery_quality_modes_and_coverage(phoenix_case):
     assert len(discover(root, observed=observed)[0]) == 2
     observed["wavelength"][-1] = 26000
     assert not discover(root, observed=observed)[0]
-    assert _grid_fit_source_label("phoenix") == "PHOENIX Grid"
+    assert grid_fit_source_label("phoenix") == "PHOENIX Grid"
     assert "distance_kpc" not in normalize_fit_bounds({}, mode="both", fit_source="phoenix")
 
 
@@ -156,7 +156,7 @@ def test_worker_keeps_native_sampling_and_rejects_normalized(phoenix_case, monke
         captured.update(kwargs)
         return None, None, "stop"
 
-    monkeypatch.setattr("cmfgen_viewer.grid_fitting._build_tlusty_model_series", load)
+    monkeypatch.setattr("cmfgen_viewer.grid_fitting.build_tlusty_model_series", load)
     assert fit(candidate, {}, mode="normalized")["status"] == "failed"
     assert not captured
     fit(candidate, {})

@@ -129,7 +129,7 @@ def test_local_conversion_indexes_resolution_and_compactor_preserves_it(tmp_path
         assert len(candidates) == 1
         assert candidates[0]["grid_metadata"]["resolving_power"] == 1000
         candidate = candidates[0]
-        x, y, error = grid_fitting._build_tlusty_model_series(
+        x, y, error = grid_fitting.build_tlusty_model_series(
             mode=mode, spectrum_path=tmp_path / candidate["spectrum_relpath"],
             continuum_path=tmp_path / candidate["continuum_relpath"] if candidate["continuum_relpath"] else None,
         )
@@ -144,7 +144,7 @@ def test_fitting_preserves_resolution_controlled_cache_sampling(monkeypatch, res
     def check_reader(**kwargs):
         assert kwargs["max_points"] == expected_limit
         raise RuntimeError("sampling checked")
-    monkeypatch.setattr(grid_fitting, "_build_tlusty_model_series", check_reader)
+    monkeypatch.setattr(grid_fitting, "build_tlusty_model_series", check_reader)
     candidate = dict(model_name="test", model_path="tlusty/test", spectrum_path_str="unused.npz",
                      grid_metadata={"resolving_power": resolution})
     with pytest.raises(RuntimeError, match="sampling checked"):

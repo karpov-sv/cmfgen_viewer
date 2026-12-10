@@ -17,7 +17,7 @@ from .grid_config import (
     GRID_FIT_SOURCE_BOSZ,
     GRID_FIT_SOURCE_POWR,
     GRID_FIT_SOURCE_PHOENIX,
-    _npz_grid_root,
+    npz_grid_root_path,
     GRID_FIT_SOURCE_CMFGEN,
     GRID_FIT_SOURCE_TLUSTY,
     TLUSTY_BSTAR_METALLICITY_MAP,
@@ -27,8 +27,8 @@ from .grid_config import (
     TLUSTY_MODEL_NAME_RE,
     TLUSTY_MODEL_SUFFIXES,
     TLUSTY_OSTAR_METALLICITY_MAP,
-    _normalize_grid_fit_source,
-    _tlusty_root,
+    normalize_grid_fit_source,
+    tlusty_root_path,
 )
 from .model_summary import ModelSummary, parse_summary_float
 from .summary_cache import list_model_summaries
@@ -157,7 +157,7 @@ def _parse_int_or_none(value: object) -> int | None:
         return None
 
 
-def _cmfgen_fit_params_payload(values: dict[str, object]) -> dict[str, object]:
+def cmfgen_fit_params_payload(values: dict[str, object]) -> dict[str, object]:
     return {
         "teff_k": _parse_float_or_none(values.get("teff_k")),
         "log_g": _parse_float_or_none(values.get("log_g")),
@@ -236,7 +236,7 @@ def _parse_tlusty_model_metadata(model_name: object, *, grid: object) -> dict[st
     return payload
 
 
-def _tlusty_fit_params_payload(values: dict[str, object]) -> dict[str, object]:
+def tlusty_fit_params_payload(values: dict[str, object]) -> dict[str, object]:
     return {
         **{key: _parse_float_or_none(values[key]) for key in
            ("r_trans_rsun", "log_mdot_msun_yr", "v_inf_km_s") if values.get(key) is not None},
@@ -257,7 +257,7 @@ def _parse_tlusty_profile_value(value: object, *, integer: bool) -> int | float 
     return float(numeric)
 
 
-def _empty_tlusty_confidence_profiles() -> dict[str, dict[int | float, dict[str, object]]]:
+def empty_tlusty_confidence_profiles() -> dict[str, dict[int | float, dict[str, object]]]:
     profiles: dict[str, dict[int | float, dict[str, object]]] = {}
     for spec in TLUSTY_CONFIDENCE_PARAM_SPECS:
         profiles[str(spec["key"])] = {}
@@ -288,7 +288,7 @@ def _fit_param_count_for_mode(mode: str) -> int:
     return 4 if str(mode).strip().lower() == "both" else 2
 
 
-def _update_tlusty_confidence_profiles(
+def update_tlusty_confidence_profiles(
     profiles: dict[str, dict[int | float, dict[str, object]]] | None,
     item: dict[str, object],
 ) -> None:
@@ -321,7 +321,7 @@ def _update_tlusty_confidence_profiles(
             profile[value] = {"chi2": chi2, "points": points}
 
 
-def _summarize_tlusty_confidence_profiles(
+def summarize_tlusty_confidence_profiles(
     *,
     best_model: dict[str, object] | None,
     profiles: dict[str, dict[int | float, dict[str, object]]] | None,
@@ -847,7 +847,7 @@ def _discover_tlusty_grid_models(
     observed: dict[str, object] | None = None,
     fit_bounds: dict[str, tuple[float, float]] | None = None,
 ) -> tuple[list[dict[str, object]], str | None]:
-    tlusty_root = _tlusty_root(config)
+    tlusty_root = tlusty_root_path(config)
     rows, load_error = _load_tlusty_model_rows(tlusty_root)
     if load_error:
         return [], load_error
@@ -960,7 +960,7 @@ def _discover_tlusty_grid_models(
                 continuum_path = str(continuum_file.resolve())
 
         spectrum_label = _tlusty_segment_label(products)
-        tlusty_params = _tlusty_fit_params_payload(row)
+        tlusty_params = tlusty_fit_params_payload(row)
         candidates.append(
             {
                 "fit_source": GRID_FIT_SOURCE_TLUSTY,
@@ -1020,7 +1020,7 @@ def _discover_imported_grid_models(
     title = source.upper()
     if source == GRID_FIT_SOURCE_PHOENIX and mode != "both":
         return [], "PHOENIX R10000 has no continua; use absolute-flux spectra or photometry, not normalized spectra."
-    root = _npz_grid_root(config, source)
+    root = npz_grid_root_path(config, source)
     index = root / "models.csv"
     if not index.is_file():
         return [], f"{title} index is missing: {index}. Run scripts/import_{source}_spectra.py first."
@@ -1061,16 +1061,16 @@ def _discover_imported_grid_models(
             "model_path_str": str(path), "spectrum_path_str": str(path),
             "spectrum_relpath": str(row["spectrum_relpath"]),
             "spectrum_label": f"{title} spectrum", "continuum_relpath": "", "continuum_path_str": "",
-            "grid_params": _tlusty_fit_params_payload(row), "grid_metadata": metadata,
+            "grid_params": tlusty_fit_params_payload(row), "grid_metadata": metadata,
         })
     if not candidates:
         return [], f"No {title} models matched the pattern, fitting mode, quality checks, and required wavelength coverage."
     return candidates, None
 
 
-def _imported_grid_resolution_note(config: dict[str, object], source: str) -> dict[str, str]:
+def imported_grid_resolution_note(config: dict[str, object], source: str) -> dict[str, str]:
     """Describe native broadening from the installed index without loading spectra."""
-    rows, _ = _load_tlusty_model_rows(_npz_grid_root(config, source))
+    rows, _ = _load_tlusty_model_rows(npz_grid_root_path(config, source))
     if source != GRID_FIT_SOURCE_TLUSTY:
         rows = [row for row in rows if row["grid"] == source]
     title = source.upper()
@@ -1147,11 +1147,11 @@ def _cached_inventory_item(
     return _build_imported_grid_inventory({f"{source}_root": root}, sources=(source,))[0]
 
 
-def _imported_grid_inventory(config: dict[str, object]) -> list[dict[str, object]]:
+def imported_grid_inventory(config: dict[str, object]) -> list[dict[str, object]]:
     """Reuse fitting counts until an index/directory changes, for at most 30 seconds."""
     inventory = []
     for source in (GRID_FIT_SOURCE_TLUSTY, GRID_FIT_SOURCE_BOSZ, GRID_FIT_SOURCE_PHOENIX, GRID_FIT_SOURCE_POWR):
-        root = str(_npz_grid_root(config, source))
+        root = str(npz_grid_root_path(config, source))
         try:
             index_signature = _file_signature(Path(root) / "models.csv")
         except OSError:
@@ -1183,7 +1183,7 @@ def _build_imported_grid_inventory(
     """
     inventory = []
     for source in sources:
-        root = _npz_grid_root(config, source)
+        root = npz_grid_root_path(config, source)
         index = root / "models.csv"
         item = dict(source=source, label=source.upper(), root=str(root), indexed_spectra=0,
                     absolute_candidates=0,
@@ -1239,7 +1239,7 @@ def _build_imported_grid_inventory(
     return inventory
 
 
-def _discover_grid_fit_candidates(
+def discover_grid_fit_candidates(
     config: dict[str, object],
     *,
     fit_source: str,
@@ -1250,7 +1250,7 @@ def _discover_grid_fit_candidates(
     observed: dict[str, object] | None = None,
     fit_bounds: dict[str, tuple[float, float]] | None = None,
 ) -> tuple[list[dict[str, object]], str | None]:
-    normalized_source = _normalize_grid_fit_source(fit_source)
+    normalized_source = normalize_grid_fit_source(fit_source)
     if normalized_source in {GRID_FIT_SOURCE_PHOENIX, GRID_FIT_SOURCE_POWR}:
         return _discover_imported_grid_models(
             config, source=normalized_source, mode=mode, model_name_pattern=model_name_pattern,

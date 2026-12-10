@@ -7,14 +7,14 @@ import os
 from pathlib import Path
 from typing import Any
 
-from .grid_catalog import _cmfgen_fit_params_payload, _tlusty_fit_params_payload
+from .grid_catalog import cmfgen_fit_params_payload, tlusty_fit_params_payload
 from .grid_config import (
     GRID_FIT_SOURCE_CMFGEN,
     GRID_FIT_SOURCE_TLUSTY,
     GRID_FIT_SOURCE_PHOENIX,
     NPZ_GRID_FIT_SOURCES,
     TLUSTY_FIT_MAX_MODEL_POINTS,
-    _normalize_grid_fit_source,
+    normalize_grid_fit_source,
 )
 from .parsers.common import downsample_xy
 from .spectrum_constants import (
@@ -30,20 +30,20 @@ except ModuleNotFoundError:  # pragma: no cover - runtime dependency
     np = None  # type: ignore[assignment]
 
 
-def _fit_bounds_payload(bounds: dict[str, tuple[float, float]]) -> dict[str, list[float]]:
+def fit_bounds_payload(bounds: dict[str, tuple[float, float]]) -> dict[str, list[float]]:
     return {
         name: [float(min_value), float(max_value)]
         for name, (min_value, max_value) in bounds.items()
     }
 
 
-def _fit_wavelength_range_payload(bounds: tuple[float, float] | None) -> dict[str, float]:
+def fit_wavelength_range_payload(bounds: tuple[float, float] | None) -> dict[str, float]:
     if bounds is None:
         return {}
     return {"min": float(bounds[0]), "max": float(bounds[1])}
 
 
-def _fit_wavelength_range_from_payload(payload: object) -> tuple[float, float] | None:
+def fit_wavelength_range_from_payload(payload: object) -> tuple[float, float] | None:
     if not isinstance(payload, dict):
         return None
     min_raw = payload.get("min")
@@ -61,7 +61,7 @@ def _fit_wavelength_range_from_payload(payload: object) -> tuple[float, float] |
     return min_value, max_value
 
 
-def _resolve_grid_fit_pool_size(max_pool_size: int, total_models: int) -> int:
+def resolve_grid_fit_pool_size(max_pool_size: int, total_models: int) -> int:
     if total_models <= 1:
         return 1
     resolved = int(max_pool_size) if isinstance(max_pool_size, int | float) else 0
@@ -192,9 +192,9 @@ def _fit_single_cmfgen_candidate(
     )
     cmfgen_params_raw = candidate.get("cmfgen_params")
     if isinstance(cmfgen_params_raw, dict):
-        cmfgen_params = _cmfgen_fit_params_payload(cmfgen_params_raw)
+        cmfgen_params = cmfgen_fit_params_payload(cmfgen_params_raw)
     else:
-        cmfgen_params = _cmfgen_fit_params_payload(candidate)
+        cmfgen_params = cmfgen_fit_params_payload(candidate)
     return {
         "status": "success",
         "item": {
@@ -273,7 +273,7 @@ def _tlusty_pick_flux_array(arrays: dict[str, object]) -> object | None:
     return None
 
 
-def _build_tlusty_model_series(
+def build_tlusty_model_series(
     *,
     mode: str,
     spectrum_path: Path,
@@ -423,7 +423,7 @@ def _fit_single_tlusty_candidate(
         TLUSTY_FIT_MAX_MODEL_POINTS
         if fit_source == GRID_FIT_SOURCE_TLUSTY and not controlled_sampling and not photometry else 0
     )
-    model_x, model_y, build_error = _build_tlusty_model_series(
+    model_x, model_y, build_error = build_tlusty_model_series(
         mode=mode,
         spectrum_path=spectrum_path,
         continuum_path=continuum_path,
@@ -438,9 +438,9 @@ def _fit_single_tlusty_candidate(
 
     tlusty_params_raw = candidate.get("grid_params", candidate.get("tlusty_params"))
     if isinstance(tlusty_params_raw, dict):
-        tlusty_params = _tlusty_fit_params_payload(tlusty_params_raw)
+        tlusty_params = tlusty_fit_params_payload(tlusty_params_raw)
     else:
-        tlusty_params = _tlusty_fit_params_payload(candidate)
+        tlusty_params = tlusty_fit_params_payload(candidate)
 
     best_params, metrics, fit_error = fit_model_to_observed(
         {},
@@ -563,7 +563,7 @@ def _fit_single_tlusty_candidate(
     }
 
 
-def _fit_single_grid_candidate(
+def fit_single_grid_candidate(
     *,
     fit_source: str,
     candidate: dict[str, object],
@@ -574,14 +574,14 @@ def _fit_single_grid_candidate(
     lambda_max: float,
     should_cancel: object | None = None,
 ) -> dict[str, object]:
-    if _normalize_grid_fit_source(fit_source) in NPZ_GRID_FIT_SOURCES:
+    if normalize_grid_fit_source(fit_source) in NPZ_GRID_FIT_SOURCES:
         return _fit_single_tlusty_candidate(
             candidate=candidate,
             observed=observed,
             mode=mode,
             fit_bounds=fit_bounds,
             should_cancel=should_cancel,
-            fit_source=_normalize_grid_fit_source(fit_source),
+            fit_source=normalize_grid_fit_source(fit_source),
         )
     return _fit_single_cmfgen_candidate(
         candidate=candidate,
@@ -594,7 +594,7 @@ def _fit_single_grid_candidate(
     )
 
 
-def _grid_fit_worker_init(
+def grid_fit_worker_init(
     observed: dict[str, object],
     mode: str,
     fit_bounds: dict[str, tuple[float, float]],
@@ -609,11 +609,11 @@ def _grid_fit_worker_init(
         "fit_bounds": fit_bounds,
         "lambda_min": float(lambda_min),
         "lambda_max": float(lambda_max),
-        "fit_source": _normalize_grid_fit_source(fit_source),
+        "fit_source": normalize_grid_fit_source(fit_source),
     }
 
 
-def _grid_fit_worker_task(model_candidate: dict[str, object]) -> dict[str, object]:
+def grid_fit_worker_task(model_candidate: dict[str, object]) -> dict[str, object]:
     observed = _GRID_FIT_WORKER_CONTEXT.get("observed")
     mode = _GRID_FIT_WORKER_CONTEXT.get("mode")
     fit_bounds = _GRID_FIT_WORKER_CONTEXT.get("fit_bounds")
@@ -632,7 +632,7 @@ def _grid_fit_worker_task(model_candidate: dict[str, object]) -> dict[str, objec
         return {"status": "failed"}
     if not isinstance(fit_source, str):
         return {"status": "failed"}
-    return _fit_single_grid_candidate(
+    return fit_single_grid_candidate(
         fit_source=fit_source,
         candidate=model_candidate,
         observed=observed,

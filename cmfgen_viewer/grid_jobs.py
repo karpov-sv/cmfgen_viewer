@@ -9,30 +9,30 @@ import secrets
 import time
 
 from .grid_catalog import (
-    _empty_tlusty_confidence_profiles,
-    _summarize_tlusty_confidence_profiles,
-    _update_tlusty_confidence_profiles,
+    empty_tlusty_confidence_profiles,
+    summarize_tlusty_confidence_profiles,
+    update_tlusty_confidence_profiles,
 )
 from .grid_config import (
     GRID_FIT_SOURCE_TLUSTY,
     NPZ_GRID_FIT_SOURCES,
-    _grid_fit_source_label,
-    _normalize_grid_fit_source,
+    grid_fit_source_label,
+    normalize_grid_fit_source,
 )
 from .grid_fitting import (
-    _fit_bounds_payload,
-    _fit_single_grid_candidate,
-    _fit_wavelength_range_payload,
-    _grid_fit_worker_init,
-    _grid_fit_worker_task,
-    _resolve_grid_fit_pool_size,
+    fit_bounds_payload,
+    fit_single_grid_candidate,
+    fit_wavelength_range_payload,
+    grid_fit_worker_init,
+    grid_fit_worker_task,
+    resolve_grid_fit_pool_size,
 )
 from .job_store import JobStore
 
 GRID_SEARCH_TOP_RESULTS = 12
 
 
-def _grid_search_job_create(
+def grid_search_job_create(
     store: JobStore,
     *,
     upload_token: str,
@@ -45,7 +45,7 @@ def _grid_search_job_create(
     fit_regions: dict | None = None,
     wavelength_medium: str = "vacuum",
 ) -> str:
-    normalized_source = _normalize_grid_fit_source(fit_source)
+    normalized_source = normalize_grid_fit_source(fit_source)
     job_id = secrets.token_urlsafe(12)
     now = time.time()
     payload: dict[str, object] = {
@@ -53,11 +53,11 @@ def _grid_search_job_create(
         "status": "running",
         "upload_token": upload_token,
         "fit_source": normalized_source,
-        "fit_source_label": _grid_fit_source_label(normalized_source),
+        "fit_source_label": grid_fit_source_label(normalized_source),
         "mode": mode,
         "model_name_pattern": str(model_name_pattern or "").strip(),
-        "fit_bounds": _fit_bounds_payload(fit_bounds),
-        "fit_wavelength_range": _fit_wavelength_range_payload(fit_wavelength_range),
+        "fit_bounds": fit_bounds_payload(fit_bounds),
+        "fit_wavelength_range": fit_wavelength_range_payload(fit_wavelength_range),
         "fit_regions": copy.deepcopy(fit_regions or {}),
         "wavelength_medium": wavelength_medium,
         "total": int(total_models),
@@ -78,7 +78,7 @@ def _grid_search_job_create(
     return job_id
 
 
-def _run_upload_grid_search_job(
+def run_upload_grid_search_job(
     store: JobStore,
     job_id: str,
     *,
@@ -95,8 +95,8 @@ def _run_upload_grid_search_job(
     max_pool_size: int,
 ) -> None:
     try:
-        normalized_source = _normalize_grid_fit_source(fit_source)
-        fit_source_label = _grid_fit_source_label(normalized_source)
+        normalized_source = normalize_grid_fit_source(fit_source)
+        fit_source_label = grid_fit_source_label(normalized_source)
 
         def update_iteration_progress(
             processed: int, *, current_model: str | None = None
@@ -122,7 +122,7 @@ def _run_upload_grid_search_job(
             top_models: list[dict[str, object]],
             best_model: dict[str, object] | None,
         ) -> None:
-            tlusty_confidence = _summarize_tlusty_confidence_profiles(
+            tlusty_confidence = summarize_tlusty_confidence_profiles(
                 best_model=best_model,
                 profiles=tlusty_confidence_profiles,
                 mode=mode,
@@ -134,8 +134,8 @@ def _run_upload_grid_search_job(
                 "mode": mode,
                 "upload_token": upload_token,
                 "model_name_pattern": str(model_name_pattern or "").strip(),
-                "fit_bounds": _fit_bounds_payload(fit_bounds),
-                "fit_wavelength_range": _fit_wavelength_range_payload(
+                "fit_bounds": fit_bounds_payload(fit_bounds),
+                "fit_wavelength_range": fit_wavelength_range_payload(
                     fit_wavelength_range
                 ),
                 "elapsed_seconds": elapsed_seconds,
@@ -168,9 +168,9 @@ def _run_upload_grid_search_job(
             str, dict[int | float, dict[str, object]]
         ] | None = None
         if normalized_source in NPZ_GRID_FIT_SOURCES:
-            tlusty_confidence_profiles = _empty_tlusty_confidence_profiles()
+            tlusty_confidence_profiles = empty_tlusty_confidence_profiles()
         started_at = time.time()
-        worker_count = _resolve_grid_fit_pool_size(max_pool_size, total)
+        worker_count = resolve_grid_fit_pool_size(max_pool_size, total)
 
         def apply_candidate_result(
             candidate_result: dict[str, object], *, processed: int
@@ -202,7 +202,7 @@ def _run_upload_grid_search_job(
             if len(top_models) > GRID_SEARCH_TOP_RESULTS:
                 top_models = top_models[:GRID_SEARCH_TOP_RESULTS]
 
-            _update_tlusty_confidence_profiles(tlusty_confidence_profiles, item)
+            update_tlusty_confidence_profiles(tlusty_confidence_profiles, item)
 
             if best_model is None or float(item["rmse"]) < float(
                 best_model.get("rmse", math.inf)
@@ -242,7 +242,7 @@ def _run_upload_grid_search_job(
                     )
                     return
 
-                candidate_result = _fit_single_grid_candidate(
+                candidate_result = fit_single_grid_candidate(
                     fit_source=normalized_source,
                     candidate=model_candidate,
                     observed=observed,
@@ -268,7 +268,7 @@ def _run_upload_grid_search_job(
                 context = mp.get_context("spawn")
                 pool = context.Pool(
                     processes=worker_count,
-                    initializer=_grid_fit_worker_init,
+                    initializer=grid_fit_worker_init,
                     initargs=(
                         observed,
                         mode,
@@ -279,7 +279,7 @@ def _run_upload_grid_search_job(
                     ),
                 )
                 iterator = pool.imap_unordered(
-                    _grid_fit_worker_task, model_candidates, chunksize=1
+                    grid_fit_worker_task, model_candidates, chunksize=1
                 )
                 processed = 0
                 while processed < total:
@@ -338,13 +338,13 @@ def _run_upload_grid_search_job(
             "mode": mode,
             "upload_token": upload_token,
             "model_name_pattern": str(model_name_pattern or "").strip(),
-            "fit_bounds": _fit_bounds_payload(fit_bounds),
-            "fit_wavelength_range": _fit_wavelength_range_payload(fit_wavelength_range),
+            "fit_bounds": fit_bounds_payload(fit_bounds),
+            "fit_wavelength_range": fit_wavelength_range_payload(fit_wavelength_range),
             "elapsed_seconds": elapsed_seconds,
             "best_model": best_model,
             "top_models": top_models,
         }
-        tlusty_confidence = _summarize_tlusty_confidence_profiles(
+        tlusty_confidence = summarize_tlusty_confidence_profiles(
             best_model=best_model,
             profiles=tlusty_confidence_profiles,
             mode=mode,

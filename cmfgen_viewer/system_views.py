@@ -24,7 +24,7 @@ from .cache_jobs import (
     cache_maintenance_job_create,
     run_cache_maintenance_job,
 )
-from .grid_catalog import _imported_grid_inventory
+from .grid_catalog import imported_grid_inventory
 from .observed_spectrum import list_upload_manifests
 from .spectrum_options import spectrum_lambda_bounds
 from .summary_jobs import SUMMARY_JOB_DETAILS, SUMMARY_JOB_KIND
@@ -139,7 +139,7 @@ def system_status():
 
     return render_template(
         "system.html",
-        imported_grids=_imported_grid_inventory(config),
+        imported_grids=imported_grid_inventory(config),
         runtime_rows=runtime_rows,
         namespaces=namespaces,
         current_basepath=basepath,

@@ -11,22 +11,22 @@ from flask import abort, jsonify, redirect, render_template, request, url_for
 
 from .browser import resolve_path
 from .fit_regions import format_fit_regions, parse_fit_regions, validate_fit_region_samples
-from .grid_catalog import _discover_grid_fit_candidates, _imported_grid_resolution_note
+from .grid_catalog import discover_grid_fit_candidates, imported_grid_resolution_note
 from .grid_config import (
     GRID_FIT_SOURCE_CMFGEN,
     GRID_FIT_SOURCE_TLUSTY,
     NPZ_GRID_FIT_SOURCES,
-    _grid_fit_source_label,
-    _normalize_grid_fit_source,
-    _npz_grid_root,
+    grid_fit_source_label,
+    normalize_grid_fit_source,
+    npz_grid_root_path,
 )
 from .grid_fitting import (
-    _build_tlusty_model_series,
-    _fit_bounds_payload,
-    _fit_wavelength_range_from_payload,
-    _fit_wavelength_range_payload,
+    build_tlusty_model_series,
+    fit_bounds_payload,
+    fit_wavelength_range_from_payload,
+    fit_wavelength_range_payload,
 )
-from .grid_jobs import _grid_search_job_create, _run_upload_grid_search_job
+from .grid_jobs import grid_search_job_create, run_upload_grid_search_job
 from .observed_spectrum import (
     is_valid_upload_token,
     list_upload_manifests,
@@ -209,7 +209,7 @@ def upload_view(token: str):
         "max": str(request.args.get("fit_lambda_max", "")).strip(),
     }
     model_name_pattern = str(request.args.get("model_name_pattern", "")).strip()
-    fit_source = _normalize_grid_fit_source(request.args.get("fit_source"))
+    fit_source = normalize_grid_fit_source(request.args.get("fit_source"))
     active_job = grid_jobs().latest(upload_token=token, status="running")
     active_regions = active_job.get("fit_regions", {}) if isinstance(active_job, dict) else {}
     fit_region_inputs = {
@@ -219,7 +219,7 @@ def upload_view(token: str):
     if not model_name_pattern and isinstance(active_job, dict):
         model_name_pattern = str(active_job.get("model_name_pattern", "")).strip()
     if isinstance(active_job, dict) and fit_source == GRID_FIT_SOURCE_CMFGEN:
-        fit_source = _normalize_grid_fit_source(
+        fit_source = normalize_grid_fit_source(
             active_job.get("fit_source", fit_source)
         )
     fit_bounds = normalize_fit_bounds(
@@ -228,7 +228,7 @@ def upload_view(token: str):
         fit_source=fit_source,
     )
     if isinstance(active_job, dict):
-        active_fit_wavelength_range = _fit_wavelength_range_from_payload(
+        active_fit_wavelength_range = fit_wavelength_range_from_payload(
             active_job.get("fit_wavelength_range")
         )
         if active_fit_wavelength_range is not None:
@@ -256,7 +256,7 @@ def upload_view(token: str):
                 mode=spectrum_mode,
                 upload_token=token,
             )
-        active_fit_wavelength_range = _fit_wavelength_range_from_payload(
+        active_fit_wavelength_range = fit_wavelength_range_from_payload(
             active_job.get("fit_wavelength_range")
         )
         active_grid_job = {
@@ -270,13 +270,13 @@ def upload_view(token: str):
             "cancel_requested": bool(active_job.get("cancel_requested", False)),
             "progress_percent": progress_percent,
             "model_name_pattern": str(active_job.get("model_name_pattern", "")).strip(),
-            "fit_source": _normalize_grid_fit_source(
+            "fit_source": normalize_grid_fit_source(
                 active_job.get("fit_source", fit_source)
             ),
             "fit_source_label": str(
-                active_job.get("fit_source_label", _grid_fit_source_label(fit_source))
+                active_job.get("fit_source_label", grid_fit_source_label(fit_source))
             ),
-            "fit_wavelength_range": _fit_wavelength_range_payload(
+            "fit_wavelength_range": fit_wavelength_range_payload(
                 active_fit_wavelength_range
             ),
             "best_so_far": best_so_far_payload,
@@ -284,7 +284,7 @@ def upload_view(token: str):
 
     return render_template(
         "upload_spectrum_view.html",
-        grid_resolution_notes={source: _imported_grid_resolution_note(config, source)
+        grid_resolution_notes={source: imported_grid_resolution_note(config, source)
                                for source in ("tlusty", "bosz", "phoenix", "powr")},
         upload=display_entry,
         upload_summary_rows=upload_spectrum_summary_rows(
@@ -390,13 +390,13 @@ def upload_fit_grid(token: str):
         else "normalized"
     )
     model_name_pattern = str(request.form.get("model_name_pattern", "")).strip()
-    fit_source = _normalize_grid_fit_source(request.form.get("fit_source"))
+    fit_source = normalize_grid_fit_source(request.form.get("fit_source"))
     fit_bounds = normalize_fit_bounds(
         request.form.to_dict(flat=True),
         mode=mode,
         fit_source=fit_source,
     )
-    fit_source_label = _grid_fit_source_label(fit_source)
+    fit_source_label = grid_fit_source_label(fit_source)
 
     active_job = grid_jobs().latest(upload_token=token, status="running")
     if isinstance(active_job, dict):
@@ -408,18 +408,18 @@ def upload_fit_grid(token: str):
                 "job_id": active_job_id,
                 "mode": str(active_job.get("mode", mode)),
                 "total_models": total_models,
-                "fit_source": _normalize_grid_fit_source(
+                "fit_source": normalize_grid_fit_source(
                     active_job.get("fit_source", fit_source)
                 ),
                 "fit_source_label": str(
                     active_job.get("fit_source_label", fit_source_label)
                 ),
                 "fit_bounds": active_job.get(
-                    "fit_bounds", _fit_bounds_payload(fit_bounds)
+                    "fit_bounds", fit_bounds_payload(fit_bounds)
                 ),
                 "fit_wavelength_range": active_job.get(
                     "fit_wavelength_range",
-                    _fit_wavelength_range_payload(fit_wavelength_range),
+                    fit_wavelength_range_payload(fit_wavelength_range),
                 ),
                 "model_name_pattern": str(
                     active_job.get("model_name_pattern", model_name_pattern)
@@ -429,7 +429,7 @@ def upload_fit_grid(token: str):
             }
         )
 
-    model_candidates, discover_error = _discover_grid_fit_candidates(
+    model_candidates, discover_error = discover_grid_fit_candidates(
         config,
         fit_source=fit_source,
         mode=mode,
@@ -445,11 +445,11 @@ def upload_fit_grid(token: str):
         return jsonify(
             {
                 "ok": False,
-                "error": f"No {_grid_fit_source_label(fit_source)} candidates were available for grid search.",
+                "error": f"No {grid_fit_source_label(fit_source)} candidates were available for grid search.",
             }
         ), 400
 
-    job_id = _grid_search_job_create(
+    job_id = grid_search_job_create(
         grid_jobs(),
         upload_token=token,
         fit_source=fit_source,
@@ -463,7 +463,7 @@ def upload_fit_grid(token: str):
     )
 
     worker = Thread(
-        target=_run_upload_grid_search_job,
+        target=run_upload_grid_search_job,
         kwargs={
             "store": grid_jobs(),
             "job_id": job_id,
@@ -491,8 +491,8 @@ def upload_fit_grid(token: str):
             "fit_source": fit_source,
             "fit_source_label": fit_source_label,
             "total_models": len(model_candidates),
-            "fit_bounds": _fit_bounds_payload(fit_bounds),
-            "fit_wavelength_range": _fit_wavelength_range_payload(fit_wavelength_range),
+            "fit_bounds": fit_bounds_payload(fit_bounds),
+            "fit_wavelength_range": fit_wavelength_range_payload(fit_wavelength_range),
             "model_name_pattern": model_name_pattern,
         }
     )
@@ -505,7 +505,7 @@ def _grid_search_model_links(
     upload_token: str,
 ) -> dict[str, object]:
     enriched = copy.deepcopy(model_entry)
-    fit_source = _normalize_grid_fit_source(enriched.get("fit_source", GRID_FIT_SOURCE_CMFGEN))
+    fit_source = normalize_grid_fit_source(enriched.get("fit_source", GRID_FIT_SOURCE_CMFGEN))
     best_path = str(enriched.get("model_path", ""))
     best_fin = str(enriched.get("fin", ""))
     fit_params = enriched.get("fit_params")
@@ -602,9 +602,9 @@ def _build_tlusty_overlay_trace(
     wavelength_medium: str = "vacuum",
     native: bool = False,
 ) -> tuple[dict[str, object] | None, str | None]:
-    fit_source = _normalize_grid_fit_source(model_entry.get("fit_source", GRID_FIT_SOURCE_TLUSTY))
-    source_label = _grid_fit_source_label(fit_source)
-    tlusty_root = _npz_grid_root(config, fit_source)
+    fit_source = normalize_grid_fit_source(model_entry.get("fit_source", GRID_FIT_SOURCE_TLUSTY))
+    source_label = grid_fit_source_label(fit_source)
+    tlusty_root = npz_grid_root_path(config, fit_source)
     spectrum_relpath = str(model_entry.get("spectrum_relpath", model_entry.get("tlusty_spectrum_relpath", ""))).strip().strip("/")
     if not spectrum_relpath:
         return None, f"Best-fit {source_label} model is missing spectrum path metadata."
@@ -614,7 +614,7 @@ def _build_tlusty_overlay_trace(
     if not spectrum_path.is_relative_to(tlusty_root) or (continuum_path and not continuum_path.is_relative_to(tlusty_root)):
         return None, "Grid spectrum path is outside its configured root."
 
-    model_x, model_y, series_error = _build_tlusty_model_series(
+    model_x, model_y, series_error = build_tlusty_model_series(
         mode=mode,
         spectrum_path=spectrum_path,
         continuum_path=continuum_path,
@@ -732,7 +732,7 @@ def _build_upload_grid_overlay_trace(
         return None, "Best-fit model is missing fit parameters."
     fit_params = normalize_transform_params(fit_params_raw)
 
-    fit_source = _normalize_grid_fit_source(model_entry.get("fit_source", GRID_FIT_SOURCE_CMFGEN))
+    fit_source = normalize_grid_fit_source(model_entry.get("fit_source", GRID_FIT_SOURCE_CMFGEN))
     if fit_source in NPZ_GRID_FIT_SOURCES:
         return _build_tlusty_overlay_trace(
             config=config,
@@ -851,11 +851,11 @@ def upload_fit_grid_status(job_id: str):
     if snapshot is None:
         return jsonify({"ok": False, "error": "Grid search job is not available."}), 404
 
-    fit_source = _normalize_grid_fit_source(
+    fit_source = normalize_grid_fit_source(
         snapshot.get("fit_source", GRID_FIT_SOURCE_CMFGEN)
     )
     fit_source_label = str(
-        snapshot.get("fit_source_label", _grid_fit_source_label(fit_source))
+        snapshot.get("fit_source_label", grid_fit_source_label(fit_source))
     )
     status = str(snapshot.get("status", ""))
     processed = int(snapshot.get("processed", 0) or 0)
@@ -991,7 +991,7 @@ def upload_fit_grid_match_count(token: str):
     if entry is None:
         return jsonify({"ok": False, "error": "Uploaded spectrum token is not available.", "total_models": 0}), 404
 
-    fit_source = _normalize_grid_fit_source(request.args.get("fit_source"))
+    fit_source = normalize_grid_fit_source(request.args.get("fit_source"))
     mode = normalize_spectrum_mode(request.args.get("mode"))
     model_name_pattern = str(request.args.get("model_name_pattern", "")).strip()
     observed: dict[str, object] | None = None
@@ -1026,7 +1026,7 @@ def upload_fit_grid_match_count(token: str):
             )
         except Exception as exc:
             return jsonify({"ok": False, "error": f"Could not parse uploaded spectrum: {exc}", "total_models": 0}), 400
-    model_candidates, discover_error = _discover_grid_fit_candidates(
+    model_candidates, discover_error = discover_grid_fit_candidates(
         config,
         fit_source=fit_source,
         mode=mode,
@@ -1043,7 +1043,7 @@ def upload_fit_grid_match_count(token: str):
                     "ok": False,
                     "error": discover_error,
                     "fit_source": fit_source,
-                    "fit_source_label": _grid_fit_source_label(fit_source),
+                    "fit_source_label": grid_fit_source_label(fit_source),
                     "model_name_pattern": model_name_pattern,
                     "total_models": 0,
                 }
@@ -1055,7 +1055,7 @@ def upload_fit_grid_match_count(token: str):
         {
             "ok": True,
             "fit_source": fit_source,
-            "fit_source_label": _grid_fit_source_label(fit_source),
+            "fit_source_label": grid_fit_source_label(fit_source),
             "model_name_pattern": model_name_pattern,
             "total_models": len(model_candidates),
         }

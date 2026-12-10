@@ -971,7 +971,7 @@ def test_tlusty_match_count_uses_filtered_upload_for_coverage(tmp_path: Path, mo
         captured.update(kwargs)
         return [], None
 
-    monkeypatch.setattr("cmfgen_viewer.grid_views._discover_grid_fit_candidates", _fake_discover)
+    monkeypatch.setattr("cmfgen_viewer.grid_views.discover_grid_fit_candidates", _fake_discover)
     response = client.get(
         f"/uploads/fit-grid/match-count/{token}",
         query_string={

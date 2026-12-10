@@ -9,7 +9,7 @@ from cmfgen_viewer.spectrum_fitting import fit_model_to_observed
 from cmfgen_viewer.spectrum_transforms import _apply_transform_arrays, PreparedSpectrumTransform
 from cmfgen_viewer.upload_service import create_upload_bundle
 from cmfgen_viewer.wavelengths import air_to_vacuum, vacuum_to_air, to_upload_medium
-from cmfgen_viewer.grid_jobs import _grid_search_job_create
+from cmfgen_viewer.grid_jobs import grid_search_job_create
 
 
 def test_air_vacuum_roundtrip_and_flux_density():
@@ -92,7 +92,7 @@ def test_upload_medium_default_edit_and_cached_parsing(tmp_path):
     assert "Save wavelength convention" in page
     assert '<option value="vacuum" selected' in page
     store = app.extensions["cmfgen_jobs"]["grid"]
-    _grid_search_job_create(store, upload_token=token, fit_source="tlusty", mode="normalized",
+    grid_search_job_create(store, upload_token=token, fit_source="tlusty", mode="normalized",
         fit_bounds={}, fit_wavelength_range=None, model_name_pattern="", total_models=1,
         wavelength_medium="vacuum")
     client.post(f"/uploads/wavelengths/{token}", data={"wavelength_medium": "air"})

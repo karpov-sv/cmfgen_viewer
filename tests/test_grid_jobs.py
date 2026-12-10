@@ -1,6 +1,6 @@
 import pytest
 
-from cmfgen_viewer.grid_jobs import _grid_search_job_create, _run_upload_grid_search_job
+from cmfgen_viewer.grid_jobs import grid_search_job_create, run_upload_grid_search_job
 from cmfgen_viewer.job_store import JobStore
 
 
@@ -9,7 +9,7 @@ from cmfgen_viewer.job_store import JobStore
 def test_grid_worker_uses_injected_store_without_flask_context(monkeypatch, cancel, fit_source):
     store = JobStore(max_jobs=32)
     other_store = JobStore(max_jobs=32)
-    job_id = _grid_search_job_create(
+    job_id = grid_search_job_create(
         store, upload_token="ExampleToken123", fit_source=fit_source, mode="normalized",
         fit_bounds={}, fit_wavelength_range=None, model_name_pattern="", total_models=2,
     )
@@ -23,8 +23,8 @@ def test_grid_worker_uses_injected_store_without_flask_context(monkeypatch, canc
             return {"status": "canceled"}
         return {"status": "success", "item": {"model_name": candidate["model_name"], "rmse": candidate["rmse"]}}
 
-    monkeypatch.setattr("cmfgen_viewer.grid_jobs._fit_single_grid_candidate", fit)
-    _run_upload_grid_search_job(
+    monkeypatch.setattr("cmfgen_viewer.grid_jobs.fit_single_grid_candidate", fit)
+    run_upload_grid_search_job(
         store, job_id, upload_token="ExampleToken123", fit_source=fit_source, mode="normalized",
         observed={}, fit_bounds={}, fit_wavelength_range=None, model_name_pattern="",
         model_candidates=[{"model_name": "first", "rmse": 2.0}, {"model_name": "second", "rmse": 1.0}],

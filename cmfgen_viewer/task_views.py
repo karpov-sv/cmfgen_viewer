@@ -7,7 +7,7 @@ from pathlib import Path
 
 from flask import jsonify, url_for
 
-from .grid_config import _grid_fit_source_label, _normalize_grid_fit_source
+from .grid_config import grid_fit_source_label, normalize_grid_fit_source
 from .detached_jobs import list_jobs
 from .observed_spectrum import is_valid_upload_token, list_upload_manifests
 from .summary_jobs import SUMMARY_JOB_DETAILS, SUMMARY_JOB_KIND, summary_job_progress
@@ -21,8 +21,8 @@ def _grid_fit_background_task(
 ) -> dict[str, object]:
     job_id = str(snapshot.get("job_id", "")).strip()
     upload_token = str(snapshot.get("upload_token", "")).strip()
-    fit_source = _normalize_grid_fit_source(snapshot.get("fit_source"))
-    fit_source_label = str(snapshot.get("fit_source_label", _grid_fit_source_label(fit_source))).strip()
+    fit_source = normalize_grid_fit_source(snapshot.get("fit_source"))
+    fit_source_label = str(snapshot.get("fit_source_label", grid_fit_source_label(fit_source))).strip()
     upload_name = upload_names.get(upload_token, "")
     target_label = upload_name or (f"upload {upload_token[:8]}" if upload_token else "upload")
 
