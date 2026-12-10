@@ -292,7 +292,7 @@ def slow_tail_context(performance_context, monkeypatch):
                      hydro_revisions=[], raw_temperature_steps=[[-.001, -.001]]*3)
     monkeypatch.setattr(auto_performance, 'guard_measurements', lambda *args:
                         dict(luminosity_min=1., luminosity_max=1.04, inner_tau_ross=100))
-    monkeypatch.setattr(auto_ng, '_energy', lambda *args: 100.)
+    monkeypatch.setattr(auto_ng, 'radiative_equilibrium_residual', lambda *args: 100.)
     return ctx
 
 
@@ -351,7 +351,7 @@ def test_slow_tail_reuse_must_retain_thermal_progress(slow_tail_context, monkeyp
     for r, counter, value, fresh in zip(e['records'], [41,42], [1.21,1.20], [True,False]):
         r.update(global_iteration=counter, solver_maximum_change=value,
                  maximum_decrease_percent=value, ba_computed=fresh)
-    monkeypatch.setattr(auto_ng, '_energy', lambda *args: 100. if fault == 'energy' else 99.8)
+    monkeypatch.setattr(auto_ng, 'radiative_equilibrium_residual', lambda *args: 100. if fault == 'energy' else 99.8)
     monkeypatch.setattr(auto_performance, 'guard_measurements', lambda *args:
                         dict(luminosity_min=1., luminosity_max=1.04 if fault == 'flux' else 1.0398,
                              inner_tau_ross=100))

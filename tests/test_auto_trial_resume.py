@@ -154,11 +154,11 @@ def test_post_restore_failure_still_rolls_back_owned_controls(ng_workspace,monke
 def test_resume_snapshot_enospc_keeps_conservative_rollback(ng_workspace,monkeypatch):
     from cmfgen_viewer import runner_auto
     from test_auto_global_ng import recovery_bytes,assert_restored
-    model,make=ng_workspace;original=runner_auto._capture;stop=False;baseline={}
+    model,make=ng_workspace;original=runner_auto.capture_recovery;stop=False;baseline={}
     def capture(model,journal,*args,**kwargs):
         if journal.name=='trial-resume':raise OSError('injected resume ENOSPC')
         return original(model,journal,*args,**kwargs)
-    monkeypatch.setattr(runner_auto,'_capture',capture)
+    monkeypatch.setattr(runner_auto,'capture_recovery',capture)
     def emit(event):
         nonlocal stop
         if event['event']=='auto_action' and event['action']['kind']=='global_ng':baseline.update(recovery_bytes(event['action']))

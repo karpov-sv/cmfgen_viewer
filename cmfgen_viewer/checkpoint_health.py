@@ -22,11 +22,11 @@ WORDS_PER_RECORD = RECORD_BYTES // 8
 MAX_RECOVERY_CHECKPOINT_BYTES = 2 * 1024**3
 
 
-def _identity(info):
+def file_identity(info):
     return info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns, info.st_ctime_ns
 
 
-def _words(stream, record, count, byte_order):
+def read_words(stream, record, count, byte_order):
     stream.seek(record * RECORD_BYTES)
     while count:
         block = stream.read(RECORD_BYTES)
@@ -77,13 +77,13 @@ def inspect_checkpoint_health(model, pointer):
             return {**result, 'reason': 'Native direct-record layout could not be established'}
         candidates = []
         for byte_order in ('<', '>'):
-            geometry = list(_words(stream, 0, 3 * nd, byte_order))
+            geometry = list(read_words(stream, 0, 3 * nd, byte_order))
             if _geometry(geometry, nd):
                 candidates.append((byte_order, geometry))
         if len(candidates) != 1:
             return {**result, 'reason': 'Checkpoint geometry does not establish a supported byte order'}
         byte_order, header_geometry = candidates[0]
-        if geometry_records == 1 and list(_words(stream, 1, 3 * nd, byte_order)) != header_geometry:
+        if geometry_records == 1 and list(read_words(stream, 1, 3 * nd, byte_order)) != header_geometry:
             return {**result, 'reason': 'Native duplicated geometry header could not be established'}
         result.update(layout='SCR_READ_V2/28-Feb-2004/binary64/16376',
                       byte_order='little' if byte_order == '<' else 'big', nd=nd, nt=nt)
@@ -93,12 +93,12 @@ def inspect_checkpoint_health(model, pointer):
         required = (population_start + population_records) * RECORD_BYTES
         if before.st_size < required or before.st_size % RECORD_BYTES:
             return {**result, 'status': 'failed', 'problem': 'SCRTEMP is truncated for the selected checkpoint'}
-        geometry = list(_words(stream, start if pointer['writes_rvsig'] else 0, 3 * nd, byte_order))
+        geometry = list(read_words(stream, start if pointer['writes_rvsig'] else 0, 3 * nd, byte_order))
         if not _geometry(geometry, nd):
             return {**result, 'status': 'failed', 'problem': 'Invalid selected checkpoint radius/velocity/gradient vectors'}
         nonfinite = invalid_t = invalid_ed = 0
         first_invalid = None
-        for index, value in enumerate(_words(stream, population_start, nd * nt, byte_order)):
+        for index, value in enumerate(read_words(stream, population_start, nd * nt, byte_order)):
             variable = index % nt
             finite = math.isfinite(value)
             nonfinite += not finite
@@ -108,8 +108,8 @@ def inspect_checkpoint_health(model, pointer):
             invalid_ed += bad_ed
             if first_invalid is None and (not finite or bad_t or bad_ed):
                 first_invalid = {'depth': index // nt + 1, 'variable': variable + 1}
-        if (_identity(before) != _identity(os.fstat(stream.fileno()))
-                or _identity(before) != _identity((model / 'SCRTEMP').lstat())):
+        if (file_identity(before) != file_identity(os.fstat(stream.fileno()))
+                or file_identity(before) != file_identity((model / 'SCRTEMP').lstat())):
             raise ValueError('SCRTEMP changed during checkpoint validation; retry when the model is idle')
     result.update(nonfinite_populations=nonfinite, invalid_temperatures=invalid_t,
                   invalid_electron_densities=invalid_ed)

@@ -153,8 +153,8 @@ def test_pop_does_not_replace_existing_continuation(pop_workspace):
     assert [a['kind'] for a in result['actions']]==['fresh_jacobian']
     for name, content in saved.items():
         if name=='VADAT':
-            from cmfgen_viewer.runner_controls import _patch
-            content=_patch(content.decode(),{'COMP_BA':'T','N_FIX_BA':'0','FIX_BA':'0.0'}).encode()
+            from cmfgen_viewer.runner_controls import patch_control_text
+            content=patch_control_text(content.decode(),{'COMP_BA':'T','N_FIX_BA':'0','FIX_BA':'0.0'}).encode()
         assert (model/name).read_bytes()==content
     assert 'fresh startup' in result['reason']
 

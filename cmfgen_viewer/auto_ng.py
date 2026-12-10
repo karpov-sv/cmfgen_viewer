@@ -13,7 +13,7 @@ import tempfile
 
 from .auto_diagnostics import control_value, number, oscillating_region
 from .auto_hydro import enabled, guard_measurements, structure_fixed
-from .auto_performance import _metrics, _thermal_complete
+from .auto_performance import solver_change_metrics, thermal_steps_complete
 from .bounded_ng import propose
 from .checkpoint_physics import checkpoint_physics, compare_physics
 from .parsers.common import parse_float_token
@@ -78,7 +78,7 @@ def mark_attempt(model, proposal, action_directory, *, global_trial=False):
         temporary.unlink(missing_ok=True)
 
 
-def _energy(model, nd):
+def radiative_equilibrium_residual(model, nd):
     path = model/'OBSFLUX'
     if path.is_symlink() or not path.is_file() or path.stat().st_size > 32*1024**2:
         raise RunnerError('Missing/unsafe energy residual for bounded Ng')
@@ -105,7 +105,7 @@ def _energy(model, nd):
     return energy
 
 
-def _full(evidence):
+def has_full_iterations(evidence):
     rows = evidence.get('records', [])
     return (len(rows) >= 2 and evidence['full_iterations'] == evidence['iterations'] == len(rows)
             and not any(evidence.get(k) for k in ('hydro_revisions', 'ng_accelerations',
@@ -113,7 +113,7 @@ def _full(evidence):
             and all(r.get('ba_computed') is True and not r.get('temperature_fixed')
                     and not r.get('lambda_iteration') and
                     r.get('major_species_minimum_scale') == 1 for r in rows)
-            and _thermal_complete(evidence)
+            and thermal_steps_complete(evidence)
             and len(evidence['raw_temperature_steps']) == len(rows)
             and max(abs(v) for row in evidence['raw_temperature_steps'] for v in row) <= .1)
 
@@ -123,12 +123,12 @@ def _validate(ctx, baseline, pair, *, global_trial=False):
     e = ctx.evidence
     label = 'Global Ng' if global_trial else 'Bounded Ng'
     try:
-        if (not _full(e) or len(e['records']) != 2 or
+        if (not has_full_iterations(e) or len(e['records']) != 2 or
                 [r['global_iteration'] for r in e['records']] !=
                 [baseline['checkpoint']+2*pair-1, baseline['checkpoint']+2*pair] or
                 e['checkpoint'] != baseline['checkpoint']+2*pair):
             raise RunnerError(f'{label} needs consecutive full fresh-BA/free-T solves without transitions')
-        metrics = _metrics(e)
+        metrics = solver_change_metrics(e)
         if max(metrics) > min(10, 2*baseline['correction_metric']):
             raise RunnerError(f'{label} population transient exceeded its safety limit')
         current = checkpoint_physics(ctx.model)
@@ -140,7 +140,7 @@ def _validate(ctx, baseline, pair, *, global_trial=False):
         if (guard['luminosity_min'] < max(.5, old['luminosity_min']-.001) or
                 guard['luminosity_max'] > min(2, old['luminosity_max']+.001)):
             raise RunnerError(f'{label} degraded the luminosity profile')
-        energy = _energy(ctx.model, e['counts']['nd'])
+        energy = radiative_equilibrium_residual(ctx.model, e['counts']['nd'])
         if pair == 3:
             previous = baseline['counts']
             counts = e['counts']
@@ -183,14 +183,14 @@ def _global_cooldown(ctx):
             return True
         end = start+(6 if action.get('trial_outcome') == 'accepted' else 0)
         current = ctx.evidence.get('checkpoint', 0)
-        ordinary = {r['global_iteration'] for e in ctx.history if _full(e)
+        ordinary = {r['global_iteration'] for e in ctx.history if has_full_iterations(e)
                     for r in e['records'] if end < r['global_iteration'] <= current}
         if current < end+8 or len(ordinary) < 8:
             return True
     return False
 
 
-def _slow_thermal_tail(rows):
+def slow_thermal_tail(rows):
     """Require a large, nearly stationary flux error at an unchanged target."""
     targets, deviations = [], []
     for row in rows:
@@ -230,7 +230,7 @@ def _trial(ctx, *, global_trial=False):
         return None
     # At least six observed solves in a single unchanged physical regime.
     history = ctx.history[-3:]
-    if not history or not all(_full(e) for e in history):
+    if not history or not all(has_full_iterations(e) for e in history):
         return None
     rows = [r for e in history for r in e['records']][-6:]
     thermal = [v for e in history for v in e['raw_temperature_steps']][-6:]
@@ -238,7 +238,7 @@ def _trial(ctx, *, global_trial=False):
             range(ctx.evidence['checkpoint']-5, ctx.evidence['checkpoint']+1)):
         return None
     try:
-        metrics = _metrics({'records': rows})
+        metrics = solver_change_metrics({'records': rows})
     except ValueError:
         return None  # Missing measurements cannot authorize an optional trial.
     minimum = max(.1, 5*epsilon) if global_trial else 1
@@ -248,7 +248,7 @@ def _trial(ctx, *, global_trial=False):
             any(b > 1.1*a for a, b in zip(metrics, metrics[1:])) or
             oscillating_region({**ctx.evidence, 'raw_temperature_steps': thermal}, [], localized_only=False)):
         return None
-    if global_trial and not _slow_thermal_tail(rows):
+    if global_trial and not slow_thermal_tail(rows):
         return None
     try:
         guard = guard_measurements(ctx.model, ctx.before)
@@ -277,7 +277,7 @@ def _trial(ctx, *, global_trial=False):
         baseline = dict(checkpoint=ctx.evidence['checkpoint'], correction_metric=metrics[-1],
                         counts=ctx.evidence['counts'], epsilon_percent=ctx.evidence['epsilon_percent'],
                         physical=checkpoint_physics(ctx.model), guard=guard,
-                        energy=_energy(ctx.model, ctx.evidence['counts']['nd']), proposal=proposal)
+                        energy=radiative_equilibrium_residual(ctx.model, ctx.evidence['counts']['nd']), proposal=proposal)
         if baseline['energy'] <= 0:
             return None
     except (ImportError, OSError, ValueError) as exc:

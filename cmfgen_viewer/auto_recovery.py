@@ -153,7 +153,7 @@ def _full_check(ctx):
     return {'full_fresh_recovery_verified': True}
 
 
-def _bootstrap_check(ctx):
+def bootstrap_check(ctx):
     records = ctx.evidence['records']
     # Native convergence may shorten a three-solve request to two solves:
     # the converged solve plus its final-output loop. Do not treat arbitrary
@@ -184,7 +184,7 @@ def _population_physics_check(ctx, *, fixed_temperature=False):
                            fixed_temperature=fixed_temperature)
 
 
-def _population_full_check(ctx):
+def population_full_check(ctx):
     from .auto_policies import VerificationPending
     physics = _population_physics_check(ctx)
     records = ctx.evidence['records']
@@ -244,9 +244,9 @@ def _population_bootstrap_decision(ctx, records):
                     action='population_bootstrap',
                     changes={'VADAT': {'COMP_BA': 'T', 'N_FIX_BA': '0', 'FIX_BA': '0.0'}},
                     caches=('BAMAT', 'BAMATPNT'),
-                    steps=(RecoveryStep('population_lambda', 3, _bootstrap_check,
+                    steps=(RecoveryStep('population_lambda', 3, bootstrap_check,
                                         {'population_recovery_probe': True}),
-                           RecoveryStep('population_full', 2, _population_full_check,
+                           RecoveryStep('population_full', 2, population_full_check,
                                         repeat_on_native_fallback=True)),
                     evidence={'last_full_increases_percent': [r['maximum_increase_percent'] for r in records],
                               'increase_iterations': [r['global_iteration'] for r in records]})

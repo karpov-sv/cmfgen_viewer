@@ -11,8 +11,8 @@ import os
 import shutil
 import tempfile
 import numpy as np
-from .population_projection import _state
-from .checkpoint_health import _words, WORDS_PER_RECORD, RECORD_BYTES, MAX_RECOVERY_CHECKPOINT_BYTES
+from .population_projection import read_scrtemp_state
+from .checkpoint_health import read_words, WORDS_PER_RECORD, RECORD_BYTES, MAX_RECOVERY_CHECKPOINT_BYTES
 from .runner_recipe import RunnerError, snapshot
 from .runner_restart import read_pointer
 from .auto_diagnostics import control_value, number
@@ -93,7 +93,7 @@ def kernel(history):
         result = x[0] + a * (x[1] - x[0]) + b * (x[2] - x[0])
     return result.reshape(history.shape[1:])
 
-def _compute(model, maximum_fraction=0.125, maximum_T_percent=0.1, *,
+def compute_bounded_ng(model, maximum_fraction=0.125, maximum_T_percent=0.1, *,
              temperature_direction_required=True):
     if not 0 < maximum_fraction <= 0.125 or not 0 < maximum_T_percent <= 0.1:
         raise RunnerError('Untested Ng bounds')
@@ -105,7 +105,7 @@ def _compute(model, maximum_fraction=0.125, maximum_T_percent=0.1, *,
     if ({k: v for k, v in pointers[0].items() if k != 'file'} !=
             {k: v for k, v in pointers[1].items() if k != 'file'}):
         raise RunnerError('Ng pointers disagree')
-    state = _state(model)
+    state = read_scrtemp_state(model)
     pointer = state[1]
     (nd, nt) = state[2].shape
     if pointer['record'] < 4 or pointer['writes'] != 1 or (not pointer['writes_rvsig']):
@@ -124,8 +124,8 @@ def _compute(model, maximum_fraction=0.125, maximum_T_percent=0.1, *,
     with (model / 'SCRTEMP').open('rb') as f:
         for rec in range(pointer['record'], pointer['record'] - 4, -1):
             base = max(2, gr) + (rec - 1) * (pr + gr)
-            geo = np.fromiter(_words(f, base, 3 * nd, state[7]), float).reshape(3, nd)
-            p = np.fromiter(_words(f, base + gr, nt * nd, state[7]), float).reshape(nd, nt)
+            geo = np.fromiter(read_words(f, base, 3 * nd, state[7]), float).reshape(3, nd)
+            p = np.fromiter(read_words(f, base + gr, nt * nd, state[7]), float).reshape(nd, nt)
             physics(p, state)
             if geometry is None:
                 geometry = geo
@@ -187,7 +187,7 @@ def _compute(model, maximum_fraction=0.125, maximum_T_percent=0.1, *,
 def compute(model, maximum_fraction=0.125, maximum_T_percent=0.1):
     try:
         with np.errstate(over='raise', invalid='raise', divide='raise'):
-            return _compute(model, maximum_fraction, maximum_T_percent)
+            return compute_bounded_ng(model, maximum_fraction, maximum_T_percent)
     except ArithmeticError as exc:
         raise RunnerError('Unrepresentable Ng arithmetic') from exc
 
@@ -232,7 +232,7 @@ def apply(model, plan, maximum_fraction=0.125, maximum_T_percent=0.1):
         os.replace(temp, model / 'SCRTEMP')
     finally:
         temp.unlink(missing_ok=True)
-    after = _state(model)
+    after = read_scrtemp_state(model)
     checks = physics(after[2], state)
     if after[1] != state[1] or after[0]['geometry'] != state[0]['geometry'] or (not np.array_equal(after[2], new)):
         raise RunnerError('Ng publication audit failed')

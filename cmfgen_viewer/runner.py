@@ -44,7 +44,7 @@ def _stage_succeeded(stage: str, status: str) -> bool:
     return status == "succeeded" or (stage == "test" and status == "tested")
 
 
-def _json(path, value):
+def write_json_report(path, value):
     descriptor, temporary = tempfile.mkstemp(prefix=".report-", dir=path.parent)
     try:
         with os.fdopen(descriptor, "w") as handle:
@@ -57,7 +57,7 @@ def _json(path, value):
             os.unlink(temporary)
 
 
-def _tail(path, limit=1024*1024):
+def read_tail(path, limit=1024*1024):
     if not path.is_file():
         return ""
     with path.open("rb") as handle:
@@ -65,7 +65,7 @@ def _tail(path, limit=1024*1024):
         return handle.read(limit).decode(errors="replace")
 
 
-def _write_control(path, contents, mode=0o644):
+def write_control_file(path, contents, mode=0o644):
     descriptor, temporary = tempfile.mkstemp(prefix=".runner-control-", dir=path.parent)
     try:
         with os.fdopen(descriptor, "wb") as handle:
@@ -79,7 +79,7 @@ def _write_control(path, contents, mode=0o644):
             os.unlink(temporary)
 
 
-def _publish(source, destination):
+def publish_product(source, destination):
     descriptor, temporary = tempfile.mkstemp(prefix=".runner-product-", dir=destination.parent)
     os.close(descriptor)
     try:
@@ -126,7 +126,7 @@ def _validate(stage, cwd, before):
         if (
             stage == "main"
             and fresh_outputs["MOD_SUM"]
-            and "Model Finalized on:" not in _tail(cwd / "MOD_SUM")
+            and "Model Finalized on:" not in read_tail(cwd / "MOD_SUM")
         ):
             problems.append("Missing CMFGEN finalization record")
         if fresh_outputs["RVTJ"]:
@@ -137,7 +137,7 @@ def _validate(stage, cwd, before):
             except (OSError, ValueError, UnicodeError) as exc:
                 problems.append(f"Invalid RVTJ: {exc}")
     elif stage == "flux":
-        if "CMF_FLUX has finished" not in _tail(cwd / "OUT_FLUX"):
+        if "CMF_FLUX has finished" not in read_tail(cwd / "OUT_FLUX"):
             problems.append("Missing native CMF_FLUX completion marker")
         if fresh_outputs["OBSFRAME"]:
             try:
@@ -181,10 +181,10 @@ def _validate(stage, cwd, before):
 
 def _progress(stage, cwd):
     filename = "OUTGEN" if stage in {"main", "test"} else "OUTLTE" if stage == "lte" else "WIND_HYD" if stage == "hydro" else "OUT_FLUX"
-    text = _tail(cwd / filename, 128*1024)
+    text = read_tail(cwd / filename, 128*1024)
     if stage == "lte":
         total = re.findall(r"Number of frequencies is\s+(\d+)", text)
-        counter = re.findall(r"\d+", _tail(cwd / "ML_COUNTER", 2048))
+        counter = re.findall(r"\d+", read_tail(cwd / "ML_COUNTER", 2048))
         if total and counter:
             return {"phase": "frequencies", "current": int(counter[-1]), "total": int(total[-1])}
     elif stage == "main":
@@ -195,7 +195,7 @@ def _progress(stage, cwd):
         if counters:
             requested = re.findall(
                 r"^\s*(\d+)\s+\[NUM_ITS\]",
-                _tail(cwd / "IN_ITS", 64 * 1024),
+                read_tail(cwd / "IN_ITS", 64 * 1024),
                 re.M,
             )
             if requested and int(requested[-1]) > 0:
@@ -206,7 +206,7 @@ def _progress(stage, cwd):
                 }
             return {"phase": "iteration", "current": int(counters[-1].group(1))}
     elif stage == "hydro":
-        text = _tail(cwd / "RVSIG_COL_NEW", 512*1024)
+        text = read_tail(cwd / "RVSIG_COL_NEW", 512*1024)
         expected = re.search(r"^\s*(\d+)\s*!\s*Number of depth points", text, re.M | re.I)
         indices = re.findall(r"^\s*\S+\s+\S+\s+\S+\s+\S+\s+(\d+)\s*$", text, re.M)
         if expected and indices:
@@ -218,7 +218,7 @@ def _progress(stage, cwd):
     return {"phase": "startup check" if stage == "test" else "working"}
 
 
-def _build_requested_stage_plan(
+def build_requested_stage_plan(
     model: Path,
     stage: str,
     *,
@@ -292,7 +292,7 @@ def build_sequence_plan(
         if fresh_start
         else None
     )
-    initial = _build_requested_stage_plan(
+    initial = build_requested_stage_plan(
         model,
         stages[0],
         native_config=native_config,
@@ -359,7 +359,7 @@ def _sequence_stage_plan(
     for key in ("cmfgen_root", "atomic_root"):
         if key in native_config:
             native_config[key] = Path(str(native_config[key]))
-    plan = _build_requested_stage_plan(
+    plan = build_requested_stage_plan(
         Path(str(sequence["model"])),
         stage,
         native_config=native_config,
@@ -426,7 +426,7 @@ def run_plan(plan: dict, emit=None, *, diagnose_main=True, stop_requested=None) 
         run_id = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ") + "-" + uuid.uuid4().hex[:8]
         journal = root / run_id
         mkdir_readable(journal)
-        _json(journal / "plan.json", plan)
+        write_json_report(journal / "plan.json", plan)
         result = {"run_id": run_id, "stage": stage, "status": "running", "journal": str(journal),
                   "passes": [], "planned_passes": len(plan["passes"]),
                   "native_patch_revision": plan.get("native_patch_revision"),
@@ -441,7 +441,7 @@ def run_plan(plan: dict, emit=None, *, diagnose_main=True, stop_requested=None) 
             if emit:
                 emit(item)
 
-        _json(journal / "result.json", result)
+        write_json_report(journal / "result.json", result)
         controls = {}
         process = None
         main_before = None
@@ -499,7 +499,7 @@ def run_plan(plan: dict, emit=None, *, diagnose_main=True, stop_requested=None) 
                         not enabled(model, 'DO_HYDRO') or not enabled(model, 'STOP_IF_MW', 'T')):
                     raise RunnerError('Invalid one-iteration hydro recovery probe')
                 path = cwd/'VADAT'
-                controls[path] = TemporaryControl(path, _write_control)
+                controls[path] = TemporaryControl(path, write_control_file)
                 controls[path].apply({'STOP_IF_MW': 'F'})
                 effective = journal/'effective'
                 mkdir_readable(effective, exist_ok=True)
@@ -512,7 +512,7 @@ def run_plan(plan: dict, emit=None, *, diagnose_main=True, stop_requested=None) 
                 if path.is_symlink() or path.stat().st_nlink != 1:
                     raise RunnerError("Refusing unsafe writable VADAT")
                 if path not in controls:
-                    controls[path] = TemporaryControl(path, _write_control)
+                    controls[path] = TemporaryControl(path, write_control_file)
                 # Validate compatibility before applying just the selected values.
                 if plan["initialization"]["method"] == "POP":
                     pop_source_evidence(model, plan)
@@ -526,7 +526,7 @@ def run_plan(plan: dict, emit=None, *, diagnose_main=True, stop_requested=None) 
                         if current != structure_seed:
                             raise RunnerError('LTE structure seed changed since review')
                         target = cwd/'FIN_CAL_GRID'
-                        controls[target] = TemporaryInput(target, _write_control)
+                        controls[target] = TemporaryInput(target, write_control_file)
                         import hashlib
                         data = Path(structure_seed['source']['path']).read_bytes()
                         if hashlib.sha256(data).hexdigest() != structure_seed['source']['sha256']:
@@ -555,7 +555,7 @@ def run_plan(plan: dict, emit=None, *, diagnose_main=True, stop_requested=None) 
                 path = cwd / control_name
                 if path.is_symlink():
                     raise RunnerError(f"Refusing symlinked control: {path}")
-                controls[path] = TemporaryControl(path, _write_control)
+                controls[path] = TemporaryControl(path, write_control_file)
             if plan.get('population_recovery_probe'):
                 from .auto_recovery import repaired_runtime
                 from .auto_hydro import structure_fixed
@@ -566,7 +566,7 @@ def run_plan(plan: dict, emit=None, *, diagnose_main=True, stop_requested=None) 
                         not structure_fixed(model) or not repaired_runtime(plan)):
                     raise RunnerError('Invalid fixed-T Lambda population recovery probe')
                 path = cwd/'VADAT'
-                controls[path] = TemporaryControl(path, _write_control)
+                controls[path] = TemporaryControl(path, write_control_file)
                 controls[path].apply({'FIX_T': 'T', 'MAX_LAM': '1.0D12', 'COMP_BA': 'T',
                                       'N_FIX_BA': '0', 'FIX_BA': '0.0', 'DO_NG': 'F'})
                 effective = journal/'effective'
@@ -597,7 +597,7 @@ def run_plan(plan: dict, emit=None, *, diagnose_main=True, stop_requested=None) 
                 for name, values in overrides.items():
                     path = cwd/name
                     if path not in controls:
-                        controls[path] = TemporaryControl(path, _write_control)
+                        controls[path] = TemporaryControl(path, write_control_file)
                     controls[path].apply(values)
                     copy_readable(path, effective/name)
                 result['global_ng_probe'] = True
@@ -621,13 +621,13 @@ def run_plan(plan: dict, emit=None, *, diagnose_main=True, stop_requested=None) 
                 history_refresh_before = {n: digest(model/n) for n in RESTART_FILES}
                 path = cwd/'VADAT'
                 if path not in controls:
-                    controls[path] = TemporaryControl(path, _write_control)
+                    controls[path] = TemporaryControl(path, write_control_file)
                 controls[path].apply({'FLUX_CAL_ONLY': 'T', 'COMP_F': 'T', 'COMP_EHB': 'T', 'DO_NG': 'F'})
                 result.update(restart_history_probe=True, solved_iterations=0)
                 event('restart_history_refresh', message='Refresh radiation diagnostics at the saved checkpoint; no population solve')
             flux_template = ((cwd / "CMF_FLUX_PARAM_INIT").read_bytes()
                              if stage == "flux" else None)
-            _json(journal / "links-before.json", {link["name"]: os.readlink(cwd / link["name"]) if (cwd / link["name"]).is_symlink() else None for link in plan["links"]})
+            write_json_report(journal / "links-before.json", {link["name"]: os.readlink(cwd / link["name"]) if (cwd / link["name"]).is_symlink() else None for link in plan["links"]})
             for link in plan["links"]:
                 destination = cwd / link["name"]
                 if destination.exists() and not destination.is_symlink():
@@ -734,7 +734,7 @@ def run_plan(plan: dict, emit=None, *, diagnose_main=True, stop_requested=None) 
                         handle.write(rendered)
                 record = {"id": step["id"], "status": "running", "log": str(pass_dir / "process.log")}
                 result["passes"].append(record)
-                _json(journal / "result.json", result)
+                write_json_report(journal / "result.json", result)
                 event("stage_started", stage=step["id"])
                 if deadline is not None and time.monotonic() >= deadline:
                     record["status"] = result["status"] = "timeout"
@@ -756,7 +756,7 @@ def run_plan(plan: dict, emit=None, *, diagnose_main=True, stop_requested=None) 
                                                    cwd=cwd, env=env, stdin=input_handle, stdout=output, stderr=subprocess.STDOUT,
                                                    start_new_session=True, pass_fds=(lock_fd,), umask=0o022)
                         record["pid"] = process.pid
-                        _json(journal / "result.json", result)
+                        write_json_report(journal / "result.json", result)
                         last_report = 0
                         while process.poll() is None:
                             now = time.monotonic()
@@ -788,14 +788,14 @@ def run_plan(plan: dict, emit=None, *, diagnose_main=True, stop_requested=None) 
                     if input_handle != subprocess.DEVNULL:
                         input_handle.close()
                 if stage == "hydro":
-                    _publish(pass_dir / "process.log", cwd / "WIND_HYD")
+                    publish_product(pass_dir / "process.log", cwd / "WIND_HYD")
                 if history_refresh_before is not None:
                     from .auto_history import validate_refresh
                     problems = validate_refresh(model, before, history_refresh_before)
                 else:
                     problems = _validate(stage, cwd, before)
-                diagnostic_sources = {name: _tail(cwd / name, 64*1024) for name in logs}
-                diagnostic_sources["process.log"] = _tail(pass_dir / "process.log", 64*1024)
+                diagnostic_sources = {name: read_tail(cwd / name, 64*1024) for name in logs}
+                diagnostic_sources["process.log"] = read_tail(pass_dir / "process.log", 64*1024)
                 if stage in {"main", "test"} and record["returncode"] < 0:
                     frames = macos_crash_evidence(record["pid"], plan["executable"], since=datetime.fromisoformat(result["started_at"]).timestamp())
                     if frames:
@@ -867,7 +867,7 @@ def run_plan(plan: dict, emit=None, *, diagnose_main=True, stop_requested=None) 
                         raise RunnerError(f"Refusing symlinked spectrum target: {destination}")
                     if destination.exists():
                         copy_recovery(destination, previous / destination.name)
-                    _publish(cwd / "OBSFRAME", destination)
+                    publish_product(cwd / "OBSFRAME", destination)
                     record["output"] = str(destination)
                     event(
                         "progress",
@@ -912,7 +912,7 @@ def run_plan(plan: dict, emit=None, *, diagnose_main=True, stop_requested=None) 
                 event("main_diagnostics", report=result["main_diagnostics"])
             result["recovery"] = compact_recovery(journal)
             result["finished_at"] = datetime.now(timezone.utc).isoformat()
-            _json(journal / "result.json", result)
+            write_json_report(journal / "result.json", result)
             event("run_finished", stage=stage, status=result["status"], journal=str(journal))
         return result
 
@@ -932,7 +932,7 @@ def _run_promotion_plan(plan: dict, emit=None) -> dict:
     run_id = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ") + "-" + uuid.uuid4().hex[:8]
     journal = root / run_id
     mkdir_readable(journal)
-    _json(journal / "plan.json", plan)
+    write_json_report(journal / "plan.json", plan)
     started_at = datetime.now(timezone.utc).isoformat()
     record = {"id": "promote-hydro", "status": "running", "problems": []}
     result = {
@@ -958,7 +958,7 @@ def _run_promotion_plan(plan: dict, emit=None) -> dict:
         if emit:
             emit(item)
 
-    _json(journal / "result.json", result)
+    write_json_report(journal / "result.json", result)
     event("stage_started", stage="promote-hydro")
     try:
         from .model_workflow import ModelWorkflowError, promote_lte_hydro_results
@@ -987,7 +987,7 @@ def _run_promotion_plan(plan: dict, emit=None) -> dict:
         record["status"] = result["status"] = "runner_error"
         record["problems"] = [f"{type(exc).__name__}: {exc}"]
     result["finished_at"] = datetime.now(timezone.utc).isoformat()
-    _json(journal / "result.json", result)
+    write_json_report(journal / "result.json", result)
     event(
         "stage_finished",
         stage="promote-hydro",
@@ -1014,7 +1014,7 @@ def _run_cleanup_plan(plan: dict, emit=None) -> dict:
     mkdir_readable(journal)
     archive = journal / "removed"
     mkdir_readable(archive)
-    _json(journal / "plan.json", plan)
+    write_json_report(journal / "plan.json", plan)
     record = {"id": "cleanup", "status": "running", "problems": []}
     result = {
         "run_id": run_id,
@@ -1039,7 +1039,7 @@ def _run_cleanup_plan(plan: dict, emit=None) -> dict:
         if emit:
             emit(item)
 
-    _json(journal / "result.json", result)
+    write_json_report(journal / "result.json", result)
     event("stage_started", stage="cleanup")
     try:
         from .model_staging import ModelStagingError, cleanup_model_directory
@@ -1075,7 +1075,7 @@ def _run_cleanup_plan(plan: dict, emit=None) -> dict:
         record["status"] = result["status"] = "runner_error"
         record["problems"] = [f"{type(exc).__name__}: {exc}"]
     result["finished_at"] = datetime.now(timezone.utc).isoformat()
-    _json(journal / "result.json", result)
+    write_json_report(journal / "result.json", result)
     event(
         "stage_finished",
         stage="cleanup",
@@ -1138,7 +1138,7 @@ def _run_sequence_plan(plan: dict, emit=None, *, stop_requested=None) -> dict:
     run_id = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ") + "-" + uuid.uuid4().hex[:8]
     journal = root / run_id
     mkdir_readable(journal)
-    _json(journal / "plan.json", plan)
+    write_json_report(journal / "plan.json", plan)
     stages = list(plan["stages"])
     result = {
         "run_id": run_id,
@@ -1165,7 +1165,7 @@ def _run_sequence_plan(plan: dict, emit=None, *, stop_requested=None) -> dict:
         if emit:
             emit(item)
 
-    _json(journal / "result.json", result)
+    write_json_report(journal / "result.json", result)
     configured_timeout = plan["stage_options"].get("timeout")
     remaining_timeout = float(configured_timeout) if configured_timeout is not None else None
     try:
@@ -1198,7 +1198,7 @@ def _run_sequence_plan(plan: dict, emit=None, *, stop_requested=None) -> dict:
                 result["stage_results"].append(stage_result)
                 result["status"] = "timeout"
                 result["failed_stage"] = stage
-                _json(journal / "result.json", result)
+                write_json_report(journal / "result.json", result)
                 event(
                     "sequence_stage_blocked",
                     stage=stage,
@@ -1225,7 +1225,7 @@ def _run_sequence_plan(plan: dict, emit=None, *, stop_requested=None) -> dict:
                 result["stage_results"].append(stage_result)
                 result["status"] = "preflight_failed"
                 result["failed_stage"] = stage
-                _json(journal / "result.json", result)
+                write_json_report(journal / "result.json", result)
                 event(
                     "sequence_stage_blocked",
                     stage=stage,
@@ -1235,7 +1235,7 @@ def _run_sequence_plan(plan: dict, emit=None, *, stop_requested=None) -> dict:
                     problems=stage_result["problems"],
                 )
                 break
-            _json(journal / f"stage-{index:02d}-{stage}-plan.json", stage_plan)
+            write_json_report(journal / f"stage-{index:02d}-{stage}-plan.json", stage_plan)
             if not stage_plan["ready"]:
                 stage_result = {
                     "stage": stage,
@@ -1247,7 +1247,7 @@ def _run_sequence_plan(plan: dict, emit=None, *, stop_requested=None) -> dict:
                 result["stage_results"].append(stage_result)
                 result["status"] = "preflight_failed"
                 result["failed_stage"] = stage
-                _json(journal / "result.json", result)
+                write_json_report(journal / "result.json", result)
                 event(
                     "sequence_stage_blocked",
                     stage=stage,
@@ -1264,7 +1264,7 @@ def _run_sequence_plan(plan: dict, emit=None, *, stop_requested=None) -> dict:
                 total=len(stages),
             )
             result["current_stage"] = stage
-            _json(journal / "result.json", result)
+            write_json_report(journal / "result.json", result)
             execution_started = time.monotonic()
             stage_result = run_plan(stage_plan, emit, **({'stop_requested': stop_requested} if stop_requested is not None else {}))
             if stage in NATIVE_STAGES and remaining_timeout is not None:
@@ -1281,7 +1281,7 @@ def _run_sequence_plan(plan: dict, emit=None, *, stop_requested=None) -> dict:
             if not _stage_succeeded(stage, stage_result["status"]):
                 result["status"] = stage_result["status"]
                 result["failed_stage"] = stage
-                _json(journal / "result.json", result)
+                write_json_report(journal / "result.json", result)
                 event(
                     "sequence_stage_blocked",
                     stage=stage,
@@ -1296,7 +1296,7 @@ def _run_sequence_plan(plan: dict, emit=None, *, stop_requested=None) -> dict:
                 )
                 break
             result["completed_stages"].append(stage)
-            _json(journal / "result.json", result)
+            write_json_report(journal / "result.json", result)
             event(
                 "progress",
                 stage="sequence",
@@ -1326,7 +1326,7 @@ def _run_sequence_plan(plan: dict, emit=None, *, stop_requested=None) -> dict:
     result.pop("current_stage", None)
     result["remaining_stages"] = stages[len(result["stage_results"]):]
     result["finished_at"] = datetime.now(timezone.utc).isoformat()
-    _json(journal / "result.json", result)
+    write_json_report(journal / "result.json", result)
     event(
         "sequence_finished",
         status=result["status"],
@@ -1478,7 +1478,7 @@ def main(argv=None):
         if args.cleanup_file and "cleanup" not in stages:
             raise RunnerError("--cleanup-file applies only to the cleanup stage")
         if len(stages) == 1:
-            plan = _build_requested_stage_plan(
+            plan = build_requested_stage_plan(
                 args.model,
                 stages[0],
                 native_config=config,

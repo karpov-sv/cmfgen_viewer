@@ -6,7 +6,7 @@ from dataclasses import replace
 import numpy as np
 import pytest
 
-from cmfgen_viewer.checkpoint_health import RECORD_BYTES, _words
+from cmfgen_viewer.checkpoint_health import RECORD_BYTES, read_words
 from cmfgen_viewer.checkpoint_physics import checkpoint_physics, compare_physics
 from cmfgen_viewer.population_projection import apply_projection, propose_projection, projected_raw_requests
 from cmfgen_viewer.population_projection import localized_population_projection
@@ -43,7 +43,7 @@ def projection_model(tmp_path):
 
 def _pops(model):
     with (model/'SCRTEMP').open('rb') as stream:
-        return np.fromiter(_words(stream, 3, 30, '<'), float).reshape(5, 6)
+        return np.fromiter(read_words(stream, 3, 30, '<'), float).reshape(5, 6)
 
 
 def _relocate_history_beyond_512mib(model, count):
@@ -90,7 +90,7 @@ def test_proposal_is_read_only_and_atomic_application_preserves_other_state(proj
 
 def test_selected_state_inspection_streams_history_beyond_old_512mib_limit(projection_model, monkeypatch):
     from pathlib import Path
-    from cmfgen_viewer.population_projection import _state
+    from cmfgen_viewer.population_projection import read_scrtemp_state
     model = projection_model
     before = checkpoint_physics(model)
     record, size = _relocate_history_beyond_512mib(model, 1)
@@ -100,7 +100,7 @@ def test_selected_state_inspection_streams_history_beyond_old_512mib_limit(proje
             raise AssertionError('Whole checkpoint must not be loaded into memory')
         return read_bytes(path)
     monkeypatch.setattr(Path, 'read_bytes', bounded_reads)
-    state = _state(model)
+    state = read_scrtemp_state(model)
     assert state[0] == before
     assert state[2].shape == (5, 6)
     assert state[1]['record'] == record
@@ -187,7 +187,7 @@ def test_representable_tiny_levels_survive_normalized_fraction_underflow(project
     plan = propose_projection(model, 3)
     apply_projection(model, plan)
     with (model/'SCRTEMP').open('rb') as stream:
-        after = np.fromiter(_words(stream, 3, 35, '<'), float).reshape(5, 7)
+        after = np.fromiter(read_words(stream, 3, 35, '<'), float).reshape(5, 7)
     assert after[2, 1] > 0
     assert after[2, 1] == pytest.approx(1e-320, rel=.001, abs=0)
 
@@ -486,7 +486,7 @@ def test_peak_in_one_ion_cannot_repair_unrelated_negative_target(projection_cont
 def production_failure_context(settling_context):
     ctx, _, _ = settling_context
     with (ctx.model/'SCRTEMP').open('r+b') as stream:
-        values = np.fromiter(_words(stream, 3, 75, '<'), float).reshape(5, 15)
+        values = np.fromiter(read_words(stream, 3, 75, '<'), float).reshape(5, 15)
         values[2, :10] = 9e8
         values[2, 10] = 1e9
         values[2, 13] = values[2, 10]+values[2, 12]
@@ -538,7 +538,7 @@ def test_production_201_204_recognizes_ground_excited_cycle(production_failure_c
     base, invocation = production_failure_context
     if contrast > 100:
         with (base.model/'SCRTEMP').open('r+b') as stream:
-            values = np.fromiter(_words(stream, 3, 75, '<'), float).reshape(5, 15)
+            values = np.fromiter(read_words(stream, 3, 75, '<'), float).reshape(5, 15)
             for depth, fraction in [(1, .0034), (3, .9/contrast)]:
                 values[depth, :10] = 1e9*fraction
                 values[depth, 10] = 1e10*(1-fraction)
@@ -592,7 +592,7 @@ def test_late_ground_excited_rebound_can_confirm_a_weaker_peak(
         production_failure_context, contrast, earlier, latest, accepted):
     base, invocation = production_failure_context
     with (base.model/'SCRTEMP').open('r+b') as stream:
-        values = np.fromiter(_words(stream, 3, 75, '<'), float).reshape(5, 15)
+        values = np.fromiter(read_words(stream, 3, 75, '<'), float).reshape(5, 15)
         for depth, fraction in [(1, .9/contrast/1.3), (3, .9/contrast)]:
             values[depth, :10] = 1e9*fraction
             values[depth, 10] = 1e10*(1-fraction)
@@ -626,7 +626,7 @@ def test_weaker_peak_matches_an_increase_followed_by_worsening_distributed_failu
         production_failure_context, middle, first, accepted):
     base, invocation = production_failure_context
     with (base.model/'SCRTEMP').open('r+b') as stream:
-        values = np.fromiter(_words(stream, 3, 75, '<'), float).reshape(5, 15)
+        values = np.fromiter(read_words(stream, 3, 75, '<'), float).reshape(5, 15)
         for depth, fraction in [(1, .012), (3, .9/24.65)]:
             values[depth, :10] = 1e9*fraction
             values[depth, 10] = 1e10*(1-fraction)
@@ -658,7 +658,7 @@ def test_cycle_can_use_adjacent_accepted_batches_in_any_active_phase(
         production_failure_context, phases, latest_mode, accepted):
     base, invocation = production_failure_context
     with (base.model/'SCRTEMP').open('r+b') as stream:
-        values = np.fromiter(_words(stream, 3, 75, '<'), float).reshape(5, 15)
+        values = np.fromiter(read_words(stream, 3, 75, '<'), float).reshape(5, 15)
         values[3, :10] = 9e8 / 38
         values[3, 10] = 1e10 - values[3, :10].sum()
         values[3, 13] = values[3, 10]+values[3, 12]

@@ -77,7 +77,7 @@ def _portable_inputs(value):
             {path: h for path, h in external.items() if Path(path).name != 'atomic_links.json'})
 
 
-def _read(path):
+def read_accepted_result(path):
     if path.is_symlink() or not path.is_file() or path.stat().st_nlink != 1 or path.stat().st_size > LIMIT:
         raise RunnerError('Missing or unsafe accepted restart history')
     def finite(value):
@@ -127,7 +127,7 @@ def load(model, plan, *, exclude=None):
         path = model/'.cmfgen-runs'/NAME
         if not path.exists() and not path.is_symlink():
             return _legacy(model, plan, exclude=exclude)
-        value = _read(path)
+        value = read_accepted_result(path)
         current = identity(model, plan, allow_relocated_links=True)
         saved = value['identity']
         if value.get('version') != 1 or _portable_inputs(saved) != _portable_inputs(current):
@@ -165,7 +165,7 @@ def load(model, plan, *, exclude=None):
 
 def save(model, plan, history, actions, journal):
     """Caller holds the model guard and has committed this state as accepted."""
-    from .runner import _json
+    from .runner import write_json_report
     model = Path(model).resolve()
     parent = model/'.cmfgen-runs'
     if parent.is_symlink() or (parent/NAME).is_symlink():
@@ -186,7 +186,7 @@ def save(model, plan, history, actions, journal):
     if len(encoded.encode()) > LIMIT:
         raise RunnerError('Accepted restart history is too large')
     parent.mkdir(exist_ok=True)
-    _json(parent/NAME, value)
+    write_json_report(parent/NAME, value)
 
 
 def _legacy(model, plan, *, exclude=None):
@@ -207,12 +207,12 @@ def _legacy(model, plan, *, exclude=None):
             continue
         if folder.is_symlink():
             raise RunnerError('Unsafe automatic history archive')
-        old = _read(folder/'result.json')
+        old = read_accepted_result(folder/'result.json')
         if old.get('kind') != 'auto':
             continue
         if old.get('recovery_error'):
             raise RunnerError('Previous automatic state was not finalized safely')
-        recovery_info = _read(folder/'recovery.json')
+        recovery_info = read_accepted_result(folder/'recovery.json')
         recovery = folder/recovery_info['directory']
         if recovery.parent != folder or recovery.is_symlink():
             raise RunnerError('Unsafe accepted recovery directory')
@@ -232,13 +232,13 @@ def _legacy(model, plan, *, exclude=None):
         native = root/native_name
         if native.is_symlink() or native.parent != root:
             raise RunnerError('Unsafe native history archive')
-        native_plan = _read(native/'plan.json')
+        native_plan = read_accepted_result(native/'plan.json')
         saved_exe = native_plan['executable_snapshot']
         current_exe = snapshot(Path(plan['executable']))
         if (saved_exe.get('sha256') != current_exe.get('sha256') or
                 (not saved_exe.get('sha256') and saved_exe != current_exe)):
             raise RunnerError('Historical executable identity cannot be established')
-        manifest = _read(native/'fresh-inputs.json')
+        manifest = read_accepted_result(native/'fresh-inputs.json')
         if not manifest.get('complete'):
             raise RunnerError('Historical input bundle is incomplete')
         saved_names = set()
@@ -290,18 +290,18 @@ def _legacy(model, plan, *, exclude=None):
 def validate_refresh(model, before, checkpoint_before):
     """Output-only mode must produce radiation, never a population update."""
     from .auto_hydro import guard_measurements
-    from .auto_ng import _energy
+    from .auto_ng import radiative_equilibrium_residual
     from .model_convergence import parse_iteration_records
-    from .runner import _tail
+    from .runner import read_tail
     try:
         if any(digest(model/n) != h for n, h in checkpoint_before.items()):
             raise RunnerError('Output-only diagnostics changed a restart file')
-        records = parse_iteration_records(_tail(model/'OUTGEN', 32*1024**2))
+        records = parse_iteration_records(read_tail(model/'OUTGEN', 32*1024**2))
         if not records or any(r.get('solver_maximum_change') is not None for r in records):
             raise RunnerError('Output-only diagnostics must not perform population solves')
         guard_measurements(model, before)
         from .auto_diagnostics import number
-        _energy(model, int(number(model, 'MODEL_SPEC', 'ND')))
+        radiative_equilibrium_residual(model, int(number(model, 'MODEL_SPEC', 'ND')))
     except (OSError, ValueError) as exc:
         return [str(exc)]
     return []
@@ -310,7 +310,7 @@ def validate_refresh(model, before, checkpoint_before):
 def inputs_unchanged(model, plan, journal, *, ignore=(), require_complete=True):
     """Confirm run-start inputs/dependencies before promoting ordinary evidence."""
     from .runner_recipe import snapshot
-    manifest = _read(Path(journal)/'fresh-inputs.json')
+    manifest = read_accepted_result(Path(journal)/'fresh-inputs.json')
     if (require_complete and not manifest.get('complete')) or snapshot(Path(plan['executable'])) != plan['executable_snapshot']:
         return False
     for record in manifest['files']:

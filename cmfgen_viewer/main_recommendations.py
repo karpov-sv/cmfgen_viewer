@@ -87,7 +87,7 @@ def _history(model, plan, result, key, before):
 
 
 def analyze_main_end(model, plan, result, before, solution_offset, *, accepted_history=None):
-    from .runner import _tail
+    from .runner import read_tail
     model = Path(model)
     report = {'mode': 'advisory', 'findings': [], 'policies': policies.manifest(),
               'summary': 'Run ended; numerical evidence could not be assessed.',
@@ -95,7 +95,7 @@ def analyze_main_end(model, plan, result, before, solution_offset, *, accepted_h
     if result['status'] in {'cancelled', 'timeout', 'runner_error'} or not result.get('passes'):
         report['summary'] = 'Run interrupted or runner controls need review; automatic remedies were not assessed.'
         return report
-    log = _tail(model / 'OUTGEN', 32 * 1024**2)
+    log = read_tail(model / 'OUTGEN', 32 * 1024**2)
     evidence = {}
     history = []
     when = 'failure'

@@ -488,7 +488,7 @@ def _progress(ctx, *, full_only=True, repeating_fallback=False):
     return evidence
 
 
-def _stall(ctx, *, repeating_fallback=False):
+def stall_decision(ctx, *, repeating_fallback=False):
     evidence = _progress(ctx, repeating_fallback=repeating_fallback)
     if evidence is None:
         return None
@@ -521,12 +521,12 @@ def _fixed(ctx):
 
 def pending_verification_check(ctx):
     """Diagnose a provisional sequence without nesting another recovery recipe."""
-    for check in (_fixed, _oscillation, _stall):
+    for check in (_fixed, _oscillation, stall_decision):
         decision = check(ctx)
         if decision and decision.kind in {'stop', 'action'}:
             return replace(decision, kind='stop', action='', changes={},
                            reason='Provisional verification cannot progress safely: ' + decision.reason)
-    repeat = _stall(ctx, repeating_fallback=True)
+    repeat = stall_decision(ctx, repeating_fallback=True)
     if repeat and repeat.kind in {'stop', 'action'}:
         return replace(repeat, kind='stop', action='', changes={},
                        reason='Provisional verification repeatedly falls back and has stalled: ' + repeat.reason)
@@ -569,7 +569,7 @@ POLICIES = (
     Policy('relaxation_release', 2, 'success', 'Gradually release automatic damping through guarded trials', relaxation_release, 3),
     Policy('ba_reuse_trial', 4, 'success', 'Guarded one-iteration BA reuse after healthy progress or a deep thermal slow tail', ba_reuse_trial, 1),
     Policy('stalled_transfer_refinement', 5, 'success', 'Guarded formal and moment refinement for a small fresh-matrix stall', stalled_transfer_refinement, 1),
-    Policy('stalled_corrections', 4, 'success', 'Fresh-matrix test for a stalled correction sequence', _stall, 1),
+    Policy('stalled_corrections', 4, 'success', 'Fresh-matrix test for a stalled correction sequence', stall_decision, 1),
     Policy('fixed_temperature', 4, 'success', 'Detect absence of temperature-varying full steps', _fixed),
 )
 

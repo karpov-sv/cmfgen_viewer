@@ -34,7 +34,7 @@ def opacity_lte_seed_controls(contents: str, t_exc: float = 1.0, *, structure=Fa
     ordinary LTE flag to override interpolation or to reseed a continuation.
     The caller restores the whole original VADAT using TemporaryControl.
     """
-    from .runner_controls import _patch
+    from .runner_controls import patch_control_text
     rows = control_occurrences(contents)
     for key in ('DC_METH', 'LIN_INT', 'IT_ON_T', 'T_EXC', 'LTE_EST', 'T_ON_R', 'SN_MODEL',
                 'REVISE_R_GRID', 'FLUX_CAL_ONLY', 'USE_FIXED_J'):
@@ -54,7 +54,7 @@ def opacity_lte_seed_controls(contents: str, t_exc: float = 1.0, *, structure=Fa
     validation = {'LIN_INT': 'F', 'IT_ON_T': 'F'}
     if lte:
         validation['LTE_EST'] = 'F'  # The reviewed structure is selected separately below.
-    lte_initialization_controls(_patch(contents, validation), t_exc)
+    lte_initialization_controls(patch_control_text(contents, validation), t_exc)
     if structure:
         changes['LTE_EST'] = 'T'
     return changes

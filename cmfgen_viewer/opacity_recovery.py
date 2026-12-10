@@ -75,7 +75,7 @@ def opacity_lte_seed(ctx):
     from .auto_policies import Decision, Declined, RecoveryStep
     from .auto_diagnostics import control_value
     from .auto_hydro import guard_measurements, structure_fixed
-    from .auto_recovery import repaired_runtime, _bootstrap_check, _population_full_check
+    from .auto_recovery import repaired_runtime, bootstrap_check, population_full_check
     from .model_initialization import opacity_lte_seed_controls
     from .pop_initialization import POP_MARKER
     from .model_convergence import parse_iteration_records
@@ -138,9 +138,9 @@ def opacity_lte_seed(ctx):
                     steps=(RecoveryStep('opacity_lte_seed', 0, _opacity_lte_seed_check,
                                         {'lte_structure_seed': True, 't_exc': t_exc} if structure else
                                         {'opacity_lte_seed': True, 't_exc': t_exc}, initialization_only=True),
-                           RecoveryStep('opacity_population_lambda', 3, _bootstrap_check,
+                           RecoveryStep('opacity_population_lambda', 3, bootstrap_check,
                                         {'population_recovery_probe': True}),
-                           RecoveryStep('opacity_population_full', 2, _population_full_check,
+                           RecoveryStep('opacity_population_full', 2, population_full_check,
                                         repeat_on_native_fallback=True)),
                     evidence={'seed_luminosity': measured, 'initialization_method': method,
                               't_exc': t_exc, 'structure_seed': structure,

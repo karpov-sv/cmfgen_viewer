@@ -24,6 +24,16 @@ _OWNED_RUN_MODEL = None
 _RESERVED_MODEL = ContextVar("cmfgen_reserved_model", default=None)
 
 
+def claim_owned_run_model(model_dir: Path) -> None:
+    """Mark *model_dir* as the model this runner worker process owns.
+
+    Call only from the detached runner worker, which holds the model's run lock;
+    its own guards then do not report that lock as another run.
+    """
+    global _OWNED_RUN_MODEL
+    _OWNED_RUN_MODEL = Path(model_dir).resolve()
+
+
 def model_workspace_root(path: Path) -> Path:
     """Editors in lte/ and obs/ share the enclosing model's lock and activity."""
     root = path.resolve()

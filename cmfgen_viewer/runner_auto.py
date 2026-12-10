@@ -18,7 +18,7 @@ from .control_files import NATIVE_VADAT_KEY_SPELLINGS, control_occurrences
 from .model_activity import model_mutation_guard, model_run_reservation
 from .native_diagnostics import latest_main_log
 from .recovery_files import retire_recovery
-from .runner_controls import _patch
+from .runner_controls import patch_control_text
 from .runner_recipe import RunnerError, build_run_plan, snapshot
 from .runner_restart import RESTART_FILES, read_pointer
 from .workflow_permissions import copy_readable, mkdir_readable, open_readable
@@ -86,9 +86,9 @@ def _signature(path):
     return (info['exists'], info.get('size'), info.get('sha256')) if info.get('sha256') else info
 
 
-def _capture(model, journal, previous=None):
+def capture_recovery(model, journal, previous=None):
     """Commit a new rolling recovery snapshot before removing its predecessor."""
-    from .runner import _json
+    from .runner import write_json_report
     paths = [model/n for n in RECOVERY_NAMES]
     for path in paths:
         _safe(path)
@@ -106,7 +106,7 @@ def _capture(model, journal, previous=None):
     except BaseException:
         shutil.rmtree(target, ignore_errors=True)
         raise
-    _json(journal/'recovery.json', {'directory': target.name, 'present_files': present})
+    write_json_report(journal/'recovery.json', {'directory': target.name, 'present_files': present})
     if previous:
         try:
             shutil.rmtree(previous)
@@ -121,8 +121,8 @@ def _capture(model, journal, previous=None):
     return target
 
 
-def _restore(model, recovery, *, report_directory=None):
-    from .runner import _publish, _json
+def restore_recovery(model, recovery, *, report_directory=None):
+    from .runner import publish_product, write_json_report
     report = (report_directory or recovery.parent) / ('restore-' + uuid.uuid4().hex[:8] + '.json')
     caches = [model/name for name in ('BAMAT', 'BAMATPNT', 'EDDFACTOR', 'EDDFACTOR_INFO')]
     record = {'snapshot': str(recovery), 'status': 'planned',
@@ -131,13 +131,13 @@ def _restore(model, recovery, *, report_directory=None):
         _safe(path)
         if path.exists():
             record['invalidated_caches'].append(snapshot(path))
-    _json(report, record)
+    write_json_report(report, record)
     for name in RECOVERY_NAMES:
         destination = model/name
         _safe(destination)
         source = recovery/name
         if source.exists():
-            _publish(source, destination)
+            publish_product(source, destination)
         else:
             destination.unlink(missing_ok=True)
     # A failed attempt may have replaced caches for a later population state.
@@ -146,13 +146,13 @@ def _restore(model, recovery, *, report_directory=None):
         if path.exists():
             retire_recovery(path, recovery/('invalidated-' + path.name))
     record['status'] = 'restored'
-    _json(report, record)
+    write_json_report(report, record)
 
 
 def _action(model, journal, actions, kind, reason, changes=None, caches=(), *, policy_id='',
             evidence=None, preserve_caches=False, reversible_trial=False):
     """One journaled, reversible control action. Cache removals are whitelisted."""
-    from .runner import _json, _write_control
+    from .runner import write_json_report, write_control_file
     folder = journal / f'action-{len(actions)+1:03d}'
     mkdir_readable(folder)
     record = {'kind': kind, 'policy_id': policy_id, 'reason': reason, 'changes': changes or {},
@@ -165,7 +165,7 @@ def _action(model, journal, actions, kind, reason, changes=None, caches=(), *, p
     if preserve_caches and set(caches) - {'EDDFACTOR', 'EDDFACTOR_INFO'}:
         raise RunnerError('Only diagnosed radiation caches may be preserved by an automatic action')
     actions.append(record)
-    _json(folder/'action.json', record)
+    write_json_report(folder/'action.json', record)
     rendered = {}
     for name, values in (changes or {}).items():
         if name == 'HYDRO_DEFAULTS':
@@ -191,7 +191,7 @@ def _action(model, journal, actions, kind, reason, changes=None, caches=(), *, p
         # case-sensitive. Repair an earlier uppercase spelling as well as
         # writing the correct spelling when this optional row is absent.
         spellings = NATIVE_VADAT_KEY_SPELLINGS if name == 'VADAT' else None
-        rendered[name] = _patch(text, values, key_spellings=spellings).encode()
+        rendered[name] = patch_control_text(text, values, key_spellings=spellings).encode()
     for name in caches:
         if name not in {'BAMAT', 'BAMATPNT', 'EDDFACTOR', 'EDDFACTOR_INFO'}:
             raise RunnerError('Unsupported automatic cache retirement')
@@ -209,7 +209,7 @@ def _action(model, journal, actions, kind, reason, changes=None, caches=(), *, p
     if kind == 'localized_population_projection':
         from .population_projection import apply_projection
         record['checkpoint_projection'] = apply_projection(model, (evidence or {})['projection'])
-        _json(folder/'action.json', record)
+        write_json_report(folder/'action.json', record)
     if kind in {'bounded_ng', 'global_ng'}:
         from .auto_ng import mark_attempt
         if kind == 'global_ng':
@@ -222,12 +222,12 @@ def _action(model, journal, actions, kind, reason, changes=None, caches=(), *, p
         else:
             mark_attempt(model, proposal, folder)
         record['checkpoint_ng'] = apply(model, proposal)
-        _json(folder/'action.json', record)
+        write_json_report(folder/'action.json', record)
     for name in caches:
         path = model/name
         if path.exists():
             record['retired_caches'].append(snapshot(path))
-            _json(folder/'action.json', record)
+            write_json_report(folder/'action.json', record)
             if preserve_caches:
                 # .bak also survives the ordinary recovery-compaction policy.
                 # Rename within the model filesystem; do not duplicate a large
@@ -242,15 +242,15 @@ def _action(model, journal, actions, kind, reason, changes=None, caches=(), *, p
     for name, data in rendered.items():
         path = model/name
         from .workflow_permissions import readable_mode
-        _write_control(path, data, readable_mode(path.stat().st_mode if path.exists() else 0o644))
+        write_control_file(path, data, readable_mode(path.stat().st_mode if path.exists() else 0o644))
     record['status'] = 'applied'
-    _json(folder/'action.json', record)
+    write_json_report(folder/'action.json', record)
     return record
 
 
 def _issue_report(journal, plan, result, native_result):
     """Leave a bounded, reproducible handoff for debugging the next missing rule."""
-    from .runner import _json
+    from .runner import write_json_report
     report = {'schema_version': 1, 'model': plan['model'], 'status': result['status'],
               'reason': result.get('reason'), 'policies': plan['auto']['policies'],
               'executable': plan['executable_snapshot'],
@@ -268,7 +268,7 @@ def _issue_report(journal, plan, result, native_result):
                   'passes': [{k: p[k] for k in ('status', 'returncode', 'problems',
                               'diagnostic_findings', 'diagnostic_tail') if k in p}
                              for p in (native_result or {}).get('passes', [])]}}
-    _json(journal/'issue.json', report)
+    write_json_report(journal/'issue.json', report)
     with open_readable(journal/'issue.md', 'w') as stream:
         stream.write(f"# Automatic main run: {result['status']}\n\n{result.get('reason', '')}\n\n"
                      f"Model: {plan['model']}\n\nRecovery: {result['recovery_directory']}\n\n"
@@ -283,7 +283,7 @@ def _issue_report(journal, plan, result, native_result):
 
 
 def run_auto_plan(plan, emit=None, *, stop_requested=None):
-    from .runner import run_plan, _json, _tail
+    from .runner import run_plan, write_json_report, read_tail
     if not plan['ready']:
         raise RunnerError('Automatic preflight failed: ' + '; '.join(plan['errors']))
     if plan['auto'].get('version') != 14:
@@ -305,7 +305,7 @@ def run_auto_plan(plan, emit=None, *, stop_requested=None):
             run_id = datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%SZ') + '-auto-' + uuid.uuid4().hex[:8]
             journal = root/run_id
             mkdir_readable(journal)
-            _json(journal/'plan.json', plan)
+            write_json_report(journal/'plan.json', plan)
             originals = journal/'original-controls'
             mkdir_readable(originals)
             for name in (*NATIVE_CONTROLS, 'ADJUST_CORRECTIONS'):
@@ -319,7 +319,7 @@ def run_auto_plan(plan, emit=None, *, stop_requested=None):
             paths.update(model/n for n in (*NATIVE_CONTROLS, 'ADJUST_CORRECTIONS'))
             expected = {path: _signature(path) for path in paths}
             owned_links = {}
-            recovery = _capture(model, journal)
+            recovery = capture_recovery(model, journal)
         result = {'run_id': run_id, 'stage': 'main', 'kind': 'auto', 'status': 'running',
                   'journal': str(journal), 'started_at': datetime.now(timezone.utc).isoformat(),
                   'attempts': [], 'actions': [], 'iterations_used': 0,
@@ -364,14 +364,14 @@ def run_auto_plan(plan, emit=None, *, stop_requested=None):
                                  evidence=decision.evidence, preserve_caches=decision.preserve_caches,
                                  reversible_trial=decision.reversible_trial)
                 if not decision.steps and pending is None:
-                    recovery = _capture(model, journal, recovery)
+                    recovery = capture_recovery(model, journal, recovery)
                 for path in expected:
                     expected[path] = _signature(path)
-            _json(journal/'result.json', result)
+            write_json_report(journal/'result.json', result)
             event('auto_action', action=record)
 
         def restore(source=None):
-            _restore(model, source or recovery, report_directory=journal)
+            restore_recovery(model, source or recovery, report_directory=journal)
             for name in (*NATIVE_CONTROLS, 'ADJUST_CORRECTIONS'):
                 expected[model/name] = _signature(model/name)
 
@@ -381,7 +381,7 @@ def run_auto_plan(plan, emit=None, *, stop_requested=None):
             if record is None:
                 return  # Even creating the action directory may have failed.
             record.update(trial_outcome=outcome, trial_reason=reason)
-            _json(Path(record['directory'])/'action.json', record)
+            write_json_report(Path(record['directory'])/'action.json', record)
 
         history = []
         prior_actions = []
@@ -418,7 +418,7 @@ def run_auto_plan(plan, emit=None, *, stop_requested=None):
             except (OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
                 event('auto_trial_resume_unavailable', reason=str(exc))
 
-        _json(journal/'result.json', result)
+        write_json_report(journal/'result.json', result)
         try:
             event('auto_started', policy=options)
             with model_mutation_guard(model, RunnerError):
@@ -449,7 +449,7 @@ def run_auto_plan(plan, emit=None, *, stop_requested=None):
                                   'directory': str(journal/f'action-{len(result["actions"])+1:03d}'), 'evidence': value['baseline'],
                                   'reason': 'Resume completed provisional verification pairs'}
                         result['actions'].append(record)
-                        _json(journal/'result.json', result)
+                        write_json_report(journal/'result.json', result)
                         try:
                             decision, applied, trial_resume_state = auto_trial_resume.activate(model, plan, value, journal,
                                 action_directory=record['directory'])
@@ -467,7 +467,7 @@ def run_auto_plan(plan, emit=None, *, stop_requested=None):
                         result['resumed_trial'] = {'policy_id': 'global_ng', 'completed_pairs': step_index,
                                                   'remaining_full_solves': 6-2*step_index,
                                                   'source': value['owner']}
-                        _json(journal/'result.json', result)
+                        write_json_report(journal/'result.json', result)
                         event('auto_trial_resumed', **result['resumed_trial'])
                         event('auto_action', action=record)
                     elif (model/'.cmfgen-runs'/auto_trial_resume.NAME).exists():
@@ -502,14 +502,14 @@ def run_auto_plan(plan, emit=None, *, stop_requested=None):
                                     result.update(status=refreshed['status'],
                                                   reason='Restart diagnostic refresh interrupted; accepted checkpoint restored')
                             else:
-                                recovery = _capture(model, journal, recovery)
+                                recovery = capture_recovery(model, journal, recovery)
                                 remember(plan, locked=True)
                     if history and result['status'] == 'running':
                         diagnostic_only = resumed.get('diagnostic_only', False)
                         with model_mutation_guard(model, RunnerError):
                             check_inputs()
                             startup_ctx = policies.Context(model, 'success', plan, {}, {}, history[-1], history,
-                                'iterate', result['actions'], _tail(model/'OUTGEN', 32*1024**2), original_controls,
+                                'iterate', result['actions'], read_tail(model/'OUTGEN', 32*1024**2), original_controls,
                                 options['max_iterations'], options['max_attempts']-(attempt_start-1), prior_actions,
                                 diagnostic_only=diagnostic_only)
                             decision, trail = policies.choose(startup_ctx)
@@ -626,12 +626,12 @@ def run_auto_plan(plan, emit=None, *, stop_requested=None):
                     solution_offset = (model/'STEQ_VALS').stat().st_size if (model/'STEQ_VALS').exists() else 0
                     if pending:
                         mkdir_readable(working_root, exist_ok=True)
-                        working = _capture(model, working_root, working)
+                        working = capture_recovery(model, working_root, working)
                 event('auto_attempt', attempt=attempt, phase=phase, requested_iterations=batch,
                       **({'initialization_only': True} if initializing_only else {}))
-                _json(journal/f'attempt-{attempt:03d}-plan.json', native)
+                write_json_report(journal/f'attempt-{attempt:03d}-plan.json', native)
                 result['iterations_used'] += batch
-                _json(journal/'result.json', result)
+                write_json_report(journal/'result.json', result)
                 last_progress = None
 
                 def forward(item):
@@ -661,11 +661,11 @@ def run_auto_plan(plan, emit=None, *, stop_requested=None):
                 if initializing_only:
                     entry['initialization_only'] = True
                 result['attempts'].append(entry)
-                _json(journal/'result.json', result)
+                write_json_report(journal/'result.json', result)
                 with model_mutation_guard(model, RunnerError):
-                    text = latest_main_log(_tail(model/'OUTGEN', 32*1024*1024))
+                    text = latest_main_log(read_tail(model/'OUTGEN', 32*1024*1024))
                     observed = native_result.get('startup_observed', {})
-                    process_text = '\n'.join(_tail(Path(p['log']), 32*1024*1024)
+                    process_text = '\n'.join(read_tail(Path(p['log']), 32*1024*1024)
                                              for p in native_result.get('passes', []) if p.get('log'))
                     iteration_overrides = dict(native['passes'][0]['overrides'])
                     if native.get('population_recovery_probe'):
@@ -758,7 +758,7 @@ def run_auto_plan(plan, emit=None, *, stop_requested=None):
                             base_phase = 'iterate'
                             history = []
                             remember(native, locked=True)
-                            _json(journal/'result.json', result)
+                            write_json_report(journal/'result.json', result)
                             event('auto_performance_trial', outcome='rejected', attempt=attempt, reason=str(exc))
                             continue
                         except (OSError, ValueError) as exc:
@@ -806,7 +806,7 @@ def run_auto_plan(plan, emit=None, *, stop_requested=None):
                         # A multi-step remedy remains provisional until ALL
                         # validators pass. One baseline covers the entire recipe.
                         if not pending or (step_index == len(pending.steps)-1 and not verification_waiting):
-                            recovery = _capture(model, journal, recovery)
+                            recovery = capture_recovery(model, journal, recovery)
                         initializing = False
                 if failure is None:
                     if clean_stop:
@@ -830,7 +830,7 @@ def run_auto_plan(plan, emit=None, *, stop_requested=None):
                             result.update(status='needs_review', reason=diagnosis.reason)
                             event('auto_decision', attempt=attempt, decision=diagnosis.summary(), evaluations=[])
                             break
-                        _json(journal/'result.json', result)
+                        write_json_report(journal/'result.json', result)
                         event('auto_verification_pending', attempt=attempt, phase=phase,
                               checkpoint=evidence['checkpoint'], reason=entry['verification_reason'])
                         continue
@@ -853,7 +853,7 @@ def run_auto_plan(plan, emit=None, *, stop_requested=None):
                             history = []  # Do not mix correction trends across a recovery.
                     if initializing_only:
                         history = []  # An initialized checkpoint is not a solved batch.
-                        _json(journal/'result.json', result)
+                        write_json_report(journal/'result.json', result)
                         event('auto_initialized', attempt=attempt, phase=phase,
                               checkpoint=evidence['checkpoint'],
                               reason='Initialized a positive, charge-conserving checkpoint; no radiation iterations performed')
@@ -874,7 +874,7 @@ def run_auto_plan(plan, emit=None, *, stop_requested=None):
                               reason='Native source/control transition; correction trends restart with subsequent batches')
                     else:
                         history.append(evidence)
-                    _json(journal/'result.json', result)
+                    write_json_report(journal/'result.json', result)
                     event('auto_assessment', attempt=attempt, candidate=evidence['candidate'],
                           counts=evidence['counts']['totals'], checkpoint=evidence['checkpoint'],
                           solver_maximum_changes=[r.get('solver_maximum_change') for r in evidence['records']])
@@ -884,7 +884,7 @@ def run_auto_plan(plan, emit=None, *, stop_requested=None):
                     decision, trail = policies.choose(context('success'))
                     entry['decision'] = decision.summary()
                     entry['policy_evaluations'] = trail
-                _json(journal/'result.json', result)
+                write_json_report(journal/'result.json', result)
                 event('auto_decision', attempt=attempt, decision=decision.summary(), evaluations=trail)
                 if decision.kind == 'converged':
                     if base_phase != 'verify' or not evidence.get('fresh_verified'):
@@ -1003,6 +1003,6 @@ def run_auto_plan(plan, emit=None, *, stop_requested=None):
                     _issue_report(journal, plan, result, native_result)
                 except OSError as exc:
                     result['issue_report_error'] = str(exc)
-            _json(journal/'result.json', result)
+            write_json_report(journal/'result.json', result)
         event('auto_finished', status=result['status'], reason=result.get('reason'), journal=str(journal))
         return result

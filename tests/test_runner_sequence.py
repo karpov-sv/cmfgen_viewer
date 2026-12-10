@@ -88,7 +88,7 @@ def test_sequence_build_is_serializable_and_only_preflights_first_stage(
         built.append((stage, options["fresh_start"]))
         return {**_ready_stage(stage), "model": str(model)}
 
-    monkeypatch.setattr(runner, "_build_requested_stage_plan", build)
+    monkeypatch.setattr(runner, "build_requested_stage_plan", build)
 
     plan = runner.build_sequence_plan(
         model,
@@ -316,7 +316,7 @@ def test_fresh_start_applies_only_to_first_cmfgen_stage(
         observed.append((stage, options["fresh_start"]))
         return _ready_stage(stage)
 
-    monkeypatch.setattr(runner, "_build_requested_stage_plan", build)
+    monkeypatch.setattr(runner, "build_requested_stage_plan", build)
 
     runner._sequence_stage_plan(plan, "test", timeout=None)
     runner._sequence_stage_plan(plan, "main", timeout=None)

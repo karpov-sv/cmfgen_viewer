@@ -389,12 +389,12 @@ def assess(model, run, before, solution_offset, requested, *, hydro_revisions=()
 
 
 def _assess_outputs(model, solution_offset, requested, hydro_revisions, started, *, checkpoint_events=(), before=None):
-    from .runner import _tail
+    from .runner import read_tail
     validate_rvtj_core(model / 'RVTJ', model / 'MODEL_SPEC', finite_all=True)
     restart = inspect_restart(model)
     if restart['mode'] != 'continuation' or restart['errors']:
         raise RunnerError('No usable continuation checkpoint after the attempt')
-    text = latest_main_log(_tail(model / 'OUTGEN', 32 * 1024 * 1024))
+    text = latest_main_log(read_tail(model / 'OUTGEN', 32 * 1024 * 1024))
     records = parse_iteration_records(text)
     if not records:
         raise RunnerError('No native iteration evidence; refusing an automatic restart')
@@ -610,12 +610,12 @@ def convergence_status(evidence, *, historical=False):
 def assess_initialization(model, result, before):
     """A zero-iteration native test establishes a seed, never numerical progress."""
     from .checkpoint_physics import checkpoint_physics
-    from .runner import _tail
+    from .runner import read_tail
     if (result.get('stage') != 'test' or result.get('status') != 'tested' or
             (result.get('initialization') or {}).get('method') != 'LTE' or
             not (result.get('initialization') or {}).get('opacity_seed')):
         raise RunnerError('Unconfirmed zero-iteration LTE opacity seed')
-    text = latest_main_log(_tail(model/'OUTGEN', 32*1024**2))
+    text = latest_main_log(read_tail(model/'OUTGEN', 32*1024**2))
     observed = (result.get('passes') or [{}])[-1].get('startup_observed', {})
     if (observed.get('mode') != 'fresh' or 'LTE assumed for departure coefficients.' not in text or
             'LTE charge consistency:' not in text):

@@ -9,7 +9,7 @@ from .browser import is_model_directory, make_breadcrumb, resolve_path
 from .model_activity import model_workspace_root
 from .model_navigation import model_navigation_context
 from .detached_jobs import stop_after_iteration_job, cancel_job, fingerprint, launch_job, list_jobs, snapshot_job, job_directory, STAGE_LABELS, STATUS_LABELS, STATUS_CLASSES
-from .runner import STAGE_CHOICES, NATIVE_STAGES, _build_requested_stage_plan, build_sequence_plan
+from .runner import STAGE_CHOICES, NATIVE_STAGES, build_requested_stage_plan, build_sequence_plan
 from .runner_config import resolve_runner_config
 from .runner_recipe import RunnerError
 from .view_common import viewer_config, bp
@@ -101,7 +101,7 @@ def runner_plan(config, model, options):
     if options.get("automatic") and options["stages"] not in (["main"], ["main", "flux"]):
         raise RunnerError("Automatic mode supports main or main followed by spectra")
     if len(options["stages"]) == 1:
-        plan = _build_requested_stage_plan(model, options["stages"][0], **kwargs)
+        plan = build_requested_stage_plan(model, options["stages"][0], **kwargs)
     else:
         plan = build_sequence_plan(model, options["stages"], **kwargs)
     if options.get("automatic"):

@@ -6,7 +6,7 @@ lose element abundance. Unknown layouts or incomplete ion tables are refused.
 import os
 import numpy as np
 
-from .checkpoint_health import WORDS_PER_RECORD, _identity, _words
+from .checkpoint_health import WORDS_PER_RECORD, file_identity, read_words
 from .runner_restart import inspect_restart
 from .runner_recipe import RunnerError
 from .runner_validation import rvtj_vector
@@ -55,9 +55,9 @@ def checkpoint_physics(model):
     fd = os.open(model/'SCRTEMP', os.O_RDONLY | os.O_NOFOLLOW)
     with os.fdopen(fd, 'rb') as stream:
         before = os.fstat(stream.fileno())
-        geo = list(_words(stream, start if pointer['writes_rvsig'] else 0, 3*nd, order))
-        pops = np.fromiter(_words(stream, start+(gr if pointer['writes_rvsig'] else 0), nd*nt, order), float).reshape(nd,nt)
-        if _identity(before) != _identity(os.fstat(stream.fileno())) or _identity(before) != _identity((model/'SCRTEMP').lstat()):
+        geo = list(read_words(stream, start if pointer['writes_rvsig'] else 0, 3*nd, order))
+        pops = np.fromiter(read_words(stream, start+(gr if pointer['writes_rvsig'] else 0), nd*nt, order), float).reshape(nd,nt)
+        if file_identity(before) != file_identity(os.fstat(stream.fileno())) or file_identity(before) != file_identity((model/'SCRTEMP').lstat()):
             raise RunnerError('Checkpoint changed during conservation verification')
     error = float(np.max(np.abs(pops[:,:-2] @ charge / pops[:,-2]-1)))
     if not np.isfinite(pops).all() or np.any(pops <= 0) or not np.isfinite(error) or error > 1e-6:

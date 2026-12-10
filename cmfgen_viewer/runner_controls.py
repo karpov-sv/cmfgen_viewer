@@ -11,7 +11,7 @@ def _value(rows, key):
     return matches[0]['value'] if len(matches) == 1 else None
 
 
-def _patch(text, values, *, key_spellings=None):
+def patch_control_text(text, values, *, key_spellings=None):
     rows = control_occurrences(text)
     lines = text.splitlines(keepends=True)
     for key, value in values.items():
@@ -72,7 +72,7 @@ class TemporaryControl:
                               ', '.join(f'[{key}]' for key in sorted(conflicts)) +
                               '; preserving external edits')
         self.external_edits |= current != self.effective
-        rendered = _patch((current if current is not None else seed or b'').decode('utf-8'), values).encode('utf-8')
+        rendered = patch_control_text((current if current is not None else seed or b'').decode('utf-8'), values).encode('utf-8')
         self.writer(self.path, rendered, self.info.st_mode if self.info else 0o644)
         self.effective = rendered
         self.owned.update(values)
@@ -102,7 +102,7 @@ class TemporaryControl:
                 conflicts.append(f'{self.path.name}: [{key}] changed during execution; preserving external edit')
             else:
                 values[key] = _value(original, key)
-        restored = _patch(text, values).encode('utf-8')
+        restored = patch_control_text(text, values).encode('utf-8')
         if restored != current:
             self.writer(self.path, restored, self.path.stat().st_mode)
         return conflicts

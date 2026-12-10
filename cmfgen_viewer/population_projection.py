@@ -15,7 +15,7 @@ import tempfile
 
 import numpy as np
 
-from .checkpoint_health import RECORD_BYTES, WORDS_PER_RECORD, MAX_RECOVERY_CHECKPOINT_BYTES, _words
+from .checkpoint_health import RECORD_BYTES, WORDS_PER_RECORD, MAX_RECOVERY_CHECKPOINT_BYTES, read_words
 from .checkpoint_physics import (
     ABUNDANCE_TOLERANCE, checkpoint_physics, compare_physics, nominal_abundance_reference,
 )
@@ -39,7 +39,7 @@ def _digest(path):
     return h.hexdigest()
 
 
-def _state(model):
+def read_scrtemp_state(model):
     path = model/'SCRTEMP'
     if path.stat().st_size > MAX_RECOVERY_CHECKPOINT_BYTES:
         raise RunnerError('Population recovery supports checkpoints up to 2 GiB')
@@ -54,7 +54,7 @@ def _state(model):
     population_start = start+(gr if pointer['writes_rvsig'] else 0)
     order = '<' if h['byte_order'] == 'little' else '>'
     with path.open('rb') as stream:
-        pops = np.fromiter(_words(stream, population_start, nd*nt, order), float).reshape(nd, nt)
+        pops = np.fromiter(read_words(stream, population_start, nd*nt, order), float).reshape(nd, nt)
     ions = []
     for line in (model/'MODEL').read_text().splitlines():
         row = line.split()
@@ -143,7 +143,7 @@ def _candidate(state, depth, *, for_cycle=False):
 
 def propose_projection(model, depth):
     """Read-only proposal; thresholds identify a trial, never convergence."""
-    state = _state(model)
+    state = read_scrtemp_state(model)
     candidate = _candidate(state, depth)
     if candidate is None:
         return None
@@ -168,7 +168,7 @@ def apply_projection(model, proposal):
                       ('MODEL_SPEC', 'model_spec_sha256')]:
         if _digest(model/name) != proposal.get(key):
             raise RunnerError('Localized population projection baseline changed: '+name)
-    state = _state(model)
+    state = read_scrtemp_state(model)
     if state[-1] != proposal['checkpoint_snapshot'] or state[1] != proposal['pointer']:
         raise RunnerError('Localized population projection checkpoint changed after diagnosis')
     cycle = proposal.get('cycle_evidence')
@@ -274,7 +274,7 @@ def _projection_response(ctx, proposal, observed, attempts, *, settling=False):
     from .auto_policies import VerificationPending
     if settling and len(attempts) >= 2:
         raise RunnerError('Localized population settling exceeded two bounded batches')
-    state = _state(ctx.model)
+    state = read_scrtemp_state(ctx.model)
     baseline = proposal['physical_baseline']
     reference = proposal.get('abundance_reference')
     if reference is not None:
@@ -453,7 +453,7 @@ def localized_population_projection(ctx):
     try:
         # Locate the binary outlier independently of the global correction
         # maximum. Weaker peaks require the stronger raw cycle diagnosis.
-        state = _state(ctx.model)
+        state = read_scrtemp_state(ctx.model)
         depths = range(2, state[2].shape[0])
         selected = [match[0] for d in depths if (match := _candidate(state, d)) is not None]
         if not selected and len(full) >= 3:

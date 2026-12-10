@@ -12,8 +12,8 @@ import tempfile
 import numpy as np
 
 from . import bounded_ng
-from .population_projection import _state
-from .checkpoint_health import _words, WORDS_PER_RECORD, RECORD_BYTES
+from .population_projection import read_scrtemp_state
+from .checkpoint_health import read_words, WORDS_PER_RECORD, RECORD_BYTES
 from .checkpoint_physics import compare_physics
 from .runner_recipe import RunnerError, snapshot
 from .auto_diagnostics import control_value
@@ -163,7 +163,7 @@ def compute(model, *, secant=False):
     model = Path(model)
     try:
         with np.errstate(over='raise', invalid='raise', divide='raise'):
-            affine = bounded_ng._compute(model, temperature_direction_required=False)
+            affine = bounded_ng.compute_bounded_ng(model, temperature_direction_required=False)
     except ArithmeticError as exc:
         raise RunnerError('Unrepresentable native Ng diagnostic') from exc
     if affine is None or affine[2]['alpha'] > 1/16:
@@ -180,8 +180,8 @@ def compute(model, *, secant=False):
     with (model/'SCRTEMP').open('rb') as stream:
         for rec in range(pointer['record'], pointer['record']-4, -1):
             base = max(2, gr)+(rec-1)*(pr+gr)
-            geo = np.fromiter(_words(stream, base, 3*nd, state[7]), float).reshape(3, nd)
-            pops = np.fromiter(_words(stream, base+gr, nt*nd, state[7]), float).reshape(nd, nt)
+            geo = np.fromiter(read_words(stream, base, 3*nd, state[7]), float).reshape(3, nd)
+            pops = np.fromiter(read_words(stream, base+gr, nt*nd, state[7]), float).reshape(nd, nt)
             history.append(np.concatenate([pops, geo.T[:,:2], geo.T[:,2:]+1], axis=1))
     history = np.array(history)
     if not np.array_equal(history[0,:,:nt], state[2]) or snapshot(model/'SCRTEMP') != state[-1]:
@@ -247,7 +247,7 @@ def apply(model, proposal):
         os.replace(temporary, model/'SCRTEMP')
     finally:
         temporary.unlink(missing_ok=True)
-    actual = _state(model)
+    actual = read_scrtemp_state(model)
     if (actual[1] != state[1] or actual[0]['geometry'] != state[0]['geometry'] or
             not np.array_equal(actual[2], new)):
         raise RunnerError('Global Ng publication audit failed')

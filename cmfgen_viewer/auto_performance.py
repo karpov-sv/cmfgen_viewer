@@ -6,7 +6,7 @@ from .auto_hydro import enabled, guard_measurements
 from .runner_recipe import RunnerError
 
 
-def _metrics(evidence):
+def solver_change_metrics(evidence):
     values = [[r.get(k) for k in ('solver_maximum_change', 'maximum_increase_percent',
                                 'maximum_decrease_percent')] for r in evidence['records']]
     if not values or not all(isinstance(v, (int, float)) and math.isfinite(v) and v >= 0
@@ -26,7 +26,7 @@ def _counts_ok(current, previous, *, significant=False):
                 if float(k.removesuffix('%')) >= epsilon))
 
 
-def _thermal_complete(evidence):
+def thermal_steps_complete(evidence):
     rows = evidence.get('raw_temperature_steps', [])
     return len(rows) >= 2 and all(len(v) == evidence['counts']['nd'] and
         all(isinstance(x, (float, int)) and math.isfinite(x) for x in v) for v in rows)
@@ -44,7 +44,7 @@ def _baseline(ctx, *, reuse=False):
         return None
     history = ctx.history[-batches:]
     if any(e.get('hydro_revisions') or e.get('ng_accelerations') or len(e['records']) < 2 or
-           e['full_iterations'] != e['iterations'] or not _thermal_complete(e) for e in history):
+           e['full_iterations'] != e['iterations'] or not thermal_steps_complete(e) for e in history):
         return None
     counts_improving = all(_counts_ok(b, a, significant=reuse)
                            for a, b in zip(history, history[1:]))
@@ -52,7 +52,7 @@ def _baseline(ctx, *, reuse=False):
     if oscillating_region({**ctx.evidence, 'raw_temperature_steps': thermal}, ctx.history, localized_only=False):
         return None
     try:
-        metrics = [_metrics(e) for e in history]
+        metrics = [solver_change_metrics(e) for e in history]
     except ValueError:
         return None
     values = [m[-1] for m in metrics]
@@ -64,17 +64,17 @@ def _baseline(ctx, *, reuse=False):
         # The deep thermal tail can be healthy while relative corrections of
         # trace ions barely move. Test computational savings separately from
         # extrapolation; require six ordinary observations of this regime.
-        from .auto_ng import _full, _slow_thermal_tail
+        from .auto_ng import has_full_iterations, slow_thermal_tail
         from .auto_hydro import structure_fixed
         history = ctx.history[-3:]
         rows = [r for e in history for r in e['records']][-6:]
         try:
-            flat_metrics = _metrics({'records': rows})
+            flat_metrics = solver_change_metrics({'records': rows})
         except ValueError:
             return None
         counters = [r.get('global_iteration') for r in rows]
         complete_thermal = [v for e in history for v in e.get('raw_temperature_steps', [])][-6:]
-        slow = (all(_full(e) for e in history) and structure_fixed(ctx.model) and
+        slow = (all(has_full_iterations(e) for e in history) and structure_fixed(ctx.model) and
                 all(a['counts']['nd'] == b['counts']['nd'] and
                     a['counts']['nt'] == b['counts']['nt'] and
                     a['counts']['totals'].keys() == b['counts']['totals'].keys()
@@ -86,7 +86,7 @@ def _baseline(ctx, *, reuse=False):
                 not oscillating_region({**ctx.evidence, 'raw_temperature_steps': complete_thermal},
                                        ctx.history, localized_only=False) and
                 .9 <= flat_metrics[-1]/flat_metrics[0] <= 1.01 and
-                max(flat_metrics)/min(flat_metrics) <= 1.1 and _slow_thermal_tail(rows))
+                max(flat_metrics)/min(flat_metrics) <= 1.1 and slow_thermal_tail(rows))
     if not (improving or slow):
         return None
     try:
@@ -103,12 +103,12 @@ def _baseline(ctx, *, reuse=False):
                 physical=physical, guard=guard,
                 temperature_steps=thermal[-3:])
     if slow:
-        from .auto_ng import _energy
+        from .auto_ng import radiative_equilibrium_residual
         deviation = max(abs(guard['luminosity_min']-1), abs(guard['luminosity_max']-1))
         if guard.get('inner_tau_ross', 0) < 50 or deviation < .02:
             return None
         try:
-            energy = _energy(ctx.model, ctx.evidence['counts']['nd'])
+            energy = radiative_equilibrium_residual(ctx.model, ctx.evidence['counts']['nd'])
         except (OSError, ValueError):
             return None
         if energy <= 0:
@@ -127,12 +127,12 @@ def _validate(ctx, baseline, *, reuse):
         if (e['hydro_revisions'] or e.get('ng_accelerations') or e.get('checkpoint_updates') or
                 e.get('source_changed') or e['full_iterations'] != e['iterations'] or len(e['records']) != 2):
             raise RunnerError('Trial needs exactly two full variable-temperature solves without grid/Ng revisions')
-        if not _thermal_complete(e):
+        if not thermal_steps_complete(e):
             raise RunnerError('Trial lacks complete temperature-request vectors')
         computed = [r.get('ba_computed') for r in e['records']]
         if computed != ([True, False] if reuse else [True, True]):
             raise RunnerError('Trial did not demonstrate the requested fresh/reused matrix schedule')
-        metrics = _metrics(e)
+        metrics = solver_change_metrics(e)
         metric = metrics[-1]
         slow = reuse and baseline.get('slow_thermal_tail', False)
         if slow and (any(r.get('temperature_fixed') or r.get('lambda_iteration') or
@@ -157,10 +157,10 @@ def _validate(ctx, baseline, *, reuse):
             raise RunnerError('Trial degraded the normalized luminosity profile')
         physics = compare_physics(baseline['physical'], checkpoint_physics(ctx.model))
         if slow:
-            from .auto_ng import _energy
+            from .auto_ng import radiative_equilibrium_residual
             old_deviation = max(abs(old['luminosity_min']-1), abs(old['luminosity_max']-1))
             deviation = max(abs(guard['luminosity_min']-1), abs(guard['luminosity_max']-1))
-            if (_energy(ctx.model, e['counts']['nd']) > .999*baseline['energy'] or
+            if (radiative_equilibrium_residual(ctx.model, e['counts']['nd']) > .999*baseline['energy'] or
                     deviation > .999*old_deviation):
                 raise RunnerError('BA reuse did not retain thermal progress in the slow tail')
     except (ImportError, OSError, ValueError) as exc:

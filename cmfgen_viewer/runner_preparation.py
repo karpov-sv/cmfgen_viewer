@@ -69,7 +69,7 @@ def build_preparation_plan(model: Path, *, template_root: Path | None = None) ->
 
 def run_preparation_plan(plan: dict, emit=None) -> dict:
     # Import only at execution time to avoid a circular runner dependency.
-    from .runner import _json
+    from .runner import write_json_report
 
     if not plan["ready"]:
         raise RunnerError("Preflight failed: " + "; ".join(plan["errors"]))
@@ -81,7 +81,7 @@ def run_preparation_plan(plan: dict, emit=None) -> dict:
     run_id = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ") + "-" + uuid.uuid4().hex[:8]
     journal = root / run_id
     mkdir_readable(journal)
-    _json(journal / "plan.json", plan)
+    write_json_report(journal / "plan.json", plan)
     record = {"id": "prepare-lte", "status": "running", "problems": []}
     result = {
         "run_id": run_id, "stage": "prepare-lte", "status": "running",
@@ -97,7 +97,7 @@ def run_preparation_plan(plan: dict, emit=None) -> dict:
         if emit:
             emit(item)
 
-    _json(journal / "result.json", result)
+    write_json_report(journal / "result.json", result)
     event("stage_started", stage="prepare-lte")
     try:
         prepared = prepare_lte_hydro_workspace(
@@ -117,7 +117,7 @@ def run_preparation_plan(plan: dict, emit=None) -> dict:
         record["status"] = result["status"] = "runner_error"
         record["problems"] = [f"{type(exc).__name__}: {exc}"]
     result["finished_at"] = datetime.now(timezone.utc).isoformat()
-    _json(journal / "result.json", result)
+    write_json_report(journal / "result.json", result)
     event("stage_finished", stage="prepare-lte", status=result["status"], problems=record["problems"])
     event("run_finished", stage="prepare-lte", status=result["status"], journal=str(journal))
     return result

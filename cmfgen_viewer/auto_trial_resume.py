@@ -58,15 +58,15 @@ def _candidate(model, name):
 
 
 def save_pair(model, plan, state, pair, evidence, journal, action):
-    from .runner import _json
-    from .runner_auto import _capture, RECOVERY_NAMES
+    from .runner import write_json_report
+    from .runner_auto import capture_recovery, RECOVERY_NAMES
     from .workflow_permissions import copy_readable
     if pair not in (1, 2) or evidence['checkpoint'] != state['baseline']['checkpoint']+2*pair:
         raise RunnerError('Only fully validated intermediate pairs can be saved')
     folder = journal/'trial-resume'
     folder.mkdir(exist_ok=True)
     previous = state.get('candidate')
-    candidate = _capture(model, folder)
+    candidate = capture_recovery(model, folder)
     for name in EXTRA:
         copy_readable(model/name, candidate/name)
     hashes = {name: auto_history.digest(candidate/name) for name in (*RECOVERY_NAMES, *EXTRA)}
@@ -76,7 +76,7 @@ def save_pair(model, plan, state, pair, evidence, journal, action):
              'pair_owner': str(journal.relative_to(model)),
              'owner_action': str(Path(action['directory']).relative_to(model)),
              'evidence': evidence}
-    _json(model/'.cmfgen-runs'/NAME, value)
+    write_json_report(model/'.cmfgen-runs'/NAME, value)
     # Publish before reclaiming the old snapshot; cancellation always retains
     # either the old complete pair or the new complete pair.
     if previous and previous != value['candidate']:
@@ -93,7 +93,7 @@ def load(model, plan):
     try:
         if plan.get('fresh_start') or plan.get('initialization'):
             raise RunnerError('Fresh initialization cannot resume a provisional trial')
-        value = auto_history._read(model/'.cmfgen-runs'/NAME)
+        value = auto_history.read_accepted_result(model/'.cmfgen-runs'/NAME)
         if (value.get('version') != 1 or value.get('policy_id') != 'global_ng' or
                 type(value.get('policy_version')) is not int or
                 value.get('policy_version') != _policy_version() or
@@ -102,21 +102,21 @@ def load(model, plan):
             raise RunnerError('No supported provisional trial remains within its resume limit')
         if set(value.get('baseline_diagnostics', {})) != set(EXTRA):
             raise RunnerError('Incomplete accepted diagnostic manifest')
-        from .auto_ng import _full
+        from .auto_ng import has_full_iterations
         evidence = value['evidence']
         end = value['baseline']['checkpoint']+2*value['completed_pairs']
-        if (not _full(evidence) or evidence['checkpoint'] != end or
+        if (not has_full_iterations(evidence) or evidence['checkpoint'] != end or
                 [r['global_iteration'] for r in evidence['records']] != [end-1, end]):
             raise RunnerError('The saved pair lacks consecutive full verification evidence')
         owner = _path(model, value['owner'])
-        old = auto_history._read(owner/'result.json')
+        old = auto_history.read_accepted_result(owner/'result.json')
         action_path = _path(model, value['owner_action'])
-        action = auto_history._read(action_path/'action.json')
+        action = auto_history.read_accepted_result(action_path/'action.json')
         if (old.get('status') not in {'cancelled', 'timeout', 'stopped'} or old.get('recovery_error') or
                 action_path.parent != owner or action.get('policy_id') != 'global_ng' or
                 action.get('evidence') != value['baseline'] or action.get('trial_outcome') != 'aborted'):
             raise RunnerError('Only safely interrupted, rolled-back trials can resume')
-        pair_owner = auto_history._read(_path(model, value['pair_owner'])/'result.json')
+        pair_owner = auto_history.read_accepted_result(_path(model, value['pair_owner'])/'result.json')
         if not any(a.get('status') == 'succeeded' and a.get('evidence') == evidence and
                    a.get('global_ng_check', {}).get('pair') == value['completed_pairs']
                    for a in pair_owner.get('attempts', [])):
@@ -144,8 +144,8 @@ def load(model, plan):
 
 def activate(model, plan, value, journal, *, action_directory):
     """Restore the saved pair; caller already retained the conservative baseline."""
-    from .runner import _json, _publish
-    from .runner_auto import _restore
+    from .runner import write_json_report, publish_product
+    from .runner_auto import restore_recovery
     from .workflow_permissions import mkdir_readable
     from .auto_ng import trial_decision
     candidate = _candidate(model, value['candidate'])
@@ -160,22 +160,22 @@ def activate(model, plan, value, journal, *, action_directory):
               'resumed_from': value['owner'], 'completed_pairs': value['completed_pairs']}
     # Register ownership before publishing any checkpoint byte. The controller's
     # final rollback covers interruption during restoration as well.
-    _json(action_dir/'action.json', record)
+    write_json_report(action_dir/'action.json', record)
     updated = {**value, 'resumes': value['resumes']+1, 'owner': str(journal.relative_to(model)),
                'owner_action': str(action_dir.relative_to(model))}
-    _json(model/'.cmfgen-runs'/NAME, updated)
-    _restore(model, candidate, report_directory=journal)
+    write_json_report(model/'.cmfgen-runs'/NAME, updated)
+    restore_recovery(model, candidate, report_directory=journal)
     for name in EXTRA:
-        _publish(candidate/name, model/name)
+        publish_product(candidate/name, model/name)
     if auto_history.identity(model, plan) != value['candidate_identity']:
         raise RunnerError('Restored provisional pair identity does not match its saved state')
     record['status'] = 'applied'
-    _json(action_dir/'action.json', record)
+    write_json_report(action_dir/'action.json', record)
     return decision, record, updated
 
 
 def restore_diagnostics(model, state):
-    from .runner import _publish
+    from .runner import publish_product
     if set(state['baseline_diagnostics']) != set(EXTRA):
         raise RunnerError('Invalid accepted diagnostic file names')
     folder = _path(model, state['baseline_folder'])
@@ -183,7 +183,7 @@ def restore_diagnostics(model, state):
         source = folder/('baseline-'+name)
         if auto_history.digest(source) != expected:
             raise RunnerError('Cannot restore changed baseline diagnostics')
-        _publish(source, model/name)
+        publish_product(source, model/name)
 
 
 def retire(model):
@@ -191,7 +191,7 @@ def retire(model):
     if path.is_symlink():
         raise RunnerError('Unsafe provisional trial pointer')
     if path.exists():
-        value = auto_history._read(path)
+        value = auto_history.read_accepted_result(path)
         candidate = _candidate(model, value['candidate'])
         path.unlink()
         if candidate.exists():

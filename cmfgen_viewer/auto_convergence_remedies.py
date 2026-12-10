@@ -116,8 +116,8 @@ def population_relaxation(ctx):
 
 
 def stalled_transfer_refinement(ctx):
-    from .auto_policies import Decision, RecoveryStep, _stall, stall_window
-    stalled = _stall(ctx)
+    from .auto_policies import Decision, RecoveryStep, stall_decision, stall_window
+    stalled = stall_decision(ctx)
     if stalled is None or stalled.kind != 'stop':
         return None
     if any(control_value(ctx.model, 'VADAT', key, 'F').upper().strip('.') in {'T', 'TRUE'}

@@ -19,7 +19,7 @@ def main(directory, descriptor):
     expected = (model / model_activity.RUN_LOCK_NAME).stat()
     if (info.st_dev, info.st_ino) != (expected.st_dev, expected.st_ino):
         raise ValueError("Invalid runner reservation")
-    model_activity._OWNED_RUN_MODEL = model.resolve()
+    model_activity.claim_owned_run_model(model)
     state = {"status": "starting", "stage": request["stages"][0], "progress": {}}
 
     def stop(*_):

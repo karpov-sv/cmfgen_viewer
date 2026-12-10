@@ -231,7 +231,7 @@ def native_updates(model, text, before, *, fresh_start=False, process_text='', i
 
 def guard_measurements(model, before, *, require_positive=True):
     """Require fresh, complete, finite luminosity and optical-depth profiles."""
-    from .runner import _tail
+    from .runner import read_tail
     nd = int(number(model, 'MODEL_SPEC', 'ND'))
     for name in ('OBSFLUX', 'MEANOPAC'):
         path = model/name
@@ -239,7 +239,7 @@ def guard_measurements(model, before, *, require_positive=True):
         unchanged = all(current.get(k) == old.get(k) for k in ('exists', 'size', 'mtime_ns', 'sha256'))
         if not path.is_file() or unchanged:
             raise RunnerError(f'No fresh {name} for hydro recovery')
-    obs = _tail(model/'OBSFLUX', 8*1024*1024)
+    obs = read_tail(model/'OBSFLUX', 8*1024*1024)
     headers = list(re.finditer(r'^\s*Normalized luminosity check \(normalized by L\[ND\]\)[^\n]*\n', obs, re.M))
     if not headers:
         raise RunnerError('Missing stellar normalized luminosity profile')
@@ -254,7 +254,7 @@ def guard_measurements(model, before, *, require_positive=True):
     if (len(luminosity) != nd or any(not math.isfinite(v) for v in luminosity) or
             (require_positive and min(luminosity) <= 0)):
         raise RunnerError('Incomplete/invalid normalized luminosity profile')
-    mean = _tail(model/'MEANOPAC', 4*1024*1024)
+    mean = read_tail(model/'MEANOPAC', 4*1024*1024)
     if not mean.splitlines() or 'Tau(Ross)' not in mean.splitlines()[0]:
         raise RunnerError('Unrecognized MEANOPAC optical depths')
     tau = []
@@ -273,7 +273,7 @@ def guard_measurements(model, before, *, require_positive=True):
 
 def bridge_evidence(model, native, result, before):
     """Restrict bypass to a guard stop immediately before a scheduled revision."""
-    from .runner import _tail
+    from .runner import read_tail
     passes = result.get('passes', [])
     codes = {f['code'] for p in passes for f in p.get('diagnostic_findings', [])
              if f.get('severity') == 'error'}
@@ -289,7 +289,7 @@ def bridge_evidence(model, native, result, before):
     if (restart['mode'] != 'continuation' or restart['pointer']['iterations'] < 1 or
             passes[-1].get('startup_observed', {}).get('mode') != 'continuation'):
         raise RunnerError('Hydro recovery requires a previously reviewed continuation checkpoint')
-    records = parse_iteration_records(latest_main_log(_tail(model/'OUTGEN', 32*1024*1024)))
+    records = parse_iteration_records(latest_main_log(read_tail(model/'OUTGEN', 32*1024*1024)))
     iteration = restart['pointer']['iterations'] + 1
     if (len(records) != 1 or records[0]['global_iteration'] != iteration or
             'solver_maximum_change' in records[0]):
@@ -334,7 +334,7 @@ def startup_hydro_evidence(model, native, result, before):
     from .pop_initialization import POP_MARKER
     from .checkpoint_physics import checkpoint_physics
     from .auto_recovery import repaired_runtime
-    from .runner import _tail
+    from .runner import read_tail
     passes = result.get('passes', [])
     codes = {f['code'] for p in passes for f in p.get('diagnostic_findings', [])
              if f.get('severity') == 'error'}
@@ -356,7 +356,7 @@ def startup_hydro_evidence(model, native, result, before):
         raise RunnerError('Startup hydro recovery is established only for variable-T full POP startup')
     if not repaired_runtime(native):
         raise RunnerError('Startup hydro recovery requires a supported dated CMFGEN patch revision')
-    text = latest_main_log(_tail(model/'OUTGEN', 32*1024*1024))
+    text = latest_main_log(read_tail(model/'OUTGEN', 32*1024*1024))
     if re.search(r'SIG(?:SEGV|FPE|ILL|ABRT)|Fortran runtime error|segmentation fault',
                  text+'\n'+passes[0].get('diagnostic_tail', ''), re.I):
         raise RunnerError('Startup guard stop includes another native failure')
