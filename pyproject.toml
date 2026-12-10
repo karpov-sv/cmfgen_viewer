@@ -26,5 +26,3 @@ ignore = ["E701", "E702"]
 # Fixtures imported from shared test modules are then requested as arguments,
 # so the imports look unused and the arguments look like redefinitions.
 "tests/**" = ["F401", "F811"]
-# Route modules are imported for their side effects; helpers are re-exported.
-"cmfgen_viewer/views.py" = ["F401"]
