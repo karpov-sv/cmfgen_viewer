@@ -14,6 +14,31 @@ from .control_files import control_occurrences
 from .formats.tokens import parse_float_token
 
 
+SOURCE_FLOOR_MARKER = 'CMFGEN diagnostic: SRCE_CHK nonpositive opacity floor'
+
+
+def source_floor_measurements(text):
+    """Parse one contiguous native report; never combine separate failures."""
+    reports = list(re.finditer(re.escape(SOURCE_FLOOR_MARKER), text))
+    if not reports:
+        return None
+    block = '\n'.join(text[reports[-1].end():].splitlines()[:4])
+    fields = re.findall(r'\b([A-Z_]+)\s*=\s*(\S+)', block)
+    values = {}
+    for key, token in fields:
+        value = parse_float_token(token)
+        if key in values or value is None or not math.isfinite(value):
+            return None
+        values[key] = value
+    required = {'ITERATION','DEPTH','FREQUENCY','CHI','CHI_CONT','CHI_NOSCAT',
+                'ETA','ETA_CONT','CHI_SCAT'}
+    if set(values) != required:
+        return None
+    if any(values[key] < 1 or not values[key].is_integer() for key in ('ITERATION','DEPTH')):
+        return None
+    return values
+
+
 def latest_main_log(text: str) -> str:
     """Discard older invocations in native or wrapper logs that were appended."""
     starts = list(re.finditer(r"^\s*Model started (?:on|at):", text, re.MULTILINE | re.IGNORECASE))
@@ -106,7 +131,6 @@ def analyze_main_diagnostics(
                             'Do not bypass this error, automatically rewind, or reseed a continuation with LTE/POP.'],
             'links': [path for path in ('POINT1', 'POINT2', 'MODEL', 'RVTJ') if (model / path).is_file()],
         })
-    from .opacity_recovery import SOURCE_FLOOR_MARKER, source_floor_measurements
     floor_reports = [(name, source_floor_measurements(text)) for name, text in sources.items()
                      if SOURCE_FLOOR_MARKER in text]
     if floor_reports:

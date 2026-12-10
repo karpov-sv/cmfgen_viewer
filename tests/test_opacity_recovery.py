@@ -6,7 +6,7 @@ import pytest
 from test_runner_auto import auto_workspace
 from test_auto_recovery import population_workspace
 from cmfgen_viewer.native_diagnostics import analyze_main_diagnostics
-from cmfgen_viewer.opacity_recovery import SOURCE_FLOOR_MARKER, source_floor_measurements
+from cmfgen_viewer.native_diagnostics import SOURCE_FLOOR_MARKER, source_floor_measurements
 from cmfgen_viewer.auto_policies import Context, choose
 from cmfgen_viewer.auto_diagnostics import control_value
 from cmfgen_viewer.runner import run_plan
