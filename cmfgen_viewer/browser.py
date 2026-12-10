@@ -5,6 +5,8 @@ import mimetypes
 from pathlib import Path
 import re
 
+from .core.paths import resolve_path
+from .model_detection import is_model_context_path
 from .parsers import parse_known_file
 from .syntax import highlight_text, syntax_css
 
@@ -256,29 +258,6 @@ TEXT_EXTENSIONS = {
 
 MAX_TEXT_PREVIEW_BYTES = 512 * 1024
 
-# MODEL_SPEC identifies the run configuration, while one of these files confirms
-# that the directory is a concrete CMFGEN run rather than a generic input folder.
-MODEL_PRIMARY_MARKERS = {"MODEL_SPEC"}
-MODEL_SECONDARY_MARKERS = {"VADAT", "RVTJ", "MODEL", "IN_ITS"}
-
-
-def resolve_path(basepath: str, relpath: str = "") -> Path:
-    base = Path(basepath).expanduser().resolve()
-    rel = Path(relpath)
-
-    # Keep URL-supplied paths lexical and safe:
-    # - reject absolute targets
-    # - reject any path traversal segments
-    # This still allows browsing symlink directories that are listed under base.
-    if rel.is_absolute() or any(part == ".." for part in rel.parts):
-        raise FileNotFoundError(relpath)
-
-    clean_parts = [part for part in rel.parts if part not in ("", ".")]
-    target = base.joinpath(*clean_parts)
-    if not target.exists():
-        raise FileNotFoundError(relpath)
-    return target
-
 
 def make_breadcrumb(path: str, base_name: str = "ROOT") -> list[dict[str, str | None]]:
     parts = [part for part in Path(path).parts if part not in ("", ".")]
@@ -307,43 +286,6 @@ def _is_in_model_dir(relpath: str) -> bool:
         return False
     for part in parts[:-1]:
         if part.startswith("model") and part != "models":
-            return True
-    return False
-
-
-def is_model_directory(path: str | Path) -> bool:
-    """Return whether *path* itself contains the markers for a CMFGEN model."""
-    directory = Path(path).expanduser()
-    if not directory.is_dir():
-        return False
-    try:
-        names = {entry.name.upper() for entry in directory.iterdir()}
-    except OSError:
-        return False
-    return MODEL_PRIMARY_MARKERS <= names and bool(MODEL_SECONDARY_MARKERS & names)
-
-
-def is_model_context_path(relpath: str) -> bool:
-    """
-    Return True when the path is in a concrete model folder.
-
-    Keep supporting the conventional ``model*`` directory names, but also detect
-    existing CMFGEN run directories from their characteristic files.  The latter
-    supports run IDs such as ``CMF1770005901JULIKAS3`` and their subdirectories.
-    """
-    parts = [part.lower() for part in Path(relpath).parts if part not in ("", ".")]
-    for part in parts:
-        if part.startswith("model") and part != "models":
-            return True
-
-    path = Path(relpath).expanduser()
-    if not path.exists():
-        return False
-    if path.is_file():
-        path = path.parent
-
-    for directory in (path, *path.parents):
-        if is_model_directory(directory):
             return True
     return False
 

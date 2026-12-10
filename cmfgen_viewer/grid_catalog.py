@@ -12,7 +12,7 @@ import time
 from functools import lru_cache
 from pathlib import Path
 
-from .browser import resolve_path
+from .core.paths import resolve_path
 from .grid_config import (
     GRID_FIT_SOURCE_BOSZ,
     GRID_FIT_SOURCE_POWR,

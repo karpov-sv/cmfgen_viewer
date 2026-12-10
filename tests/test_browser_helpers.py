@@ -4,7 +4,8 @@ from pathlib import Path
 
 import pytest
 
-from cmfgen_viewer import browser
+from cmfgen_viewer import browser, model_detection
+from cmfgen_viewer.core import paths
 
 
 def _write_file(path: Path, contents: str) -> None:
@@ -14,15 +15,15 @@ def _write_file(path: Path, contents: str) -> None:
 def test_resolve_path_accepts_safe_relative_targets(tmp_path: Path) -> None:
     nested = tmp_path / "nested"
     nested.mkdir()
-    resolved = browser.resolve_path(str(tmp_path), "nested")
+    resolved = paths.resolve_path(str(tmp_path), "nested")
     assert resolved == nested.resolve()
 
 
 def test_resolve_path_rejects_absolute_and_parent_escape(tmp_path: Path) -> None:
     with pytest.raises(FileNotFoundError):
-        browser.resolve_path(str(tmp_path), "/etc/passwd")
+        paths.resolve_path(str(tmp_path), "/etc/passwd")
     with pytest.raises(FileNotFoundError):
-        browser.resolve_path(str(tmp_path), "../outside")
+        paths.resolve_path(str(tmp_path), "../outside")
 
 
 def test_classify_cmfgen_role_covers_key_categories() -> None:
@@ -69,10 +70,10 @@ def test_model_context_detects_cmfgen_markers_without_model_prefix(tmp_path: Pat
     obs = model / "obs"
     obs.mkdir()
 
-    assert browser.is_model_context_path(str(model))
-    assert browser.is_model_context_path(str(obs))
-    assert browser.is_model_directory(model)
-    assert not browser.is_model_directory(obs)
+    assert model_detection.is_model_context_path(str(model))
+    assert model_detection.is_model_context_path(str(obs))
+    assert model_detection.is_model_directory(model)
+    assert not model_detection.is_model_directory(obs)
 
 
 def test_marker_detected_model_assigns_script_role(tmp_path: Path) -> None:
@@ -92,7 +93,7 @@ def test_model_context_does_not_accept_model_spec_alone(tmp_path: Path) -> None:
     candidate.mkdir()
     _write_file(candidate / "MODEL_SPEC", "settings")
 
-    assert not browser.is_model_context_path(str(candidate))
+    assert not model_detection.is_model_context_path(str(candidate))
 
 
 def test_make_breadcrumb_marks_only_last_item_as_current() -> None:

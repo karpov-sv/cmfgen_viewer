@@ -5,7 +5,8 @@ from __future__ import annotations
 from .native_version import output_revision
 from pathlib import Path
 
-from .browser import is_model_directory, resolve_path
+from .core.paths import resolve_path
+from .model_detection import is_model_directory
 from .model_convergence import inspect_model_convergence
 from .model_editor import model_inputs_modified_since_solution
 from .model_preflight import inspect_model_preflight

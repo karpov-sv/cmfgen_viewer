@@ -2,7 +2,8 @@
 
 from pathlib import Path
 
-from .browser import is_model_directory, resolve_path
+from .core.paths import resolve_path
+from .model_detection import is_model_directory
 from .model_staging import is_sn_model_directory
 from .spectrum_io import discover_final_spectrum_files
 

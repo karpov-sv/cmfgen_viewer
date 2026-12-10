@@ -9,7 +9,7 @@ from threading import Thread
 
 from flask import abort, jsonify, redirect, render_template, request, url_for
 
-from .browser import resolve_path
+from .core.paths import resolve_path
 from .fit_regions import format_fit_regions, parse_fit_regions, validate_fit_region_samples
 from .grid_catalog import discover_grid_fit_candidates, imported_grid_resolution_note
 from .grid_config import (

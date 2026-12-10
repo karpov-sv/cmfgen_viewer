@@ -7,7 +7,8 @@ from pathlib import Path
 
 from flask import abort, jsonify, render_template, request
 
-from .browser import make_breadcrumb, resolve_path
+from .browser import make_breadcrumb
+from .core.paths import resolve_path
 from .model_metadata import build_model_summary_sections, read_model
 from .observed_spectrum import (
     is_valid_upload_token,

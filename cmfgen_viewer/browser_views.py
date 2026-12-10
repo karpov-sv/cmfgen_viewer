@@ -14,14 +14,9 @@ from flask import (
     url_for,
 )
 
-from .browser import (
-    describe_file,
-    is_model_context_path,
-    is_model_directory,
-    list_directory,
-    make_breadcrumb,
-    resolve_path,
-)
+from .browser import describe_file, list_directory, make_breadcrumb
+from .core.paths import resolve_path
+from .model_detection import is_model_context_path, is_model_directory
 from .documentation import discover_docs as _discover_docs
 from .documentation import render_document
 from .model_editor import find_editable_model_file, model_inputs_modified_since_solution

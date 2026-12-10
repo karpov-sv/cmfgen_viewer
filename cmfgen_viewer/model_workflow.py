@@ -21,7 +21,8 @@ from .lte_cleanup import (
     validate_lte_cleanup,
 )
 from .recovery_files import compact_recovery
-from .browser import is_model_directory, resolve_path
+from .core.paths import resolve_path
+from .model_detection import is_model_directory
 from .control_files import control_occurrences as _control_occurrences
 from .hydro_lte_alignment import preview_lte_hydro_alignment, apply_lte_hydro_alignment
 from .lte_hydro_diagnostics import inspect_lte_diagnostics, inspect_wind_hyd_diagnostics

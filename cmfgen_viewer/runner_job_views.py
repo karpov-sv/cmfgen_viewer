@@ -5,7 +5,9 @@ from pathlib import Path
 from flask import abort, current_app, jsonify, redirect, render_template, request, url_for
 from itsdangerous import BadSignature, URLSafeTimedSerializer
 
-from .browser import is_model_directory, make_breadcrumb, resolve_path
+from .browser import make_breadcrumb
+from .core.paths import resolve_path
+from .model_detection import is_model_directory
 from .model_activity import model_workspace_root
 from .model_navigation import model_navigation_context
 from .detached_jobs import stop_after_iteration_job, cancel_job, fingerprint, launch_job, list_jobs, snapshot_job, job_directory, STAGE_LABELS, STATUS_LABELS, STATUS_CLASSES

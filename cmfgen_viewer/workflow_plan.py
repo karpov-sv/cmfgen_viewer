@@ -10,7 +10,8 @@ from pathlib import Path
 import re
 import shlex
 
-from .browser import is_model_directory, resolve_path
+from .core.paths import resolve_path
+from .model_detection import is_model_directory
 from .control_files import control_occurrences
 from .workflow_preflight import STAGE_INPUTS, inspect_stage_preflight
 

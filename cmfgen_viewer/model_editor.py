@@ -12,7 +12,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from .workflow_permissions import mkdir_readable, open_readable
-from .browser import is_model_directory, resolve_path
+from .core.paths import resolve_path
+from .model_detection import is_model_directory
 from .control_files import tokenize_control
 from .model_staging import MODEL_WRITE_LOCK
 from .model_activity import model_mutation_guard
