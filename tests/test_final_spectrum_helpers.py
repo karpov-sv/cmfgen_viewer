@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from cmfgen_viewer import final_spectrum as fs
+from cmfgen_viewer import spectrum_fitting, spectrum_io, spectrum_plots, spectrum_transforms
 
 
 def test_discover_final_spectrum_files_finds_and_sorts_fin_files(tmp_path: Path) -> None:
@@ -13,24 +13,24 @@ def test_discover_final_spectrum_files_finds_and_sorts_fin_files(tmp_path: Path)
     (obs_dir / "obs_fin2").write_text("x", encoding="utf-8")
     (obs_dir / "obs_fin_alpha").write_text("x", encoding="utf-8")
 
-    discovered = fs.discover_final_spectrum_files(tmp_path)
+    discovered = spectrum_io.discover_final_spectrum_files(tmp_path)
     assert discovered is not None
     fin_names = [path.name for path in discovered["fin_files"]]
     assert fin_names == ["obs_fin2", "obs_fin10", "obs_fin_alpha"]
 
 
 def test_obs_series_helpers_heading_trim_and_bounds() -> None:
-    assert fs._series_heading("Continuum Frequencies (12)") == ("continuum_frequencies", 12)
-    assert fs._series_heading("Observed intensity (Janskys)") == ("observed_intensity_janskys", None)
-    assert fs._series_heading("other") == (None, None)
+    assert spectrum_io._series_heading("Continuum Frequencies (12)") == ("continuum_frequencies", 12)
+    assert spectrum_io._series_heading("Observed intensity (Janskys)") == ("observed_intensity_janskys", None)
+    assert spectrum_io._series_heading("other") == (None, None)
 
-    x, y, trimmed = fs._trim_short_wavelength_floor([100, 200, 300, 400], [1, 1, 2, 1])
+    x, y, trimmed = spectrum_io._trim_short_wavelength_floor([100, 200, 300, 400], [1, 1, 2, 1])
     assert trimmed == 2
     assert x == [300, 400]
     assert y == [2, 1]
 
-    assert fs._normalize_wavelength_bounds(7000.0, 5000.0) == (5000.0, 7000.0)
-    assert fs._normalize_wavelength_bounds(-1.0, 5000.0) == (None, 5000.0)
+    assert spectrum_io._normalize_wavelength_bounds(7000.0, 5000.0) == (5000.0, 7000.0)
+    assert spectrum_io._normalize_wavelength_bounds(-1.0, 5000.0) == (None, 5000.0)
 
 
 def test_load_obs_spectrum_parses_vectors_and_range_filters(tmp_path: Path) -> None:
@@ -43,7 +43,7 @@ Observed intensity (Janskys)
 """,
         encoding="utf-8",
     )
-    parsed = fs.load_obs_spectrum(path, lambda_min=3000.0, lambda_max=10000.0)
+    parsed = spectrum_io.load_obs_spectrum(path, lambda_min=3000.0, lambda_max=10000.0)
     assert parsed["expected_count"] == 3
     assert parsed["raw_points"] == 3
     assert parsed["skipped_points"] == 1
@@ -53,14 +53,14 @@ Observed intensity (Janskys)
 
 
 def test_numeric_helpers_interpolation_conversion_and_bounds() -> None:
-    assert fs._interp_linear([1.0, 2.0, 3.0], [10.0, 20.0, 30.0], 2.5) == 25.0
-    assert fs._interp_linear([1.0], [10.0], 1.0) is None
+    assert spectrum_transforms._interp_linear([1.0, 2.0, 3.0], [10.0, 20.0, 30.0], 2.5) == 25.0
+    assert spectrum_transforms._interp_linear([1.0], [10.0], 1.0) is None
 
-    x, y = fs._jy_to_cgs_per_angstrom([5000.0, -1.0], [1.0, 1.0])
+    x, y = spectrum_transforms._jy_to_cgs_per_angstrom([5000.0, -1.0], [1.0, 1.0])
     assert x == [5000.0]
     assert len(y) == 1 and y[0] > 0
 
-    resolved = fs._resolve_fit_bounds(
+    resolved = spectrum_fitting._resolve_fit_bounds(
         "both",
         {
             "redshift": (0.01, -0.01),
@@ -75,7 +75,7 @@ def test_numeric_helpers_interpolation_conversion_and_bounds() -> None:
 
 
 def test_apply_spectrum_transform_and_misc_helpers() -> None:
-    transformed = fs.apply_spectrum_transform(
+    transformed = spectrum_transforms.apply_spectrum_transform(
         [4000.0, 5000.0, 6000.0],
         [1.0, 2.0, 3.0],
         mode="normalized",
@@ -89,7 +89,7 @@ def test_apply_spectrum_transform_and_misc_helpers() -> None:
     assert len(out_x) == 3 and len(out_y) == 3
     assert out_x[0] == 4400.0
 
-    absolute_scaled = fs.apply_spectrum_transform(
+    absolute_scaled = spectrum_transforms.apply_spectrum_transform(
         [4000.0, 5000.0],
         [1.0, 2.0],
         mode="both",
@@ -103,7 +103,7 @@ def test_apply_spectrum_transform_and_misc_helpers() -> None:
     _, absolute_scaled_y = absolute_scaled
     assert absolute_scaled_y == [2.0, 4.0]
 
-    assert fs.apply_spectrum_transform(
+    assert spectrum_transforms.apply_spectrum_transform(
         [5000.0, 6000.0],
         [1.0, 2.0],
         mode="both",
@@ -113,5 +113,5 @@ def test_apply_spectrum_transform_and_misc_helpers() -> None:
         distance_kpc=1.0,
     ) is None
 
-    assert fs.fin_file_label("obs_fin") == "obs_fin"
-    assert fs.fin_file_label("obs_fin10") == "obs_fin10 (vturb=10)"
+    assert spectrum_plots.fin_file_label("obs_fin") == "obs_fin"
+    assert spectrum_plots.fin_file_label("obs_fin10") == "obs_fin10 (vturb=10)"

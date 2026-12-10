@@ -449,8 +449,7 @@ and exit codes. Execution checks do not establish scientific convergence.
     use the structured `MOD_SUM` reader in `parsers/mod_sum.py`.
   - `spectrum_io.py`, `spectrum_transforms.py`, `spectrum_fitting.py`, `spectrum_plots.py`:
     spectrum discovery/parsing, physical transformations, numerical fitting, and Plotly presentation.
-    `spectrum_constants.py` and `spectrum_options.py` hold shared units/defaults and option validation;
-    `final_spectrum.py` retains compatibility imports for existing callers.
+    `spectrum_constants.py` and `spectrum_options.py` hold shared units/defaults and option validation.
   - `control_files.py`: shared lossless control-row tokenization for editing, metadata, and validation.
   - `upload_service.py`: upload bundle creation with failure rollback and atomic manifest persistence.
   - `job_store.py`: shared thread-safe job lifecycle; each app owns separate grid and cache job stores

@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import math
 
-from cmfgen_viewer import final_spectrum as fs
+from cmfgen_viewer import spectrum_constants, spectrum_fitting, spectrum_plots
 
 
 def _build_model_vectors(size: int = 80) -> tuple[list[float], list[float], list[float]]:
@@ -17,7 +17,7 @@ def _build_absolute_photometry_case(size: int = 8) -> tuple[dict[str, object], d
     continuum_jy = [1.0] * size
     final_jy = [1.0 + 0.04 * math.sin(idx / 2.0) for idx in range(size)]
     observed_flux = [
-        final_jy[idx] * fs.JY_TO_FLAMBDA_ANGSTROM_FACTOR / (wavelength[idx] * wavelength[idx])
+        final_jy[idx] * spectrum_constants.JY_TO_FLAMBDA_ANGSTROM_FACTOR / (wavelength[idx] * wavelength[idx])
         for idx in range(size)
     ]
     band_width = [120.0] * size
@@ -44,7 +44,7 @@ def test_fit_model_to_observed_rejects_flux_mode_mismatch() -> None:
         "observation_type": "spectrum",
     }
 
-    params, metrics, error = fs.fit_model_to_observed(
+    params, metrics, error = spectrum_fitting.fit_model_to_observed(
         continuum,
         final,
         observed,
@@ -66,7 +66,7 @@ def test_fit_model_to_observed_can_be_canceled() -> None:
         "observation_type": "spectrum",
     }
 
-    params, metrics, error = fs.fit_model_to_observed(
+    params, metrics, error = spectrum_fitting.fit_model_to_observed(
         continuum,
         final,
         observed,
@@ -75,7 +75,7 @@ def test_fit_model_to_observed_can_be_canceled() -> None:
     )
     assert params is None
     assert metrics is None
-    assert error == fs.FIT_CANCELED_MESSAGE
+    assert error == spectrum_constants.FIT_CANCELED_MESSAGE
 
 
 def test_fit_model_to_observed_succeeds_for_simple_normalized_case() -> None:
@@ -89,7 +89,7 @@ def test_fit_model_to_observed_succeeds_for_simple_normalized_case() -> None:
         "observation_type": "spectrum",
     }
 
-    params, metrics, error = fs.fit_model_to_observed(
+    params, metrics, error = spectrum_fitting.fit_model_to_observed(
         continuum,
         final,
         observed,
@@ -115,17 +115,17 @@ def test_overlay_and_uploaded_plot_photometry_paths() -> None:
         "flux_mode": "absolute",
     }
 
-    trace, error = fs.build_observed_overlay_trace(observed, mode="both")
+    trace, error = spectrum_plots.build_observed_overlay_trace(observed, mode="both")
     assert error is None
     assert isinstance(trace, dict)
     assert "error_x" in trace
     assert "error_y" in trace
 
-    trace_bad_mode, bad_mode_error = fs.build_observed_overlay_trace(observed, mode="normalized")
+    trace_bad_mode, bad_mode_error = spectrum_plots.build_observed_overlay_trace(observed, mode="normalized")
     assert trace_bad_mode is None
     assert bad_mode_error is not None
 
-    plot_data, warning = fs.build_uploaded_spectrum_plot(observed)
+    plot_data, warning = spectrum_plots.build_uploaded_spectrum_plot(observed)
     assert warning is None
     assert isinstance(plot_data, dict)
     assert len(plot_data["data"]) == 1
@@ -141,12 +141,12 @@ def test_overlay_and_uploaded_plot_spectrum_include_flux_errors() -> None:
         "flux_mode": "absolute",
     }
 
-    trace, error = fs.build_observed_overlay_trace(observed, mode="both")
+    trace, error = spectrum_plots.build_observed_overlay_trace(observed, mode="both")
     assert error is None
     assert isinstance(trace, dict)
     assert trace["error_y"]["array"] == observed["flux_err"]
 
-    plot_data, warning = fs.build_uploaded_spectrum_plot(observed)
+    plot_data, warning = spectrum_plots.build_uploaded_spectrum_plot(observed)
     assert warning is None
     assert isinstance(plot_data, dict)
     assert plot_data["data"][0]["error_y"]["array"] == observed["flux_err"]
@@ -158,7 +158,7 @@ def test_fit_model_to_observed_spectrum_respects_flux_err_weights() -> None:
     continuum_flux = [1.0] * size
     final_flux = [1.0 + 0.04 * math.sin(idx / 5.0) for idx in range(size)]
     observed_flux = [
-        final_flux[idx] * fs.JY_TO_FLAMBDA_ANGSTROM_FACTOR / (wavelength[idx] * wavelength[idx])
+        final_flux[idx] * spectrum_constants.JY_TO_FLAMBDA_ANGSTROM_FACTOR / (wavelength[idx] * wavelength[idx])
         for idx in range(size)
     ]
     pivot = size // 2
@@ -180,14 +180,14 @@ def test_fit_model_to_observed_spectrum_respects_flux_err_weights() -> None:
     observed_loose = {**observed_base, "flux_err": loose_errors}
     observed_tight = {**observed_base, "flux_err": tight_errors}
 
-    _, metrics_loose, error_loose = fs.fit_model_to_observed(
+    _, metrics_loose, error_loose = spectrum_fitting.fit_model_to_observed(
         continuum,
         final,
         observed_loose,
         mode="both",
         absolute_scale_mode="free",
     )
-    _, metrics_tight, error_tight = fs.fit_model_to_observed(
+    _, metrics_tight, error_tight = spectrum_fitting.fit_model_to_observed(
         continuum,
         final,
         observed_tight,
@@ -219,7 +219,7 @@ def test_fit_normalized_spectrum_uses_errors_and_fills_sparse_gaps() -> None:
         "observation_type": "spectrum",
     }
 
-    _, metrics, error = fs.fit_model_to_observed(
+    _, metrics, error = spectrum_fitting.fit_model_to_observed(
         {"wavelength": wavelength, "flux": continuum_flux},
         {"wavelength": wavelength, "flux": final_flux},
         observed,
@@ -238,7 +238,7 @@ def test_fit_model_to_observed_photometry_uses_flux_err_fallback() -> None:
     continuum, final, observed = _build_absolute_photometry_case(size=8)
     observed["flux_err"] = [None] * len(observed["wavelength"])
 
-    params, metrics, error = fs.fit_model_to_observed(
+    params, metrics, error = spectrum_fitting.fit_model_to_observed(
         continuum,
         final,
         observed,
@@ -259,7 +259,7 @@ def test_fit_model_to_observed_photometry_requires_complete_coverage() -> None:
     final["wavelength"] = final["wavelength"][:5]
     final["flux"] = final["flux"][:5]
 
-    params, metrics, error = fs.fit_model_to_observed(
+    params, metrics, error = spectrum_fitting.fit_model_to_observed(
         continuum,
         final,
         observed,
@@ -286,13 +286,13 @@ def test_fit_model_to_observed_photometry_chi2_respects_flux_err_weights() -> No
     observed_with_tight_err["flux"] = observed_flux
     observed_with_tight_err["flux_err"] = [0.001 * abs(value) for value in observed_flux]
 
-    params_fallback, metrics_fallback, error_fallback = fs.fit_model_to_observed(
+    params_fallback, metrics_fallback, error_fallback = spectrum_fitting.fit_model_to_observed(
         continuum,
         final,
         observed_with_fallback,
         mode="both",
     )
-    params_tight, metrics_tight, error_tight = fs.fit_model_to_observed(
+    params_tight, metrics_tight, error_tight = spectrum_fitting.fit_model_to_observed(
         continuum,
         final,
         observed_with_tight_err,
@@ -316,7 +316,7 @@ def test_fit_model_to_observed_can_profile_free_absolute_normalization() -> None
     continuum, final, observed = _build_absolute_photometry_case(size=9)
     observed["flux"] = [0.2 * float(value) for value in observed["flux"]]
 
-    params, metrics, error = fs.fit_model_to_observed(
+    params, metrics, error = spectrum_fitting.fit_model_to_observed(
         continuum,
         final,
         observed,
@@ -336,7 +336,7 @@ def test_fit_model_to_observed_can_profile_free_absolute_normalization() -> None
 def test_fit_model_to_observed_excludes_fixed_bounds_from_dof() -> None:
     continuum, final, observed = _build_absolute_photometry_case(size=9)
 
-    params, metrics, error = fs.fit_model_to_observed(
+    params, metrics, error = spectrum_fitting.fit_model_to_observed(
         continuum,
         final,
         observed,
@@ -372,7 +372,7 @@ def test_fit_model_to_observed_supports_all_transform_parameters_fixed() -> None
         "observation_type": "spectrum",
     }
 
-    params, metrics, error = fs.fit_model_to_observed(
+    params, metrics, error = spectrum_fitting.fit_model_to_observed(
         continuum,
         final,
         observed,
