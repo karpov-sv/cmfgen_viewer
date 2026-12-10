@@ -5,7 +5,7 @@ from urllib.parse import parse_qs, urlsplit
 from flask import get_flashed_messages, redirect
 
 from cmfgen_viewer.app import create_app
-from cmfgen_viewer.view_common import _notification_url, _spectrum_redirect
+from cmfgen_viewer.view_common import notification_url, spectrum_redirect
 
 
 def test_upload_error_shown_once_and_status_polling_does_not_consume_it(tmp_path):
@@ -26,7 +26,7 @@ def test_notices_preserve_anchor_escape_text_and_ignore_query_messages(tmp_path)
 
     @app.post("/test-notice")
     def notice():
-        return redirect(_notification_url("viewer.uploads", message="<script>example</script>",
+        return redirect(notification_url("viewer.uploads", message="<script>example</script>",
                                          warning="Review inputs.", _anchor="uploads"))
 
     client = app.test_client()
@@ -44,7 +44,7 @@ def test_notices_preserve_anchor_escape_text_and_ignore_query_messages(tmp_path)
 def test_spectrum_redirect_preserves_view_settings_without_message_parameters(tmp_path):
     app = create_app(basepath=str(tmp_path), secret_key="test")
     with app.test_request_context("/"):
-        response = _spectrum_redirect("model_a", fin="obs_fin", mode="both", obs_tokens=["Token_0001"],
+        response = spectrum_redirect("model_a", fin="obs_fin", mode="both", obs_tokens=["Token_0001"],
                                       transform_params={"redshift": 0.1},
                                       fit_wavelength_inputs={"min": "1200", "max": "5000"},
                                       upload_error="Review upload.", fit_notice="Fit completed.")

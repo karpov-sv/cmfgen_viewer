@@ -33,7 +33,7 @@ from .summary_cache import (
     delete_model_summary_namespaces_except,
     list_model_summary_namespaces,
 )
-from .view_common import _notification_url, _cache_jobs, _grid_jobs, _upload_root, _viewer_config, bp
+from .view_common import notification_url, cache_jobs, grid_jobs, upload_root_path, viewer_config, bp
 
 
 def _package_version(name: str) -> str:
@@ -79,12 +79,12 @@ def _maintenance_job_payload(snapshot: dict[str, object] | None) -> dict[str, ob
 
 @bp.route("/system/")
 def system_status():
-    config = _viewer_config()
+    config = viewer_config()
     basepath = str(config.get("basepath", "."))
     summary_cache_db = str(config.get("summary_cache_db", "model_summary_cache.sqlite"))
-    upload_root = _upload_root(config)
+    upload_root = upload_root_path(config)
     requested_job_id = str(request.args.get("job", "")).strip()
-    maintenance_job = _cache_jobs().snapshot(requested_job_id) if requested_job_id else None
+    maintenance_job = cache_jobs().snapshot(requested_job_id) if requested_job_id else None
     if maintenance_job and maintenance_job.get("kind") == SUMMARY_JOB_KIND:
         return redirect(url_for("viewer.bulk_summary_job", job_id=requested_job_id))
     namespaces = _cache_namespaces(summary_cache_db, current_basepath=basepath)
@@ -93,7 +93,7 @@ def system_status():
     )
 
     if maintenance_job is None:
-        maintenance_job = _cache_jobs().latest(basepath=basepath, kind="cache-maintenance")
+        maintenance_job = cache_jobs().latest(basepath=basepath, kind="cache-maintenance")
     maintenance_job_payload = _maintenance_job_payload(maintenance_job)
 
     uploads = list_upload_manifests(upload_root)
@@ -101,8 +101,8 @@ def system_status():
     lambda_min, lambda_max = _spectrum_lambda_bounds(config)
     cache_path = Path(summary_cache_db).expanduser()
     cache_size = cache_path.stat().st_size if cache_path.is_file() else 0
-    active_grid_jobs = len(_grid_jobs().snapshots(status="running"))
-    cache_tasks = _cache_jobs().snapshots(status="running", exclude=SUMMARY_JOB_DETAILS)
+    active_grid_jobs = len(grid_jobs().snapshots(status="running"))
+    cache_tasks = cache_jobs().snapshots(status="running", exclude=SUMMARY_JOB_DETAILS)
     active_summary_jobs = sum(item.get("kind") == SUMMARY_JOB_KIND for item in cache_tasks)
     active_cache_jobs = len(cache_tasks) - active_summary_jobs
     fit_pool_size = int(config.get("fit_pool_size_max", 0) or 0)
@@ -164,11 +164,11 @@ def system_cache_maintain():
     action = str(request.form.get("action", "")).strip()
     if action not in CACHE_MAINTENANCE_ACTIONS:
         abort(400)
-    config = _viewer_config()
+    config = viewer_config()
     basepath = str(config.get("basepath", "."))
     summary_cache_db = str(config.get("summary_cache_db", "model_summary_cache.sqlite"))
     job_id, existing = cache_maintenance_job_create(
-        _cache_jobs(), action=action, basepath=basepath
+        cache_jobs(), action=action, basepath=basepath
     )
     startup_error = ""
     if not existing:
@@ -176,7 +176,7 @@ def system_cache_maintain():
             worker = Thread(
                 target=run_cache_maintenance_job,
                 kwargs={
-                    "store": _cache_jobs(), "job_id": job_id,
+                    "store": cache_jobs(), "job_id": job_id,
                     "summary_cache_db": summary_cache_db, "basepath": basepath,
                 },
                 daemon=True,
@@ -184,15 +184,15 @@ def system_cache_maintain():
             worker.start()
         except Exception as exc:
             startup_error = f"Could not start cache maintenance worker: {exc}"
-            _cache_jobs().update(job_id, status="failed", phase="Failed",
+            cache_jobs().update(job_id, status="failed", phase="Failed",
                 error=startup_error, finished_at=time.time())
     if existing:
-        snapshot = _cache_jobs().snapshot(job_id, exclude=SUMMARY_JOB_DETAILS)
+        snapshot = cache_jobs().snapshot(job_id, exclude=SUMMARY_JOB_DETAILS)
         if snapshot is not None and snapshot.get("kind") == SUMMARY_JOB_KIND:
-            return redirect(_notification_url("viewer.bulk_summary_job", job_id=job_id,
+            return redirect(notification_url("viewer.bulk_summary_job", job_id=job_id,
                 notice="Wait for bulk summarization to finish before starting cache maintenance."), code=303)
         return redirect(
-            _notification_url(
+            notification_url(
                 "viewer.system_status",
                 job=job_id,
                 error="Another cache maintenance job is already running; the requested action was not started.",
@@ -200,7 +200,7 @@ def system_cache_maintain():
             )
         )
     return redirect(
-        _notification_url(
+        notification_url(
             "viewer.system_status",
             job=job_id,
             _anchor="model-cache",
@@ -211,7 +211,7 @@ def system_cache_maintain():
 
 @bp.route("/system/cache/job/<job_id>")
 def system_cache_job_status(job_id: str):
-    snapshot = _cache_jobs().snapshot(job_id)
+    snapshot = cache_jobs().snapshot(job_id)
     if snapshot is None or snapshot.get("kind") == SUMMARY_JOB_KIND:
         return jsonify(
             {"ok": False, "error": "Cache maintenance job is not available."}
@@ -226,10 +226,10 @@ def _known_cache_namespaces(summary_cache_db: str) -> set[str]:
 
 
 def _reject_cleanup_while_maintenance_runs():
-    if not _cache_jobs().snapshots(status="running", exclude=SUMMARY_JOB_DETAILS):
+    if not cache_jobs().snapshots(status="running", exclude=SUMMARY_JOB_DETAILS):
         return None
     return redirect(
-        _notification_url(
+        notification_url(
             "viewer.system_status",
             error="Wait for cache maintenance or bulk summarization to finish before deleting cache entries.",
             _anchor="model-cache",
@@ -242,7 +242,7 @@ def _guard_cache_cleanup(view):
     def guarded():
         # Hold the job-store lock through deletion so job creation cannot race
         # the check. Long background model reads do not hold this lock.
-        with _cache_jobs().exclusive():
+        with cache_jobs().exclusive():
             blocked = _reject_cleanup_while_maintenance_runs()
             return blocked if blocked is not None else view()
     return guarded
@@ -251,7 +251,7 @@ def _guard_cache_cleanup(view):
 @bp.route("/system/cache/delete-base", methods=["POST"])
 @_guard_cache_cleanup
 def system_cache_delete_base():
-    config = _viewer_config()
+    config = viewer_config()
     current_basepath = str(config.get("basepath", "."))
     summary_cache_db = str(config.get("summary_cache_db", "model_summary_cache.sqlite"))
     target = str(request.form.get("basepath", ""))
@@ -260,14 +260,14 @@ def system_cache_delete_base():
     deleted = delete_model_summary_namespace(summary_cache_db, basepath=target)
     label = "current base" if target == current_basepath else target
     return redirect(
-        _notification_url("viewer.system_status", message=f"Removed {deleted} cached model(s) for {label}.", _anchor="model-cache")
+        notification_url("viewer.system_status", message=f"Removed {deleted} cached model(s) for {label}.", _anchor="model-cache")
     )
 
 
 @bp.route("/system/cache/delete-unavailable", methods=["POST"])
 @_guard_cache_cleanup
 def system_cache_delete_unavailable():
-    config = _viewer_config()
+    config = viewer_config()
     summary_cache_db = str(config.get("summary_cache_db", "model_summary_cache.sqlite"))
     unavailable = [
         str(item.get("basepath", ""))
@@ -276,7 +276,7 @@ def system_cache_delete_unavailable():
     ]
     deleted = sum(delete_model_summary_namespace(summary_cache_db, basepath=item) for item in unavailable)
     return redirect(
-        _notification_url(
+        notification_url(
             "viewer.system_status",
             message=f"Removed {deleted} cached model(s) from {len(unavailable)} unavailable base(s).",
             _anchor="model-cache",
@@ -287,12 +287,12 @@ def system_cache_delete_unavailable():
 @bp.route("/system/cache/delete-noncurrent", methods=["POST"])
 @_guard_cache_cleanup
 def system_cache_delete_noncurrent():
-    config = _viewer_config()
+    config = viewer_config()
     current_basepath = str(config.get("basepath", "."))
     summary_cache_db = str(config.get("summary_cache_db", "model_summary_cache.sqlite"))
     deleted = delete_model_summary_namespaces_except(summary_cache_db, basepath=current_basepath)
     return redirect(
-        _notification_url(
+        notification_url(
             "viewer.system_status",
             message=f"Removed {deleted} cached model(s) outside the current base.",
             _anchor="model-cache",

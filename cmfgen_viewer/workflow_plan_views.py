@@ -2,13 +2,13 @@
 
 from flask import abort, jsonify, make_response, render_template, request
 
-from .view_common import _viewer_config, bp
+from .view_common import viewer_config, bp
 from .workflow_plan import build_workflow_plan
 
 
 @bp.route("/model-actions/plan/<scope>/<path:source_path>")
 def model_workflow_plan(scope: str, source_path: str):
-    config = _viewer_config()
+    config = viewer_config()
     if not config.get("read_write_enabled", False):
         abort(403)
     try:

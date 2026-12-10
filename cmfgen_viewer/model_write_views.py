@@ -23,7 +23,7 @@ from .model_staging import (
     rename_model_directory,
 )
 from .summary_cache import delete_model_summary_entries, relocate_model_summary_entry
-from .view_common import _notification_url, _viewer_config, bp
+from .view_common import notification_url, viewer_config, bp
 
 
 def _default_model_destination(basepath: str, source_relpath: str) -> str:
@@ -57,7 +57,7 @@ def _model_action_breadcrumb(source_relpath: str, action_name: str) -> list[dict
 
 @bp.route("/model-actions/out2in/<path:source_path>", methods=["GET", "POST"])
 def model_out2in(source_path: str):
-    config = _viewer_config()
+    config = viewer_config()
     if not config.get("read_write_enabled", False):
         abort(403)
     try:
@@ -88,7 +88,7 @@ def model_out2in(source_path: str):
                 raise ValueError("Out2in files or recovery settings changed, or the preview belongs to another model; review again.")
             result = run_reseed_plan(plan)
             warnings = result["recovery"]["warnings"]
-            return redirect(_notification_url("viewer.model_main_computation", source_path=source_path,
+            return redirect(notification_url("viewer.model_main_computation", source_path=source_path,
                 message=f"Out2in refreshed {len(result['updated_inputs'])} initial inputs and retired "
                         f"{len(result['retired_checkpoints'])} binary checkpoints. The next main run starts from text inputs.",
                 warning=" ".join(warnings)))
@@ -103,7 +103,7 @@ def model_out2in(source_path: str):
 
 @bp.route("/model-actions/create/<path:source_path>", methods=["GET", "POST"])
 def model_create_from_solution(source_path: str):
-    config = _viewer_config()
+    config = viewer_config()
     if not bool(config.get("read_write_enabled", False)):
         abort(403)
     basepath = str(config.get("basepath", "."))
@@ -160,7 +160,7 @@ def model_create_from_solution(source_path: str):
                         created_relpath,
                         exc_info=True,
                     )
-                return redirect(_notification_url("viewer.view", path=created_relpath, message="New model created from the selected solution."))
+                return redirect(notification_url("viewer.view", path=created_relpath, message="New model created from the selected solution."))
         except ModelStagingError as exc:
             error = str(exc)
 
@@ -176,7 +176,7 @@ def model_create_from_solution(source_path: str):
 
 @bp.route("/model-actions/rename/<path:source_path>", methods=["GET", "POST"])
 def model_rename(source_path: str):
-    config = _viewer_config()
+    config = viewer_config()
     if not bool(config.get("read_write_enabled", False)):
         abort(403)
     basepath = str(config.get("basepath", "."))
@@ -226,7 +226,7 @@ def model_rename(source_path: str):
                     destination_relpath,
                     exc_info=True,
                 )
-            return redirect(_notification_url("viewer.view", path=destination_relpath, message="Model directory renamed or moved successfully."))
+            return redirect(notification_url("viewer.view", path=destination_relpath, message="Model directory renamed or moved successfully."))
         except ModelStagingError as exc:
             error = str(exc)
 
@@ -241,7 +241,7 @@ def model_rename(source_path: str):
 
 @bp.route("/model-actions/cleanup/<path:source_path>", methods=["GET", "POST"])
 def model_cleanup(source_path: str):
-    config = _viewer_config()
+    config = viewer_config()
     if not bool(config.get("read_write_enabled", False)):
         abort(403)
     basepath = str(config.get("basepath", "."))
@@ -302,7 +302,7 @@ def model_cleanup(source_path: str):
             failed_count = int(result.get("failed_count", 0))
             if failed_count == 0:
                 return redirect(
-                    _notification_url(
+                    notification_url(
                         "viewer.view",
                         path=source_path,
                         message=f"Model cleanup removed {int(result.get('removed_count', 0))} item(s).",

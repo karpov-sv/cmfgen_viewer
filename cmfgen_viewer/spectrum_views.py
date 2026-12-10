@@ -36,14 +36,14 @@ from .spectrum_plots import (
 from .upload_service import create_upload_bundle
 from .upload_views import _upload_entry_for_display
 from .view_common import (
-    _collect_obs_tokens,
-    _collect_quick_links,
-    _model_root_relpath,
-    _spectrum_link_context,
-    _spectrum_redirect,
-    _spectrum_url,
-    _upload_root,
-    _viewer_config,
+    collect_obs_tokens,
+    collect_quick_links,
+    model_root_relpath,
+    spectrum_link_context,
+    spectrum_redirect,
+    spectrum_url,
+    upload_root_path,
+    viewer_config,
     bp,
 )
 
@@ -51,7 +51,7 @@ from .view_common import (
 @bp.route("/models/spectrum-data")
 def model_comparison_spectrum():
     """Load one selected model lazily, using the ordinary spectrum view's data."""
-    config = _viewer_config()
+    config = viewer_config()
     try:
         model_dir = resolve_path(str(config.get("basepath", ".")), request.args.get("model", ""))
     except FileNotFoundError:
@@ -81,7 +81,7 @@ def model_comparison_spectrum():
 
 @bp.route("/spectrum-upload/<path:path>", methods=["POST"])
 def spectrum_upload(path: str):
-    config = _viewer_config()
+    config = viewer_config()
     basepath = str(config.get("basepath", "."))
     lambda_min, lambda_max = _spectrum_lambda_bounds(config)
 
@@ -92,7 +92,7 @@ def spectrum_upload(path: str):
     if not target.is_dir():
         abort(404)
 
-    model_root = _model_root_relpath(path, basepath)
+    model_root = model_root_relpath(path, basepath)
     if not model_root:
         abort(404)
     model_dir = resolve_path(basepath, model_root)
@@ -108,7 +108,7 @@ def spectrum_upload(path: str):
     if selected_fin not in fin_files:
         selected_fin = fin_files[0]
     view_mode = _normalize_spectrum_mode(request.form.get("mode"))
-    current_obs_tokens = _collect_obs_tokens(request.form.getlist("obs"))
+    current_obs_tokens = collect_obs_tokens(request.form.getlist("obs"))
     transform_params = _normalize_transform_params(request.form.to_dict(flat=True))
     fit_wavelength_inputs = {
         "min": str(request.form.get("fit_lambda_min", "")).strip(),
@@ -117,7 +117,7 @@ def spectrum_upload(path: str):
 
     uploaded = request.files.get("observed_file")
     if uploaded is None or not uploaded.filename:
-        return _spectrum_redirect(
+        return spectrum_redirect(
             model_root,
             fin=selected_fin,
             mode=view_mode,
@@ -128,7 +128,7 @@ def spectrum_upload(path: str):
         )
 
     requested_flux_mode = str(request.form.get("flux_mode", "auto")).strip().lower()
-    upload_root = _upload_root(config)
+    upload_root = upload_root_path(config)
     try:
         manifest = create_upload_bundle(
             upload_root,
@@ -140,7 +140,7 @@ def spectrum_upload(path: str):
             lambda_max=lambda_max,
         )
     except Exception as exc:
-        return _spectrum_redirect(
+        return spectrum_redirect(
             model_root,
             fin=selected_fin,
             mode=view_mode,
@@ -152,8 +152,8 @@ def spectrum_upload(path: str):
 
     token = str(manifest["token"])
 
-    selected_tokens = _collect_obs_tokens(current_obs_tokens + [token])
-    return _spectrum_redirect(
+    selected_tokens = collect_obs_tokens(current_obs_tokens + [token])
+    return spectrum_redirect(
         model_root,
         fin=selected_fin,
         mode=view_mode,
@@ -165,7 +165,7 @@ def spectrum_upload(path: str):
 
 @bp.route("/spectrum-upload/remove/<path:path>", methods=["POST"])
 def spectrum_upload_remove(path: str):
-    config = _viewer_config()
+    config = viewer_config()
     basepath = str(config.get("basepath", "."))
 
     try:
@@ -175,7 +175,7 @@ def spectrum_upload_remove(path: str):
     if not target.is_dir():
         abort(404)
 
-    model_root = _model_root_relpath(path, basepath)
+    model_root = model_root_relpath(path, basepath)
     if not model_root:
         abort(404)
     model_dir = resolve_path(basepath, model_root)
@@ -197,13 +197,13 @@ def spectrum_upload_remove(path: str):
     }
 
     token = request.form.get("token", "").strip() or request.form.get("obs", "").strip()
-    upload_root = _upload_root(config)
+    upload_root = upload_root_path(config)
     if is_valid_upload_token(token) and read_upload_manifest(upload_root, token) is not None:
         remove_upload_bundle(upload_root, token)
 
-    remaining = _collect_obs_tokens(request.form.getlist("obs"))
+    remaining = collect_obs_tokens(request.form.getlist("obs"))
     remaining = [item for item in remaining if item != token]
-    return _spectrum_redirect(
+    return spectrum_redirect(
         model_root,
         fin=selected_fin,
         mode=view_mode,
@@ -215,7 +215,7 @@ def spectrum_upload_remove(path: str):
 
 @bp.route("/spectrum-fit/<path:path>", methods=["POST"])
 def spectrum_fit(path: str):
-    config = _viewer_config()
+    config = viewer_config()
     basepath = str(config.get("basepath", "."))
     lambda_min, lambda_max = _spectrum_lambda_bounds(config)
 
@@ -226,7 +226,7 @@ def spectrum_fit(path: str):
     if not target.is_dir():
         abort(404)
 
-    model_root = _model_root_relpath(path, basepath)
+    model_root = model_root_relpath(path, basepath)
     if not model_root:
         abort(404)
     model_dir = resolve_path(basepath, model_root)
@@ -241,7 +241,7 @@ def spectrum_fit(path: str):
     if selected_fin not in fin_files:
         selected_fin = fin_files[0]
     view_mode = _normalize_spectrum_mode(request.form.get("mode"))
-    selected_obs_tokens = _collect_obs_tokens(request.form.getlist("obs"))
+    selected_obs_tokens = collect_obs_tokens(request.form.getlist("obs"))
     transform_params = _normalize_transform_params(request.form.to_dict(flat=True))
     fit_bounds = _normalize_fit_bounds(request.form.to_dict(flat=True), mode=view_mode)
     async_requested = (
@@ -260,7 +260,7 @@ def spectrum_fit(path: str):
     if fit_wavelength_error:
         if async_requested:
             return jsonify({"ok": False, "error": fit_wavelength_error}), 400
-        return _spectrum_redirect(
+        return spectrum_redirect(
             model_root,
             fin=selected_fin,
             mode=view_mode,
@@ -275,7 +275,7 @@ def spectrum_fit(path: str):
     def fit_error_response(message: str, *, status_code: int = 400):
         if async_requested:
             return jsonify({"ok": False, "error": message}), status_code
-        return _spectrum_redirect(
+        return spectrum_redirect(
             model_root,
             fin=selected_fin,
             mode=view_mode,
@@ -291,7 +291,7 @@ def spectrum_fit(path: str):
     if fit_token not in selected_obs_tokens:
         return fit_error_response("The selected observed overlay is not currently active.")
 
-    upload_root = _upload_root(config)
+    upload_root = upload_root_path(config)
     entries = {str(item.get("token", "")): item for item in list_upload_manifests(upload_root)}
     selected_entry = entries.get(fit_token)
     if selected_entry is None:
@@ -392,7 +392,7 @@ def spectrum_fit(path: str):
             payload["metrics"] = metrics
         return jsonify(payload)
 
-    return _spectrum_redirect(
+    return spectrum_redirect(
         model_root,
         fin=selected_fin,
         mode=view_mode,
@@ -405,7 +405,7 @@ def spectrum_fit(path: str):
 
 @bp.route("/spectrum/<path:path>")
 def spectrum(path: str):
-    config = _viewer_config()
+    config = viewer_config()
     basepath = str(config.get("basepath", "."))
     lambda_min, lambda_max = _spectrum_lambda_bounds(config)
 
@@ -416,7 +416,7 @@ def spectrum(path: str):
     if not target.is_dir():
         abort(404)
 
-    model_root = _model_root_relpath(path, basepath)
+    model_root = model_root_relpath(path, basepath)
     if not model_root:
         abort(404)
     model_dir = resolve_path(basepath, model_root)
@@ -435,7 +435,7 @@ def spectrum(path: str):
 
     view_mode = _normalize_spectrum_mode(request.args.get("mode"))
     transform_params = _normalize_transform_params(request.args.to_dict(flat=True))
-    selected_obs_tokens = _collect_obs_tokens(request.args.getlist("obs"))
+    selected_obs_tokens = collect_obs_tokens(request.args.getlist("obs"))
     fit_wavelength_inputs = {
         "min": str(request.args.get("fit_lambda_min", "")).strip(),
         "max": str(request.args.get("fit_lambda_max", "")).strip(),
@@ -443,7 +443,7 @@ def spectrum(path: str):
 
     warnings: list[str] = []
 
-    upload_root = _upload_root(config)
+    upload_root = upload_root_path(config)
     upload_entries = list_upload_manifests(upload_root)
     available_upload_entries = upload_entries
 
@@ -533,7 +533,7 @@ def spectrum(path: str):
         available_uploads.append(display)
 
     mode_urls = {
-        "both": _spectrum_url(
+        "both": spectrum_url(
             model_root,
             fin=selected_fin,
             mode="both",
@@ -541,7 +541,7 @@ def spectrum(path: str):
             transform_params=transform_params,
             fit_wavelength_inputs=fit_wavelength_inputs,
         ),
-        "normalized": _spectrum_url(
+        "normalized": spectrum_url(
             model_root,
             fin=selected_fin,
             mode="normalized",
@@ -550,7 +550,7 @@ def spectrum(path: str):
             fit_wavelength_inputs=fit_wavelength_inputs,
         ),
     }
-    clear_overlay_url = _spectrum_url(
+    clear_overlay_url = spectrum_url(
         model_root,
         fin=selected_fin,
         mode=view_mode,
@@ -585,8 +585,8 @@ def spectrum(path: str):
         "basepath": basepath,
         "show_all": bool(config.get("show_all", False)),
         "view_query": {},
-        "quick_links": _collect_quick_links(basepath, model_root),
-        "spectrum_view": _spectrum_link_context(basepath, model_root),
+        "quick_links": collect_quick_links(basepath, model_root),
+        "spectrum_view": spectrum_link_context(basepath, model_root),
     }
     return render_template(
         "spectrum_view.html",

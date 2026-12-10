@@ -30,17 +30,17 @@ from .summary_jobs import (
 from .upload_service import create_upload_bundle
 from .upload_views import _upload_entry_for_display
 from .view_common import (
-    _bulk_spectra_redirect,
-    _bulk_spectra_url,
-    _cache_jobs,
-    _notification_url,
-    _collect_obs_tokens,
-    _collect_quick_links,
-    _collect_rel_paths,
-    _resolve_selected_model_dirs,
-    _spectrum_link_context,
-    _upload_root,
-    _viewer_config,
+    bulk_spectra_redirect,
+    bulk_spectra_url,
+    cache_jobs,
+    notification_url,
+    collect_obs_tokens,
+    collect_quick_links,
+    collect_rel_paths,
+    resolve_selected_model_dirs,
+    spectrum_link_context,
+    upload_root_path,
+    viewer_config,
     bp,
 )
 
@@ -48,7 +48,7 @@ from .view_common import (
 @bp.route("/bulk/summarize/", defaults={"path": ""}, methods=["POST"])
 @bp.route("/bulk/summarize/<path:path>", methods=["POST"])
 def bulk_summarize(path: str):
-    config = _viewer_config()
+    config = viewer_config()
     basepath = str(config.get("basepath", "."))
     try:
         directory = resolve_path(basepath, path)
@@ -60,7 +60,7 @@ def bulk_summarize(path: str):
     if is_model_context_path(str(directory)):
         abort(400)
 
-    selected_paths = _collect_rel_paths(request.form.getlist("selected_models"))
+    selected_paths = collect_rel_paths(request.form.getlist("selected_models"))
     if not selected_paths:
         return redirect(url_for("viewer.view", path=path))
 
@@ -68,9 +68,9 @@ def bulk_summarize(path: str):
 
 
 def _start_summary_job(path: str, selected_paths: list[str], *, force_refresh: bool, parent_job_id: str = ""):
-    config = _viewer_config()
+    config = viewer_config()
     basepath = str(config.get("basepath", "."))
-    store = _cache_jobs()
+    store = cache_jobs()
     job_id, existing = summary_job_create(
         store, basepath=basepath, path=path, selected_paths=selected_paths,
         force_refresh=force_refresh, parent_job_id=parent_job_id,
@@ -81,7 +81,7 @@ def _start_summary_job(path: str, selected_paths: list[str], *, force_refresh: b
         if active is None:
             return redirect(url_for("viewer.bulk_summary_job", job_id=job_id), code=303)
         if active.get("kind") != SUMMARY_JOB_KIND:
-            return redirect(_notification_url("viewer.system_status", job=job_id,
+            return redirect(notification_url("viewer.system_status", job=job_id,
                 error="Wait for cache maintenance to finish before summarizing models.", _anchor="model-cache"), code=303)
         if (active["path"] != path or active["basepath"] != basepath
             or set(active["selected_paths"]) != set(selected_paths) or active["force_refresh"] != force_refresh):
@@ -96,13 +96,13 @@ def _start_summary_job(path: str, selected_paths: list[str], *, force_refresh: b
         except Exception as exc:
             store.update(job_id, status="failed", phase="Failed", finished_at=time.time(),
                          error=f"Could not start summary worker: {exc}")
-    return redirect(_notification_url("viewer.bulk_summary_job", job_id=job_id, notice=notice), code=303)
+    return redirect(notification_url("viewer.bulk_summary_job", job_id=job_id, notice=notice), code=303)
 
 
 def _summary_job_snapshot(job_id: str, *, compact: bool = False):
-    snapshot = _cache_jobs().snapshot(job_id, exclude=SUMMARY_JOB_DETAILS if compact else ())
+    snapshot = cache_jobs().snapshot(job_id, exclude=SUMMARY_JOB_DETAILS if compact else ())
     if (snapshot is None or snapshot.get("kind") != SUMMARY_JOB_KIND
-        or snapshot.get("basepath") != str(_viewer_config().get("basepath", "."))):
+        or snapshot.get("basepath") != str(viewer_config().get("basepath", "."))):
         return None
     return snapshot
 
@@ -112,7 +112,7 @@ def bulk_summary_job(job_id: str):
     snapshot = _summary_job_snapshot(job_id)
     if snapshot is None:
         abort(404, description="Summary job is unavailable (it may have expired or the server restarted). Saved summaries remain on the Models page.")
-    config = _viewer_config()
+    config = viewer_config()
     path, basepath = str(snapshot["path"]), str(snapshot["basepath"])
 
     breadcrumb = make_breadcrumb(path)
@@ -159,7 +159,7 @@ def bulk_summary_job_status(job_id: str):
 def bulk_summary_job_cancel(job_id: str):
     if _summary_job_snapshot(job_id, compact=True) is None:
         abort(404)
-    _cache_jobs().request_cancel(job_id)
+    cache_jobs().request_cancel(job_id)
     return redirect(url_for("viewer.bulk_summary_job", job_id=job_id), code=303)
 
 
@@ -179,7 +179,7 @@ def bulk_summary_job_retry(job_id: str):
 
 @bp.route("/models/")
 def global_models_summary():
-    config = _viewer_config()
+    config = viewer_config()
     basepath = str(config.get("basepath", "."))
     summary_cache_db = str(config.get("summary_cache_db", "model_summary_cache.sqlite"))
 
@@ -221,7 +221,7 @@ def global_models_summary():
         skipped=[],
         selected_count=len(rows),
         summary_scope="global",
-        summary_history=[summary_job_progress(snapshot) for snapshot in _cache_jobs().snapshots(
+        summary_history=[summary_job_progress(snapshot) for snapshot in cache_jobs().snapshots(
             kind=SUMMARY_JOB_KIND, basepath=basepath, exclude=SUMMARY_JOB_DETAILS)],
         cache_notice=cache_notice,
         hr_overlay=_load_mamajek_hr_overlay(),
@@ -232,7 +232,7 @@ def global_models_summary():
 @bp.route("/bulk/spectra/", defaults={"path": ""}, methods=["GET", "POST"])
 @bp.route("/bulk/spectra/<path:path>", methods=["GET", "POST"])
 def bulk_spectra(path: str):
-    config = _viewer_config()
+    config = viewer_config()
     basepath = str(config.get("basepath", "."))
     lambda_min, lambda_max = _spectrum_lambda_bounds(config)
 
@@ -246,16 +246,16 @@ def bulk_spectra(path: str):
     if is_model_context_path(str(directory)):
         abort(400)
 
-    selected_paths = _collect_rel_paths(request.values.getlist("selected_models"))
+    selected_paths = collect_rel_paths(request.values.getlist("selected_models"))
     if not selected_paths:
         return redirect(url_for("viewer.view", path=path))
 
     view_mode = _normalize_spectrum_mode(request.values.get("mode"))
-    selected_obs_tokens = _collect_obs_tokens(request.values.getlist("obs"))
+    selected_obs_tokens = collect_obs_tokens(request.values.getlist("obs"))
 
     warnings: list[str] = []
 
-    valid_dirs, skipped = _resolve_selected_model_dirs(basepath, directory, selected_paths)
+    valid_dirs, skipped = resolve_selected_model_dirs(basepath, directory, selected_paths)
 
     combined_traces: list[dict[str, object]] = []
     plotted_models: list[dict[str, str]] = []
@@ -361,7 +361,7 @@ def bulk_spectra(path: str):
         if len(combined_traces) > before_count:
             plotted_models.append({"name": model_name, "path": rel, "fin": first_fin.name})
 
-    upload_root = _upload_root(config)
+    upload_root = upload_root_path(config)
     upload_entries = list_upload_manifests(upload_root)
     available_by_token = {str(entry.get("token", "")): entry for entry in upload_entries}
 
@@ -439,10 +439,10 @@ def bulk_spectra(path: str):
         available_uploads.append(display)
 
     mode_urls = {
-        "both": _bulk_spectra_url(path, selected_models=selected_paths, mode="both", obs_tokens=selected_obs_tokens),
-        "normalized": _bulk_spectra_url(path, selected_models=selected_paths, mode="normalized", obs_tokens=selected_obs_tokens),
+        "both": bulk_spectra_url(path, selected_models=selected_paths, mode="both", obs_tokens=selected_obs_tokens),
+        "normalized": bulk_spectra_url(path, selected_models=selected_paths, mode="normalized", obs_tokens=selected_obs_tokens),
     }
-    clear_overlay_url = _bulk_spectra_url(path, selected_models=selected_paths, mode=view_mode, obs_tokens=[])
+    clear_overlay_url = bulk_spectra_url(path, selected_models=selected_paths, mode=view_mode, obs_tokens=[])
 
     breadcrumb = make_breadcrumb(path)
     if breadcrumb:
@@ -455,8 +455,8 @@ def bulk_spectra(path: str):
         "basepath": basepath,
         "show_all": bool(config.get("show_all", False)),
         "view_query": {},
-        "quick_links": _collect_quick_links(basepath, path),
-        "spectrum_view": _spectrum_link_context(basepath, path),
+        "quick_links": collect_quick_links(basepath, path),
+        "spectrum_view": spectrum_link_context(basepath, path),
     }
     return render_template(
         "bulk_spectrum_view.html",
@@ -481,7 +481,7 @@ def bulk_spectra(path: str):
 @bp.route("/bulk/spectrum-upload/", defaults={"path": ""}, methods=["POST"])
 @bp.route("/bulk/spectrum-upload/<path:path>", methods=["POST"])
 def bulk_spectrum_upload(path: str):
-    config = _viewer_config()
+    config = viewer_config()
     basepath = str(config.get("basepath", "."))
     lambda_min, lambda_max = _spectrum_lambda_bounds(config)
 
@@ -494,16 +494,16 @@ def bulk_spectrum_upload(path: str):
     if is_model_context_path(str(directory)):
         abort(400)
 
-    selected_paths = _collect_rel_paths(request.form.getlist("selected_models"))
+    selected_paths = collect_rel_paths(request.form.getlist("selected_models"))
     if not selected_paths:
         return redirect(url_for("viewer.view", path=path))
 
     view_mode = _normalize_spectrum_mode(request.form.get("mode"))
-    current_obs_tokens = _collect_obs_tokens(request.form.getlist("obs"))
+    current_obs_tokens = collect_obs_tokens(request.form.getlist("obs"))
 
     uploaded = request.files.get("observed_file")
     if uploaded is None or not uploaded.filename:
-        return _bulk_spectra_redirect(
+        return bulk_spectra_redirect(
             path,
             selected_models=selected_paths,
             mode=view_mode,
@@ -512,7 +512,7 @@ def bulk_spectrum_upload(path: str):
         )
 
     requested_flux_mode = str(request.form.get("flux_mode", "auto")).strip().lower()
-    upload_root = _upload_root(config)
+    upload_root = upload_root_path(config)
     try:
         manifest = create_upload_bundle(
             upload_root,
@@ -524,7 +524,7 @@ def bulk_spectrum_upload(path: str):
             lambda_max=lambda_max,
         )
     except Exception as exc:
-        return _bulk_spectra_redirect(
+        return bulk_spectra_redirect(
             path,
             selected_models=selected_paths,
             mode=view_mode,
@@ -534,7 +534,7 @@ def bulk_spectrum_upload(path: str):
 
     token = str(manifest["token"])
 
-    selected_tokens = _collect_obs_tokens(current_obs_tokens + [token])
-    return _bulk_spectra_redirect(
+    selected_tokens = collect_obs_tokens(current_obs_tokens + [token])
+    return bulk_spectra_redirect(
         path, selected_models=selected_paths, mode=view_mode, obs_tokens=selected_tokens
     )

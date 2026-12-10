@@ -26,7 +26,7 @@ from .model_quick_editor import (
     save_quick_model_parameter_edit,
 )
 from .summary_cache import delete_model_summary_entries
-from .view_common import _notification_url, _viewer_config, bp
+from .view_common import notification_url, viewer_config, bp
 from .structure_update import inspect_structure_update
 from .solver_notices import solver_settings_notices
 
@@ -102,7 +102,7 @@ def _show_submitted_quick_values(
 
 @bp.route("/model-actions/edit/<path:source_path>", methods=["GET", "POST"])
 def model_parameters(source_path: str):
-    config = _viewer_config()
+    config = viewer_config()
     if not bool(config.get("read_write_enabled", False)):
         abort(403)
     basepath = str(config.get("basepath", "."))
@@ -172,7 +172,7 @@ def model_parameters(source_path: str):
                         saved=saved,
                     )
                     return redirect(
-                        _notification_url(
+                        notification_url(
                             "viewer.model_parameters",
                             source_path=source_path,
                             message=_saved_notice(source_path, str(saved["backup_relpath"]), filename=quick_file_relpath),
@@ -303,7 +303,7 @@ def model_parameters(source_path: str):
                     saved=saved,
                 )
                 return redirect(
-                    _notification_url(
+                    notification_url(
                         "viewer.model_parameters",
                         source_path=source_path,
                         file=file_relpath,

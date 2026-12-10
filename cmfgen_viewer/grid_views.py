@@ -48,11 +48,11 @@ from .upload_views import (
     _upload_spectrum_summary_rows,
 )
 from .view_common import (
-    _format_query_float,
-    _grid_jobs,
-    _spectrum_url,
-    _upload_root,
-    _viewer_config,
+    format_query_float,
+    grid_jobs,
+    spectrum_url,
+    upload_root_path,
+    viewer_config,
     bp,
 )
 from .vizier_photometry import (
@@ -85,8 +85,8 @@ def _vizier_form_context() -> dict[str, object]:
 
 @bp.route("/uploads/")
 def uploads():
-    config = _viewer_config()
-    upload_root = _upload_root(config)
+    config = viewer_config()
+    upload_root = upload_root_path(config)
     uploads_all = list_upload_manifests(upload_root)
 
     upload_items: list[dict[str, object]] = []
@@ -108,8 +108,8 @@ def upload_view(token: str):
     if not is_valid_upload_token(token):
         abort(404)
 
-    config = _viewer_config()
-    upload_root = _upload_root(config)
+    config = viewer_config()
+    upload_root = upload_root_path(config)
     lambda_min, lambda_max = _spectrum_lambda_bounds(config)
 
     entries = {
@@ -210,7 +210,7 @@ def upload_view(token: str):
     }
     model_name_pattern = str(request.args.get("model_name_pattern", "")).strip()
     fit_source = _normalize_grid_fit_source(request.args.get("fit_source"))
-    active_job = _grid_jobs().latest(upload_token=token, status="running")
+    active_job = grid_jobs().latest(upload_token=token, status="running")
     active_regions = active_job.get("fit_regions", {}) if isinstance(active_job, dict) else {}
     fit_region_inputs = {
         key: str(request.args.get(f"fit_{key}", format_fit_regions(active_regions, key)))
@@ -233,11 +233,11 @@ def upload_view(token: str):
         )
         if active_fit_wavelength_range is not None:
             if not fit_wavelength_inputs["min"]:
-                fit_wavelength_inputs["min"] = _format_query_float(
+                fit_wavelength_inputs["min"] = format_query_float(
                     active_fit_wavelength_range[0]
                 )
             if not fit_wavelength_inputs["max"]:
-                fit_wavelength_inputs["max"] = _format_query_float(
+                fit_wavelength_inputs["max"] = format_query_float(
                     active_fit_wavelength_range[1]
                 )
 
@@ -313,7 +313,7 @@ def upload_fit_grid(token: str):
     if not is_valid_upload_token(token):
         abort(404)
 
-    config = _viewer_config()
+    config = viewer_config()
     basepath = str(config.get("basepath", "."))
     summary_cache_db = str(config.get("summary_cache_db", "model_summary_cache.sqlite"))
     fit_pool_size_raw = config.get("fit_pool_size_max", 0)
@@ -322,7 +322,7 @@ def upload_fit_grid(token: str):
     except (TypeError, ValueError):
         fit_pool_size = 0
     fit_pool_size = max(0, fit_pool_size)
-    upload_root = _upload_root(config)
+    upload_root = upload_root_path(config)
     lambda_min, lambda_max = _spectrum_lambda_bounds(config)
     fit_wavelength_range, fit_wavelength_error = _normalize_fit_wavelength_range(
         request.form.to_dict(flat=True),
@@ -398,7 +398,7 @@ def upload_fit_grid(token: str):
     )
     fit_source_label = _grid_fit_source_label(fit_source)
 
-    active_job = _grid_jobs().latest(upload_token=token, status="running")
+    active_job = grid_jobs().latest(upload_token=token, status="running")
     if isinstance(active_job, dict):
         active_job_id = str(active_job.get("job_id", "")).strip()
         total_models = int(active_job.get("total", 0) or 0)
@@ -450,7 +450,7 @@ def upload_fit_grid(token: str):
         ), 400
 
     job_id = _grid_search_job_create(
-        _grid_jobs(),
+        grid_jobs(),
         upload_token=token,
         fit_source=fit_source,
         mode=mode,
@@ -465,7 +465,7 @@ def upload_fit_grid(token: str):
     worker = Thread(
         target=_run_upload_grid_search_job,
         kwargs={
-            "store": _grid_jobs(),
+            "store": grid_jobs(),
             "job_id": job_id,
             "upload_token": token,
             "fit_source": fit_source,
@@ -510,7 +510,7 @@ def _grid_search_model_links(
     best_fin = str(enriched.get("fin", ""))
     fit_params = enriched.get("fit_params")
     if fit_source == GRID_FIT_SOURCE_CMFGEN and isinstance(fit_params, dict) and best_path and best_fin and upload_token:
-        enriched["spectrum_url"] = _spectrum_url(
+        enriched["spectrum_url"] = spectrum_url(
             best_path,
             fin=best_fin,
             mode=mode,
@@ -695,7 +695,7 @@ def _build_upload_grid_overlay_trace(
     if not is_valid_upload_token(upload_token):
         return None, "Grid search upload token is invalid."
 
-    upload_root = _upload_root(config)
+    upload_root = upload_root_path(config)
     entries = {str(item.get("token", "")): item for item in list_upload_manifests(upload_root)}
     entry = entries.get(upload_token)
     if entry is None:
@@ -847,7 +847,7 @@ def _build_upload_grid_overlay_trace(
 
 @bp.route("/uploads/fit-grid/status/<job_id>")
 def upload_fit_grid_status(job_id: str):
-    snapshot = _grid_jobs().snapshot(job_id)
+    snapshot = grid_jobs().snapshot(job_id)
     if snapshot is None:
         return jsonify({"ok": False, "error": "Grid search job is not available."}), 404
 
@@ -921,7 +921,7 @@ def upload_fit_grid_status(job_id: str):
 
 @bp.route("/uploads/fit-grid/overlay/<job_id>")
 def upload_fit_grid_overlay(job_id: str):
-    snapshot = _grid_jobs().snapshot(job_id)
+    snapshot = grid_jobs().snapshot(job_id)
     if snapshot is None:
         return jsonify({"ok": False, "error": "Grid search job is not available."}), 404
 
@@ -947,7 +947,7 @@ def upload_fit_grid_overlay(job_id: str):
         ), 404
 
     trace_payload, overlay_error = _build_upload_grid_overlay_trace(
-        config=_viewer_config(),
+        config=viewer_config(),
         snapshot=snapshot,
         model_entry=model_entry,
         native=request.args.get("native") == "1",
@@ -963,7 +963,7 @@ def upload_fit_grid_overlay(job_id: str):
 
 @bp.route("/uploads/fit-grid/cancel/<job_id>", methods=["POST"])
 def upload_fit_grid_cancel(job_id: str):
-    store = _grid_jobs()
+    store = grid_jobs()
     job = store.request_cancel(job_id)
     if job is None:
         return jsonify({"ok": False, "error": "Grid search job is not available."}), 404
@@ -981,10 +981,10 @@ def upload_fit_grid_match_count(token: str):
     if not is_valid_upload_token(token):
         abort(404)
 
-    config = _viewer_config()
+    config = viewer_config()
     basepath = str(config.get("basepath", "."))
     summary_cache_db = str(config.get("summary_cache_db", "model_summary_cache.sqlite"))
-    upload_root = _upload_root(config)
+    upload_root = upload_root_path(config)
 
     entries = {str(item.get("token", "")): item for item in list_upload_manifests(upload_root)}
     entry = entries.get(token)

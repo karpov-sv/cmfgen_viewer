@@ -11,7 +11,7 @@ from .grid_config import _grid_fit_source_label, _normalize_grid_fit_source
 from .detached_jobs import list_jobs
 from .observed_spectrum import is_valid_upload_token, list_upload_manifests
 from .summary_jobs import SUMMARY_JOB_DETAILS, SUMMARY_JOB_KIND, summary_job_progress
-from .view_common import _cache_jobs, _grid_jobs, _upload_root, _viewer_config, bp
+from .view_common import cache_jobs, grid_jobs, upload_root_path, viewer_config, bp
 
 
 def _grid_fit_background_task(
@@ -101,22 +101,22 @@ def _summary_background_task(snapshot: dict[str, object]) -> dict[str, object]:
 
 
 def background_tasks_payload():
-    upload_root = _upload_root(_viewer_config())
+    upload_root = upload_root_path(viewer_config())
     upload_names = {
         str(entry.get("token", "")): str(entry.get("filename", "")).strip()
         for entry in list_upload_manifests(upload_root)
     }
     grid_tasks = [
         _grid_fit_background_task(snapshot, upload_names=upload_names)
-        for snapshot in _grid_jobs().snapshots(status="running")
+        for snapshot in grid_jobs().snapshots(status="running")
     ]
     cache_tasks = [
         _summary_background_task(snapshot) if snapshot.get("kind") == SUMMARY_JOB_KIND
         else _cache_maintenance_background_task(snapshot)
-        for snapshot in _cache_jobs().snapshots(status="running", exclude=SUMMARY_JOB_DETAILS)
+        for snapshot in cache_jobs().snapshots(status="running", exclude=SUMMARY_JOB_DETAILS)
     ]
     tasks = grid_tasks + cache_tasks
-    config = _viewer_config()
+    config = viewer_config()
     if config.get("read_write_enabled"):
         for job in list_jobs(config["basepath"], active_only=True):
             if not job["active"]:

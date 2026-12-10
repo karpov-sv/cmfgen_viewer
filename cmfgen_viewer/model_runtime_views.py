@@ -8,13 +8,13 @@ from flask import abort, jsonify
 
 from .browser import is_model_directory, resolve_path
 from .model_runtime import inspect_workflow_runtime
-from .view_common import _viewer_config, bp
+from .view_common import viewer_config, bp
 
 
 def resolve_runtime_target(kind: str, source_path: str) -> Path:
     if kind not in {"main", "lte", "hydro"}:
         abort(404)
-    config = _viewer_config()
+    config = viewer_config()
     if not bool(config.get("read_write_enabled", False)):
         abort(403)
     basepath = str(config.get("basepath", "."))

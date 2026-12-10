@@ -35,9 +35,9 @@ from .summary_cache import (
     upsert_model_summary,
 )
 from .view_common import (
-    _collect_quick_links,
-    _spectrum_link_context,
-    _viewer_config,
+    collect_quick_links,
+    spectrum_link_context,
+    viewer_config,
     bp,
 )
 
@@ -91,7 +91,7 @@ def _cache_model_summary_on_visit(
 @bp.app_context_processor
 def inject_model_navigation():
     return {"model_navigation": model_navigation_context(
-        _viewer_config(), request.endpoint, request.view_args or {},
+        viewer_config(), request.endpoint, request.view_args or {},
     )}
 
 
@@ -151,7 +151,7 @@ def documentation(slug: str | None):
 @bp.route("/view/", defaults={"path": ""})
 @bp.route("/view/<path:path>")
 def view(path: str):
-    config = _viewer_config()
+    config = viewer_config()
     basepath = str(config.get("basepath", "."))
     symlink_mode = request.args.get("symlinks", "").strip().lower()
     hide_symlink_files = symlink_mode == "hide"
@@ -169,7 +169,7 @@ def view(path: str):
         "show_all": bool(config.get("show_all", False)),
         "show_role_badges": is_model_context_path(path),
         "view_query": view_query,
-        "spectrum_view": _spectrum_link_context(basepath, path),
+        "spectrum_view": spectrum_link_context(basepath, path),
     }
 
     if target.is_dir():
@@ -194,7 +194,7 @@ def view(path: str):
         context["show_symlink_toggle"] = show_symlink_toggle
         context["show_symlinks"] = show_symlinks
         context["symlink_toggle_query"] = symlink_toggle_query
-        context["quick_links"] = _collect_quick_links(basepath, path)
+        context["quick_links"] = collect_quick_links(basepath, path)
         context["enable_multi_model_ops"] = not current_path_in_model
         context["model_create_source"] = path if concrete_model_root else ""
         context["model_create_supported"] = concrete_model_root and not is_sn_model_directory(target)
@@ -227,8 +227,8 @@ def view(path: str):
         details = describe_file(basepath, path)
         parent_path = Path(path).parent.as_posix()
         context["show_role_badges"] = is_model_context_path(str(target.parent))
-        context["quick_links"] = _collect_quick_links(basepath, parent_path)
-        context["spectrum_view"] = _spectrum_link_context(basepath, parent_path)
+        context["quick_links"] = collect_quick_links(basepath, parent_path)
+        context["spectrum_view"] = spectrum_link_context(basepath, parent_path)
         context["read_write_enabled"] = bool(config.get("read_write_enabled", False))
         context["model_edit_file"] = find_editable_model_file(basepath, path)
         has_parsed = bool(details.get("parsed"))
@@ -248,7 +248,7 @@ def view(path: str):
 
 
 def _send(path: str, *, attachment: bool):
-    config = _viewer_config()
+    config = viewer_config()
     basepath = str(config.get("basepath", "."))
 
     try:

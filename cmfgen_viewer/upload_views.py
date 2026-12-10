@@ -23,7 +23,7 @@ from .parsers.common import format_number, parse_float_token
 from .spectrum_options import _spectrum_lambda_bounds
 from .upload_service import create_photometry_bundle as _create_photometry_bundle
 from .upload_service import create_upload_bundle
-from .view_common import _grid_jobs, _notification_url, _upload_root, _viewer_config, bp
+from .view_common import grid_jobs, notification_url, upload_root_path, viewer_config, bp
 from .wavelengths import normalize_wavelength_medium
 from .vizier_photometry import (
     DEFAULT_VIZIER_RADIUS_ARCSEC,
@@ -336,7 +336,7 @@ def _uploads_redirect_with_vizier_state(*, error: str):
     photometry_name = str(request.form.get("photometry_name", "")).strip()
     if photometry_name:
         query["photometry_name"] = photometry_name
-    return redirect(_notification_url("viewer.uploads", error=error, **query))
+    return redirect(notification_url("viewer.uploads", error=error, **query))
 
 
 def _upload_view_redirect_with_vizier_state(
@@ -346,18 +346,18 @@ def _upload_view_redirect_with_vizier_state(
     error: str = "",
 ):
     query = _vizier_state_query_from_form()
-    return redirect(_notification_url("viewer.upload_view", token=token, message=message, error=error, **query))
+    return redirect(notification_url("viewer.upload_view", token=token, message=message, error=error, **query))
 
 
 @bp.route("/uploads/upload", methods=["POST"])
 def uploads_upload():
-    config = _viewer_config()
-    upload_root = _upload_root(config)
+    config = viewer_config()
+    upload_root = upload_root_path(config)
     lambda_min, lambda_max = _spectrum_lambda_bounds(config)
 
     uploaded = request.files.get("observed_file")
     if uploaded is None or not uploaded.filename:
-        return redirect(_notification_url("viewer.uploads", error="No file selected for upload."))
+        return redirect(notification_url("viewer.uploads", error="No file selected for upload."))
 
     requested_flux_mode = str(request.form.get("flux_mode", "auto")).strip().lower()
     try:
@@ -371,20 +371,20 @@ def uploads_upload():
             lambda_max=lambda_max,
         )
     except Exception as exc:
-        return redirect(_notification_url("viewer.uploads", error=f"Upload failed: {exc}"))
+        return redirect(notification_url("viewer.uploads", error=f"Upload failed: {exc}"))
 
     return redirect(
-        _notification_url("viewer.uploads", message=f"Uploaded {manifest['filename']}.")
+        notification_url("viewer.uploads", message=f"Uploaded {manifest['filename']}.")
     )
 
 
 @bp.route("/uploads/wavelengths/<token>", methods=["POST"])
 def uploads_update_wavelengths(token: str):
-    root = _upload_root(_viewer_config())
+    root = upload_root_path(viewer_config())
     entry = read_upload_manifest(root, token)
     if entry is None:
         abort(404)
-    if _grid_jobs().latest(upload_token=token, status="running"):
+    if grid_jobs().latest(upload_token=token, status="running"):
         return _upload_view_redirect_with_vizier_state(token, error="Stop the running grid fit before changing its wavelength convention.")
     try:
         medium = normalize_wavelength_medium(request.form.get("wavelength_medium"))
@@ -398,8 +398,8 @@ def uploads_update_wavelengths(token: str):
 
 @bp.route("/uploads/upload-photometry", methods=["POST"])
 def uploads_upload_photometry():
-    config = _viewer_config()
-    upload_root = _upload_root(config)
+    config = viewer_config()
+    upload_root = upload_root_path(config)
     lambda_min, lambda_max = _spectrum_lambda_bounds(config)
 
     photometry_table = str(request.form.get("photometry_table", ""))
@@ -414,15 +414,15 @@ def uploads_upload_photometry():
             lambda_max=lambda_max,
         )
     except Exception as exc:
-        return redirect(_notification_url("viewer.uploads", error=f"Photometry upload failed: {exc}"))
+        return redirect(notification_url("viewer.uploads", error=f"Photometry upload failed: {exc}"))
 
-    return redirect(_notification_url("viewer.uploads", message=f"Uploaded photometry {safe_name}."))
+    return redirect(notification_url("viewer.uploads", message=f"Uploaded photometry {safe_name}."))
 
 
 @bp.route("/uploads/create-vizier-photometry", methods=["POST"])
 def uploads_create_vizier_photometry():
-    config = _viewer_config()
-    upload_root = _upload_root(config)
+    config = viewer_config()
+    upload_root = upload_root_path(config)
     lambda_min, lambda_max = _spectrum_lambda_bounds(config)
 
     try:
@@ -450,7 +450,7 @@ def uploads_create_vizier_photometry():
     if skipped_duplicates > 0:
         message = f"{message} Skipped {skipped_duplicates} duplicate row(s)."
     query = _vizier_state_query_from_form()
-    return redirect(_notification_url("viewer.upload_view", token=token, message=message, **query))
+    return redirect(notification_url("viewer.upload_view", token=token, message=message, **query))
 
 
 @bp.route("/uploads/update-photometry/<token>", methods=["POST"])
@@ -458,19 +458,19 @@ def uploads_update_photometry(token: str):
     if not is_valid_upload_token(token):
         abort(404)
 
-    config = _viewer_config()
-    upload_root = _upload_root(config)
+    config = viewer_config()
+    upload_root = upload_root_path(config)
     lambda_min, lambda_max = _spectrum_lambda_bounds(config)
 
     entries = {str(item.get("token", "")): item for item in list_upload_manifests(upload_root)}
     entry = entries.get(token)
     if entry is None:
-        return redirect(_notification_url("viewer.uploads", error="Uploaded photometry token is not available."))
+        return redirect(notification_url("viewer.uploads", error="Uploaded photometry token is not available."))
 
     stored_name = str(entry.get("stored_name", "")).strip()
     source_path = upload_root / token / stored_name if stored_name else None
     if source_path is None or not source_path.is_file():
-        return redirect(_notification_url("viewer.uploads", error="Uploaded photometry file is missing."))
+        return redirect(notification_url("viewer.uploads", error="Uploaded photometry file is missing."))
 
     observation_type = str(entry.get("observation_type", "")).strip().lower()
     if observation_type != "photometry" and source_path.suffix.lower() != ".phot":
@@ -546,23 +546,23 @@ def uploads_append_vizier_photometry(token: str):
     if not is_valid_upload_token(token):
         abort(404)
 
-    config = _viewer_config()
-    upload_root = _upload_root(config)
+    config = viewer_config()
+    upload_root = upload_root_path(config)
     lambda_min, lambda_max = _spectrum_lambda_bounds(config)
 
     entries = {str(item.get("token", "")): item for item in list_upload_manifests(upload_root)}
     entry = entries.get(token)
     if entry is None:
-        return redirect(_notification_url("viewer.uploads", error="Uploaded photometry token is not available."))
+        return redirect(notification_url("viewer.uploads", error="Uploaded photometry token is not available."))
 
     stored_name = str(entry.get("stored_name", "")).strip()
     source_path = upload_root / token / stored_name if stored_name else None
     if source_path is None or not source_path.is_file():
-        return redirect(_notification_url("viewer.uploads", error="Uploaded photometry file is missing."))
+        return redirect(notification_url("viewer.uploads", error="Uploaded photometry file is missing."))
 
     observation_type = str(entry.get("observation_type", "")).strip().lower()
     if observation_type != "photometry" and source_path.suffix.lower() != ".phot":
-        return redirect(_notification_url("viewer.upload_view", token=token, error="Only photometry uploads can be edited here."))
+        return redirect(notification_url("viewer.upload_view", token=token, error="Only photometry uploads can be edited here."))
 
     try:
         rows_text = _query_vizier_photometry_rows_from_form(str(entry.get("wavelength_medium", "air")))
@@ -652,30 +652,30 @@ def uploads_append_vizier_photometry(token: str):
 def uploads_delete(token: str):
     if not is_valid_upload_token(token):
         abort(404)
-    config = _viewer_config()
-    upload_root = _upload_root(config)
+    config = viewer_config()
+    upload_root = upload_root_path(config)
     if read_upload_manifest(upload_root, token) is None:
         abort(404)
     remove_upload_bundle(upload_root, token)
-    return redirect(_notification_url("viewer.uploads", message="Upload removed."))
+    return redirect(notification_url("viewer.uploads", message="Upload removed."))
 
 
 @bp.route("/uploads/delete-all", methods=["POST"])
 def uploads_delete_all():
-    config = _viewer_config()
-    upload_root = _upload_root(config)
+    config = viewer_config()
+    upload_root = upload_root_path(config)
     try:
         removed, failed = remove_all_upload_bundles(upload_root)
     except OSError as exc:
-        return redirect(_notification_url("viewer.uploads", error=f"Could not remove uploads: {exc}"))
+        return redirect(notification_url("viewer.uploads", error=f"Could not remove uploads: {exc}"))
 
     if failed:
         return redirect(
-            _notification_url(
+            notification_url(
                 "viewer.uploads",
                 error=f"Removed {removed} upload(s); {failed} bundle(s) could not be removed.",
             )
         )
     if removed:
-        return redirect(_notification_url("viewer.uploads", message=f"Removed all {removed} upload(s)."))
-    return redirect(_notification_url("viewer.uploads", message="No managed uploads to remove."))
+        return redirect(notification_url("viewer.uploads", message=f"Removed all {removed} upload(s)."))
+    return redirect(notification_url("viewer.uploads", message="No managed uploads to remove."))

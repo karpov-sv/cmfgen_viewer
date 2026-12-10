@@ -31,10 +31,10 @@ def test_markdown_and_basic_normalizers() -> None:
 def test_collection_and_summary_parsing_helpers() -> None:
     token_a = "Token_0001"
     token_b = "Token_0002"
-    tokens = view_common._collect_obs_tokens([f"{token_a},bad,{token_b}", token_a])
+    tokens = view_common.collect_obs_tokens([f"{token_a},bad,{token_b}", token_a])
     assert tokens == [token_a, token_b]
 
-    rel_paths = view_common._collect_rel_paths(["/a/b/", "a/b", "x/y"])
+    rel_paths = view_common.collect_rel_paths(["/a/b/", "a/b", "x/y"])
     assert rel_paths == ["a/b", "x/y"]
 
     assert model_summary._parse_summary_float("3.2D+01") == 32.0
@@ -110,7 +110,7 @@ def test_transform_fit_and_wavelength_helpers() -> None:
     assert fit_range_none is None
     assert error_text == "Fit wavelength minimum must be a positive number."
 
-    assert view_common._format_query_float(float("inf")) == "0"
+    assert view_common.format_query_float(float("inf")) == "0"
 
     query: list[tuple[str, str]] = []
     view_common._append_transform_query(query, None)
@@ -127,7 +127,7 @@ def test_view_url_helpers_and_selection_resolution(tmp_path: Path) -> None:
     app.register_blueprint(views.bp)
 
     with app.test_request_context("/"):
-        spectrum_url = view_common._spectrum_url(
+        spectrum_url = view_common.spectrum_url(
             "models/model_a",
             fin="obs_fin",
             mode="both",
@@ -140,7 +140,7 @@ def test_view_url_helpers_and_selection_resolution(tmp_path: Path) -> None:
         assert "invalid+token" not in spectrum_url
         assert "fit_lambda_min=1200" in spectrum_url
 
-        bulk_url = view_common._bulk_spectra_url(
+        bulk_url = view_common.bulk_spectra_url(
             "models",
             selected_models=["models/model_a", "models/model_b"],
             mode="normalized",
@@ -156,7 +156,7 @@ def test_view_url_helpers_and_selection_resolution(tmp_path: Path) -> None:
     outside = tmp_path / "outside"
     outside.mkdir()
 
-    valid, skipped = view_common._resolve_selected_model_dirs(
+    valid, skipped = view_common.resolve_selected_model_dirs(
         str(tmp_path),
         current_dir,
         ["models/model_a", "outside", "missing"],

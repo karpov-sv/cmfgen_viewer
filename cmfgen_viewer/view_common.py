@@ -54,7 +54,7 @@ QUICK_LINK_GLOBS = (
 )
 
 
-def _notification_url(
+def notification_url(
     endpoint: str,
     *,
     message: str = "",
@@ -71,16 +71,16 @@ def _notification_url(
     return target
 
 
-def _viewer_config() -> dict[str, object]:
+def viewer_config() -> dict[str, object]:
     return dict(current_app.config.get("CMFGEN_VIEWER", {}))
 
 
-def _upload_root(config: dict[str, object]) -> Path:
+def upload_root_path(config: dict[str, object]) -> Path:
     root = str(config.get("upload_root", "/tmp/cmfgen_viewer_uploads"))
     return Path(root).expanduser().resolve()
 
 
-def _collect_obs_tokens(raw_values: list[str]) -> list[str]:
+def collect_obs_tokens(raw_values: list[str]) -> list[str]:
     tokens: list[str] = []
     seen: set[str] = set()
     for raw in raw_values:
@@ -93,7 +93,7 @@ def _collect_obs_tokens(raw_values: list[str]) -> list[str]:
     return tokens
 
 
-def _collect_rel_paths(raw_values: list[str]) -> list[str]:
+def collect_rel_paths(raw_values: list[str]) -> list[str]:
     paths: list[str] = []
     seen: set[str] = set()
     for raw in raw_values:
@@ -105,7 +105,7 @@ def _collect_rel_paths(raw_values: list[str]) -> list[str]:
     return paths
 
 
-def _format_query_float(value: float, *, digits: int = 12) -> str:
+def format_query_float(value: float, *, digits: int = 12) -> str:
     if not math.isfinite(value):
         return "0"
     return f"{value:.{digits}g}"
@@ -123,13 +123,13 @@ def _append_transform_query(query: list[tuple[str, str]], transform_params: dict
         and abs(params["distance_kpc"] - default["distance_kpc"]) < 1e-18
     ):
         return
-    query.append(("redshift", _format_query_float(params["redshift"])))
-    query.append(("broadening_km_s", _format_query_float(params["broadening_km_s"])))
-    query.append(("ebv", _format_query_float(params["ebv"])))
-    query.append(("distance_kpc", _format_query_float(params["distance_kpc"])))
+    query.append(("redshift", format_query_float(params["redshift"])))
+    query.append(("broadening_km_s", format_query_float(params["broadening_km_s"])))
+    query.append(("ebv", format_query_float(params["ebv"])))
+    query.append(("distance_kpc", format_query_float(params["distance_kpc"])))
 
 
-def _spectrum_url(
+def spectrum_url(
     model_root: str,
     *,
     fin: str,
@@ -155,7 +155,7 @@ def _spectrum_url(
     return f"{base}?{encoded}" if encoded else base
 
 
-def _spectrum_redirect(
+def spectrum_redirect(
     model_root: str,
     *,
     fin: str,
@@ -171,7 +171,7 @@ def _spectrum_redirect(
     if fit_notice:
         flash(fit_notice, "success")
     return redirect(
-        _spectrum_url(
+        spectrum_url(
             model_root,
             fin=fin,
             mode=mode,
@@ -182,7 +182,7 @@ def _spectrum_redirect(
     )
 
 
-def _bulk_spectra_url(
+def bulk_spectra_url(
     path: str,
     *,
     selected_models: list[str],
@@ -200,7 +200,7 @@ def _bulk_spectra_url(
     return f"{base}?{encoded}" if encoded else base
 
 
-def _bulk_spectra_redirect(
+def bulk_spectra_redirect(
     path: str,
     *,
     selected_models: list[str],
@@ -211,7 +211,7 @@ def _bulk_spectra_redirect(
     if upload_error:
         flash(upload_error, "danger")
     return redirect(
-        _bulk_spectra_url(
+        bulk_spectra_url(
             path,
             selected_models=selected_models,
             mode=mode,
@@ -220,7 +220,7 @@ def _bulk_spectra_redirect(
     )
 
 
-def _resolve_selected_model_dirs(
+def resolve_selected_model_dirs(
     basepath: str,
     directory: Path,
     selected_paths: list[str],
@@ -251,7 +251,7 @@ def _join_relpath(parent: str, child: str) -> str:
     return f"{parent.rstrip('/')}/{child}"
 
 
-def _collect_quick_links(basepath: str, directory_relpath: str) -> list[dict[str, str]]:
+def collect_quick_links(basepath: str, directory_relpath: str) -> list[dict[str, str]]:
     try:
         directory = resolve_path(basepath, directory_relpath)
     except (FileNotFoundError, NotADirectoryError):
@@ -286,7 +286,7 @@ def _collect_quick_links(basepath: str, directory_relpath: str) -> list[dict[str
     return links
 
 
-def _model_root_relpath(relpath: str, basepath: str | None = None) -> str | None:
+def model_root_relpath(relpath: str, basepath: str | None = None) -> str | None:
     parts = [part for part in Path(relpath).parts if part not in ("", ".")]
     for index, part in enumerate(parts):
         lowered = part.lower()
@@ -303,8 +303,8 @@ def _model_root_relpath(relpath: str, basepath: str | None = None) -> str | None
     return None
 
 
-def _spectrum_link_context(basepath: str, relpath: str) -> dict[str, object] | None:
-    model_root = _model_root_relpath(relpath, basepath)
+def spectrum_link_context(basepath: str, relpath: str) -> dict[str, object] | None:
+    model_root = model_root_relpath(relpath, basepath)
     if not model_root:
         return None
     try:
@@ -320,9 +320,9 @@ def _spectrum_link_context(basepath: str, relpath: str) -> dict[str, object] | N
     }
 
 
-def _grid_jobs() -> JobStore:
+def grid_jobs() -> JobStore:
     return current_app.extensions["cmfgen_jobs"]["grid"]
 
 
-def _cache_jobs() -> JobStore:
+def cache_jobs() -> JobStore:
     return current_app.extensions["cmfgen_jobs"]["cache"]

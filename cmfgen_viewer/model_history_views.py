@@ -8,7 +8,7 @@ from .model_history import (HistoryError, list_archives, archive_files, load_arc
                             preview_housekeeping, apply_housekeeping)
 from .history_inputs import preview_inputs, apply_inputs
 from .model_activity import inspect_model_activity
-from .view_common import bp, _viewer_config, _notification_url
+from .view_common import bp, viewer_config, notification_url
 
 
 def history_signer():
@@ -17,7 +17,7 @@ def history_signer():
 
 @bp.route('/model-actions/history/<path:source_path>', methods=['GET', 'POST'])
 def model_history(source_path):
-    config = _viewer_config()
+    config = viewer_config()
     try:
         _, model = _resolve_model(str(config['basepath']), source_path)
     except ModelEditorError:
@@ -49,7 +49,7 @@ def model_history(source_path):
                         basepath=str(config['basepath']), relpaths=[source_path])
                 except Exception:
                     current_app.logger.warning('Could not invalidate summary after input recovery', exc_info=True)
-                return redirect(_notification_url('viewer.model_main_computation', source_path=source_path,
+                return redirect(notification_url('viewer.model_main_computation', source_path=source_path,
                     message='Saved inputs restored for a fresh run. Previous inputs and derived state were archived under ' + result['backup'] + '. No calculation was started.',
                     warning=' '.join(result['recovery']['warnings'])))
             elif request.form.get('action') == 'apply':
@@ -57,7 +57,7 @@ def model_history(source_path):
                 if signed['model'] != str(model):
                     raise HistoryError('Cleanup preview belongs to another model.')
                 warnings = apply_housekeeping(model, signed['review'])
-                return redirect(_notification_url('viewer.model_history', source_path=source_path,
+                return redirect(notification_url('viewer.model_history', source_path=source_path,
                     message=f"{'Compacted' if signed['review']['action'] == 'compact' else 'Deleted'} {len(signed['review']['entries'])} archive(s).",
                     warning=' '.join(warnings)))
             else:

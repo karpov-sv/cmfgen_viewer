@@ -10,12 +10,12 @@ from .model_editor_views import _after_parameter_save, _editor_breadcrumb
 from .runner_config import resolve_runner_config
 from .structure_update import (LIMIT, OPERATIONS, apply_structure_plan, build_structure_plan,
                                inspect_structure_update)
-from .view_common import _viewer_config, bp, _notification_url
+from .view_common import viewer_config, bp, notification_url
 
 
 @bp.route('/model-actions/structure/<path:source_path>', methods=['GET', 'POST'])
 def model_structure_update(source_path):
-    config = _viewer_config()
+    config = viewer_config()
     if not config.get('read_write_enabled'):
         abort(403)
     basepath = str(config.get('basepath', '.'))
@@ -44,7 +44,7 @@ def model_structure_update(source_path):
                 cache.pop(token, None)
                 _after_parameter_save(config, basepath=basepath, source_path=source_path,
                     file_relpath='VADAT', saved={'affects_solution': True})
-                return redirect(_notification_url('viewer.model_parameters', source_path=source_path,
+                return redirect(notification_url('viewer.model_parameters', source_path=source_path,
                     message='Structure updated; previous files and checkpoints were archived at ' + saved['archive_path']))
             if action != 'preview':
                 abort(400)

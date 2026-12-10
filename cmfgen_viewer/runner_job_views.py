@@ -12,7 +12,7 @@ from .detached_jobs import stop_after_iteration_job, cancel_job, fingerprint, la
 from .runner import STAGE_CHOICES, NATIVE_STAGES, _build_requested_stage_plan, build_sequence_plan
 from .runner_config import resolve_runner_config
 from .runner_recipe import RunnerError
-from .view_common import _viewer_config, bp
+from .view_common import viewer_config, bp
 
 
 def signer():
@@ -26,7 +26,7 @@ def workflow_runner_context():
 
 
 def require_write():
-    config = _viewer_config()
+    config = viewer_config()
     if not config.get("read_write_enabled"):
         abort(403)
     return config

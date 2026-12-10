@@ -19,7 +19,7 @@ from .model_workflow import (
     save_result_quick_controls,
 )
 from .summary_cache import delete_model_summary_entries
-from .view_common import _notification_url, _viewer_config, bp
+from .view_common import notification_url, viewer_config, bp
 
 
 def _breadcrumb(source_path: str) -> list[dict[str, str | None]]:
@@ -32,7 +32,7 @@ def _breadcrumb(source_path: str) -> list[dict[str, str | None]]:
 
 @bp.route("/model-actions/lte-hydro/<path:source_path>", methods=["GET", "POST"])
 def model_lte_hydro(source_path: str):
-    config = _viewer_config()
+    config = viewer_config()
     if not bool(config.get("read_write_enabled", False)):
         abort(403)
     basepath = str(config.get("basepath", "."))
@@ -46,12 +46,12 @@ def model_lte_hydro(source_path: str):
             if action == "align_lte_composition":
                 saved = align_hydro_lte_composition(basepath, model_relpath=source_path,
                     expected_digest=str(request.form.get("expected_digest", "")))
-                return redirect(_notification_url("viewer.model_lte_hydro", source_path=source_path,
+                return redirect(notification_url("viewer.model_lte_hydro", source_path=source_path,
                     _anchor="lte-composition", message=f"MU_ATOM aligned with LTE ({saved['value']}); rerun hydro."))
             if action == "prepare":
                 prepared = prepare_lte_hydro_workspace(basepath, model_relpath=source_path, template_root=config.get("template_root"))
                 return redirect(
-                    _notification_url(
+                    notification_url(
                         "viewer.model_lte_hydro",
                         source_path=source_path,
                         message=("LTE workspace prepared. HYDRO_PARAMS initialized from VADAT. No calculation was started."
@@ -79,7 +79,7 @@ def model_lte_hydro(source_path: str):
                     values=submitted_controls,
                 )
                 return redirect(
-                    _notification_url(
+                    notification_url(
                         "viewer.model_lte_hydro",
                         source_path=source_path,
                         message=(
@@ -95,7 +95,7 @@ def model_lte_hydro(source_path: str):
                     basepath, model_relpath=source_path,
                     expected_digest=str(request.form.get("expected_digest", "")),
                 )
-                return redirect(_notification_url(
+                return redirect(notification_url(
                     "viewer.model_lte_hydro", source_path=source_path, _anchor="hydro-alignment",
                     message=f"HYDRO_PARAMS aligned with LTE/VADAT; rerun hydro. Checkpoint: {saved['backup_relpath']}.",
                 ))
@@ -119,7 +119,7 @@ def model_lte_hydro(source_path: str):
                     values=submitted_controls,
                 )
                 return redirect(
-                    _notification_url(
+                    notification_url(
                         "viewer.model_lte_hydro",
                         source_path=source_path,
                         message=(
@@ -133,7 +133,7 @@ def model_lte_hydro(source_path: str):
                 cleaned = cleanup_lte_workspace(
                     basepath, model_relpath=source_path,
                 )
-                return redirect(_notification_url(
+                return redirect(notification_url(
                     "viewer.model_lte_hydro", source_path=source_path, _anchor="result-review",
                     warning=" ".join(cleaned["recovery"]["warnings"]),
                     message=f"Cleaned {cleaned['removed_count']} LTE temporary file(s) ({cleaned['human_size']}). "
@@ -160,7 +160,7 @@ def model_lte_hydro(source_path: str):
                         exc_info=True,
                     )
                 return redirect(
-                    _notification_url(
+                    notification_url(
                         "viewer.model_lte_hydro",
                         source_path=source_path,
                         message=(
