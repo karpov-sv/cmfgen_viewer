@@ -287,7 +287,7 @@ def test_resolved_tracking_does_not_flag_later_native_hydro_updates(model):
 
 def test_pending_baseline_is_copied_with_model_and_preserved_by_cleanup(model):
     from cmfgen_viewer.model.staging import plan_model_from_solution
-    from cmfgen_viewer.model_full_cleanup import build_full_cleanup_plan
+    from cmfgen_viewer.runner.full_cleanup import build_full_cleanup_plan
     edit(model)
     (model/'GAMMAS').write_text('gamma input\n')
     (model/'HI_OUT').write_text('population output\n')

@@ -5,11 +5,11 @@ import pytest
 
 from test_runner_auto import auto_workspace
 from test_auto_recovery import population_workspace
-from cmfgen_viewer.native_diagnostics import analyze_main_diagnostics
-from cmfgen_viewer.native_diagnostics import SOURCE_FLOOR_MARKER, source_floor_measurements
+from cmfgen_viewer.runner.native_diagnostics import analyze_main_diagnostics
+from cmfgen_viewer.runner.native_diagnostics import SOURCE_FLOOR_MARKER, source_floor_measurements
 from cmfgen_viewer.auto_policies import Context, choose
 from cmfgen_viewer.auto_diagnostics import control_value
-from cmfgen_viewer.runner import run_plan
+from cmfgen_viewer.runner.run import run_plan
 
 pytestmark = [pytest.mark.slow, pytest.mark.stub_process_scan]
 
@@ -219,7 +219,7 @@ def test_opacity_seed_declines_unvalidated_initialization_modes(extra):
 
 def test_opacity_seed_mode_does_not_relax_the_public_lte_flag(opacity_seed_workspace):
     from cmfgen_viewer.core.errors import RunnerError
-    from cmfgen_viewer.runner_recipe import build_run_plan
+    from cmfgen_viewer.runner.recipe import build_run_plan
     model,make=opacity_seed_workspace
     root=model.parent/'cmf';atomic=model.parent/'atomic'
     normal=build_run_plan(model,stage='test',cmfgen_root=root,atomic_root=atomic,

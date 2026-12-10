@@ -9,7 +9,7 @@ from .formats.tokens import parse_float_token
 from .core.errors import RunnerError
 from .core.file_snapshot import snapshot
 
-from .native_version import MINIMUM_PATCH_REVISION, supports_revision
+from .runner.native_version import MINIMUM_PATCH_REVISION, supports_revision
 
 
 def _finite(value):
@@ -44,7 +44,7 @@ def guard_imported_temperature_remedy(ctx, decision):
     from dataclasses import replace
     from .auto_hydro import guard_measurements
     from .auto_policies import RecoveryStep
-    from .checkpoint_physics import checkpoint_physics, compare_physics
+    from .runner.checkpoint_physics import checkpoint_physics, compare_physics
     try:
         physical = checkpoint_physics(ctx.model)
         compare_physics(physical, physical)
@@ -180,7 +180,7 @@ def bootstrap_check(ctx):
 
 
 def _population_physics_check(ctx, *, fixed_temperature=False):
-    from .checkpoint_physics import checkpoint_physics, compare_physics
+    from .runner.checkpoint_physics import checkpoint_physics, compare_physics
     return compare_physics(ctx.before['checkpoint_physics'], checkpoint_physics(ctx.model),
                            fixed_temperature=fixed_temperature)
 
@@ -234,7 +234,7 @@ def _population_bootstrap_decision(ctx, records):
         raise Declined('Population bootstrap is validated with SCALE_OPT=MAJOR')
     if not repaired_runtime(ctx.native_plan):
         raise Declined('Extreme-population bootstrap requires a supported build with repaired line Jacobians and BA restart')
-    from .checkpoint_physics import checkpoint_physics
+    from .runner.checkpoint_physics import checkpoint_physics
     try:
         checkpoint_physics(ctx.model)
     except (OSError, ValueError) as exc:
@@ -273,7 +273,7 @@ def population_guard(ctx):
         raise Declined('MAX_CHNG recovery needs an independently audited pre-attempt checkpoint')
     if ctx.native_plan.get('restart', {}).get('mode') != 'continuation':
         raise Declined('MAX_CHNG recovery never promotes a failed fresh initialization')
-    from .checkpoint_physics import checkpoint_physics, compare_physics
+    from .runner.checkpoint_physics import checkpoint_physics, compare_physics
     from .model.checkpoint_state import inspect_restart
     from .model.convergence import parse_iteration_records
     records = parse_iteration_records(ctx.log)

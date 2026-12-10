@@ -7,10 +7,10 @@ import re
 import shutil
 import stat
 
-from .model.control_files import control_occurrences
-from .model.editor import atomic_replace, mark_model_inputs_modified
-from .formats.tokens import parse_float_token
-from .model.validation import validate_rosseland_table
+from ..model.control_files import control_occurrences
+from ..model.editor import atomic_replace, mark_model_inputs_modified
+from ..formats.tokens import parse_float_token
+from ..model.validation import validate_rosseland_table
 
 
 def preview_lte_hydro_alignment(model: Path) -> dict:
@@ -38,7 +38,7 @@ def preview_lte_hydro_alignment(model: Path) -> dict:
         value = parse_float_token(matches[0]) if len(matches) == 1 else None
         if value is None or not math.isfinite(value) or value <= 0:
             raise ValueError("ROSSELAND_LTE_TAB requires one finite positive mean atomic weight header.")
-        from .model.lte_hydro_diagnostics import inspect_lte_diagnostics
+        from ..model.lte_hydro_diagnostics import inspect_lte_diagnostics
         if inspect_lte_diagnostics(workspace).get("fatal"):
             raise ValueError("LTE has fatal diagnostics; rerun LTE before aligning MU_ATOM.")
         rows = control_occurrences(target_text).get("MU_ATOM", [])
@@ -61,7 +61,7 @@ def preview_lte_hydro_alignment(model: Path) -> dict:
 
 def apply_lte_hydro_alignment(model: Path, expected_digest: str) -> dict:
     """Apply under the caller's model mutation guard; leave a recovery checkpoint."""
-    from .model_workflow import updated_control_contents
+    from .lte_hydro_workflow import updated_control_contents
 
     preview = preview_lte_hydro_alignment(model)
     if not preview["ready"]:

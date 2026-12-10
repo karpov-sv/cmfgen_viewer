@@ -4,7 +4,7 @@ import os
 from pathlib import Path
 
 from cmfgen_viewer.app import create_app
-from cmfgen_viewer.model_run_workflow import inspect_main_model_workflow
+from cmfgen_viewer.runner.main_workflow import inspect_main_model_workflow
 
 
 def _write_model(root: Path) -> Path:

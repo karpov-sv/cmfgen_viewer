@@ -12,7 +12,7 @@ from test_population_projection import projection_model
 from test_runner_auto import auto_workspace
 from cmfgen_viewer import auto_ng
 from cmfgen_viewer.auto_policies import Context, TrialRejected
-from cmfgen_viewer.runner import run_plan
+from cmfgen_viewer.runner.run import run_plan
 from cmfgen_viewer.runner_auto import RECOVERY_NAMES
 
 pytestmark = [pytest.mark.slow, pytest.mark.stub_process_scan]

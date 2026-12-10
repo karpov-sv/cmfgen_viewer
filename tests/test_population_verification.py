@@ -8,8 +8,8 @@ import pytest
 from test_runner_auto import auto_workspace
 from test_auto_recovery import population_workspace, authenticate
 from cmfgen_viewer.auto_diagnostics import control_value
-from cmfgen_viewer.runner import run_plan
-from cmfgen_viewer.runner_output import TerminalOutput
+from cmfgen_viewer.runner.run import run_plan
+from cmfgen_viewer.runner.output import TerminalOutput
 
 pytestmark = [pytest.mark.slow, pytest.mark.stub_process_scan]
 
@@ -124,7 +124,7 @@ def test_repeated_checks_use_original_physical_baseline(fallback_workspace):
 def test_pending_stall_stops_early_and_reports_discarded_checkpoints(fallback_workspace):
     from flask import render_template_string
     from cmfgen_viewer.app import create_app
-    from cmfgen_viewer.detached_jobs import STATUS_LABELS, STATUS_CLASSES
+    from cmfgen_viewer.runner.detached_jobs import STATUS_LABELS, STATUS_CLASSES
     model,make=fallback_workspace
     result=run_plan(make('population_fallback_always',max_iterations=20))
     assert result['status']=='needs_review',result

@@ -4,9 +4,9 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from .model.activity import inspect_model_activity
-from .model.staging import ModelStagingError, plan_model_cleanup
-from .core.errors import RunnerError
+from ..model.activity import inspect_model_activity
+from ..model.staging import ModelStagingError, plan_model_cleanup
+from ..core.errors import RunnerError
 
 
 def _human_size(size: int) -> str:
@@ -31,7 +31,7 @@ def build_cleanup_plan(
     if full:
         if selected_names:
             raise RunnerError("--full cannot be combined with --cleanup-file")
-        from .model_full_cleanup import build_full_cleanup_plan
+        from .full_cleanup import build_full_cleanup_plan
 
         cleanup = build_full_cleanup_plan(model)
         return {**cleanup, "schema_version": 1, "profile": "ostar-v1",

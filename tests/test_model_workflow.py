@@ -7,11 +7,11 @@ from pathlib import Path
 import pytest
 
 from cmfgen_viewer.model import activity as model_activity
-from cmfgen_viewer import model_workflow
+from cmfgen_viewer.runner import lte_hydro_workflow as model_workflow
 
 from cmfgen_viewer.app import create_app
 from cmfgen_viewer.model.editor import MODEL_INPUT_MODIFIED_MARKER
-from cmfgen_viewer.model_workflow import (
+from cmfgen_viewer.runner.lte_hydro_workflow import (
     ModelWorkflowError,
     align_hydro_parameters,
     inspect_lte_hydro_workflow,

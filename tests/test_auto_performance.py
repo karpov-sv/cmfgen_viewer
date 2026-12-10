@@ -7,7 +7,7 @@ import pytest
 from test_auto_recovery import population_workspace, authenticate, unidentify
 from test_runner_auto import auto_workspace
 from cmfgen_viewer.auto_diagnostics import control_value
-from cmfgen_viewer.runner import run_plan
+from cmfgen_viewer.runner.run import run_plan
 
 pytestmark = [pytest.mark.slow, pytest.mark.stub_process_scan]
 
@@ -191,7 +191,8 @@ def test_global_temperature_cycle_blocks_performance_tuning():
 @pytest.fixture
 def performance_context(tmp_path, monkeypatch):
     from cmfgen_viewer.auto_policies import Context
-    from cmfgen_viewer import auto_recovery, checkpoint_physics, auto_performance
+    from cmfgen_viewer import auto_recovery, auto_performance
+    from cmfgen_viewer.runner import checkpoint_physics
     monkeypatch.setattr(auto_recovery, 'repaired_runtime', lambda plan: True)
     monkeypatch.setattr(checkpoint_physics, 'checkpoint_physics', lambda model: {})
     monkeypatch.setattr(checkpoint_physics, 'compare_physics', lambda a, b: {})

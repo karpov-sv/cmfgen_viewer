@@ -2,12 +2,12 @@ import os
 
 import pytest
 
-from cmfgen_viewer import model_workflow
+from cmfgen_viewer.runner import lte_hydro_workflow as model_workflow
 from cmfgen_viewer.app import create_app
 from cmfgen_viewer.model.editor import ModelEditorError
-from cmfgen_viewer.runner import run_plan
+from cmfgen_viewer.runner.run import run_plan
 from cmfgen_viewer.core.errors import RunnerError
-from cmfgen_viewer.runner_promotion import build_promotion_plan
+from cmfgen_viewer.runner.promotion import build_promotion_plan
 from test_runner_promotion import promotable_model
 
 

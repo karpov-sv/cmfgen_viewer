@@ -4,8 +4,8 @@ import os
 from pathlib import Path
 import shlex
 
-from .core.config_options import CONFIG_KEY_ALIASES, normalize_config_value
-from .core.errors import RunnerError
+from ..core.config_options import CONFIG_KEY_ALIASES, normalize_config_value
+from ..core.errors import RunnerError
 
 
 KEYS = {

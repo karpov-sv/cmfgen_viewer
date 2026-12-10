@@ -9,7 +9,7 @@ import pytest
 from test_runner_auto import auto_workspace
 from test_auto_global_ng import ng_workspace, ng_model, projection_model
 from cmfgen_viewer import auto_history
-from cmfgen_viewer.runner import run_plan
+from cmfgen_viewer.runner.run import run_plan
 
 pytestmark = [pytest.mark.slow, pytest.mark.stub_process_scan]
 
@@ -281,7 +281,7 @@ def test_interrupted_legacy_tail_cannot_erase_or_promote_the_accepted_checkpoint
 
 def test_restart_log_explains_reuse_refresh_and_startup_decision():
     import io
-    from cmfgen_viewer.runner_output import TerminalOutput
+    from cmfgen_viewer.runner.output import TerminalOutput
     stream=io.StringIO();output=TerminalOutput(stream)
     output.event({'event':'auto_restart_history','usable':True,'checkpoint':246,'refresh_required':True})
     output.event({'event':'auto_startup_diagnosis','decision':{'policy_id':'global_ng','reason':'slow thermal mode'}})

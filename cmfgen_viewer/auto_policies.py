@@ -248,7 +248,7 @@ def _hydro_guarded_check(ctx):
 
 
 def _hydro_seed_check(ctx):
-    from .checkpoint_physics import checkpoint_physics
+    from .runner.checkpoint_physics import checkpoint_physics
     from .model.pop_initialization import POP_MARKER
     from .model.checkpoint_state import inspect_restart
     records = ctx.evidence['records']
@@ -321,7 +321,7 @@ def _nonfinite_cache(ctx):
     # corrupt cache. Inspect only when reuse was explicitly requested.
     if control_value(ctx.model, 'VADAT', 'COMP_F', '').upper().strip('.') not in {'F', 'FALSE'}:
         return
-    from .radiation_cache import inspect_radiation_cache
+    from .runner.radiation_cache import inspect_radiation_cache
     evidence = inspect_radiation_cache(ctx.model)
     if evidence['status'] != 'nonfinite':
         return

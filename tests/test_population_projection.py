@@ -7,7 +7,7 @@ import numpy as np
 import pytest
 
 from cmfgen_viewer.model.checkpoint_health import RECORD_BYTES, read_words
-from cmfgen_viewer.checkpoint_physics import checkpoint_physics, compare_physics
+from cmfgen_viewer.runner.checkpoint_physics import checkpoint_physics, compare_physics
 from cmfgen_viewer.population_projection import apply_projection, propose_projection, projected_raw_requests
 from cmfgen_viewer.population_projection import localized_population_projection
 from cmfgen_viewer.auto_policies import Context, Declined

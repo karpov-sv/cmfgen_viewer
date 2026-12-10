@@ -8,9 +8,9 @@ from test_auto_recovery import population_workspace, authenticate, unidentify
 from test_auto_performance import performance_workspace
 from cmfgen_viewer import auto_history
 from cmfgen_viewer.auto_diagnostics import assess, population_cycle, control_value, recent_population_cycle
-from cmfgen_viewer.runner import run_plan
+from cmfgen_viewer.runner.run import run_plan
 from cmfgen_viewer.core.file_snapshot import snapshot
-from cmfgen_viewer.runner_recipe import build_run_plan
+from cmfgen_viewer.runner.recipe import build_run_plan
 
 pytestmark = [pytest.mark.slow, pytest.mark.stub_process_scan]
 
@@ -311,7 +311,7 @@ def test_output_only_mode_cannot_be_run_as_main_success(auto_workspace):
     model,make_plan=auto_workspace
     (model/'IN_ITS').write_text((model/'IN_ITS').read_text()+'T [FINAL_OUTPUT_ONLY]\n')
     # build_run_plan returns a reviewable refusal before any native process.
-    from cmfgen_viewer.runner_recipe import build_run_plan
+    from cmfgen_viewer.runner.recipe import build_run_plan
     plan=build_run_plan(model,stage='main',cmfgen_root=model.parent/'cmf',atomic_root=model.parent/'atomic')
     assert not plan['ready']
     assert any('output-only native mode' in e for e in plan['errors'])

@@ -29,12 +29,7 @@ LAYER_MODULES = {
     "model": "model",
     "spectra": "spectra",
     "parsers": "parsers",
-    "runner": """
-        checkpoint_physics detached_jobs detached_worker hydro_lte_alignment model_full_cleanup
-        model_run_diagnostics model_run_workflow model_runtime model_workflow native_crash native_diagnostics
-        native_version radiation_cache runner runner_child runner_cleanup runner_config runner_output
-        runner_preparation runner_promotion runner_recipe runner_status workflow_plan workflow_preflight
-    """,
+    "runner": "runner",
     "auto.entry": "auto_entry",
     "auto": """
         auto_convergence_remedies auto_diagnostics auto_history auto_hydro auto_native_cycle auto_native_events

@@ -6,7 +6,7 @@ import pytest
 
 from test_auto_global_ng import ng_workspace, ng_model, projection_model
 from test_runner_auto import auto_workspace
-from cmfgen_viewer.runner import run_plan
+from cmfgen_viewer.runner.run import run_plan
 from cmfgen_viewer import auto_trial_resume
 
 pytestmark = [pytest.mark.slow, pytest.mark.stub_process_scan]
@@ -171,7 +171,7 @@ def test_resume_snapshot_enospc_keeps_conservative_rollback(ng_workspace,monkeyp
 
 def test_resume_log_marks_retained_solves_as_provisional():
     import io
-    from cmfgen_viewer.runner_output import TerminalOutput
+    from cmfgen_viewer.runner.output import TerminalOutput
     stream=io.StringIO();output=TerminalOutput(stream)
     output.event({'event':'auto_trial_resumed','policy_id':'global_ng','completed_pairs':2,'remaining_full_solves':2})
     assert '4 of 6 verification solves retained' in stream.getvalue()

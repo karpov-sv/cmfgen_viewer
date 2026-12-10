@@ -16,8 +16,11 @@ import tempfile
 import numpy as np
 
 from .model.checkpoint_health import RECORD_BYTES, WORDS_PER_RECORD, MAX_RECOVERY_CHECKPOINT_BYTES, read_words
-from .checkpoint_physics import (
-    ABUNDANCE_TOLERANCE, checkpoint_physics, compare_physics, nominal_abundance_reference,
+from .runner.checkpoint_physics import (
+    ABUNDANCE_TOLERANCE,
+    checkpoint_physics,
+    compare_physics,
+    nominal_abundance_reference,
 )
 from .core.errors import RunnerError
 from .core.file_snapshot import snapshot

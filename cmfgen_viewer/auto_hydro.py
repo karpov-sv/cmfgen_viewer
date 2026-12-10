@@ -10,7 +10,7 @@ import re
 from .auto_diagnostics import control_value, number
 from .model.control_files import control_occurrences
 from .model.convergence import parse_iteration_records
-from .native_diagnostics import latest_main_log
+from .runner.native_diagnostics import latest_main_log
 from .formats.tokens import parse_float_token
 from .core.errors import RunnerError
 from .core.file_snapshot import snapshot
@@ -232,7 +232,7 @@ def native_updates(model, text, before, *, fresh_start=False, process_text='', i
 
 def guard_measurements(model, before, *, require_positive=True):
     """Require fresh, complete, finite luminosity and optical-depth profiles."""
-    from .runner import read_tail
+    from .runner.run import read_tail
     nd = int(number(model, 'MODEL_SPEC', 'ND'))
     for name in ('OBSFLUX', 'MEANOPAC'):
         path = model/name
@@ -274,7 +274,7 @@ def guard_measurements(model, before, *, require_positive=True):
 
 def bridge_evidence(model, native, result, before):
     """Restrict bypass to a guard stop immediately before a scheduled revision."""
-    from .runner import read_tail
+    from .runner.run import read_tail
     passes = result.get('passes', [])
     codes = {f['code'] for p in passes for f in p.get('diagnostic_findings', [])
              if f.get('severity') == 'error'}
@@ -333,9 +333,9 @@ def structure_fixed(model):
 def startup_hydro_evidence(model, native, result, before):
     """Bstar3512: copied zero-revision schedule blocks a positive POP startup."""
     from .model.pop_initialization import POP_MARKER
-    from .checkpoint_physics import checkpoint_physics
+    from .runner.checkpoint_physics import checkpoint_physics
     from .auto_recovery import repaired_runtime
-    from .runner import read_tail
+    from .runner.run import read_tail
     passes = result.get('passes', [])
     codes = {f['code'] for p in passes for f in p.get('diagnostic_findings', [])
              if f.get('severity') == 'error'}

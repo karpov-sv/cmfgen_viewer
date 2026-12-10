@@ -6,9 +6,9 @@ from pathlib import Path
 
 import pytest
 
-from cmfgen_viewer import runner
-from cmfgen_viewer.runner import run_plan
-from cmfgen_viewer.runner_promotion import build_promotion_plan
+from cmfgen_viewer.runner import run as runner
+from cmfgen_viewer.runner.run import run_plan
+from cmfgen_viewer.runner.promotion import build_promotion_plan
 from cmfgen_viewer.core.errors import RunnerError
 
 

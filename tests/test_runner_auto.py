@@ -6,10 +6,10 @@ import threading
 
 import pytest
 
-from cmfgen_viewer.runner import main, run_plan
+from cmfgen_viewer.runner.run import main, run_plan
 from cmfgen_viewer.runner_auto import configure_auto
 from cmfgen_viewer.core.errors import RunnerError
-from cmfgen_viewer.runner_recipe import build_run_plan
+from cmfgen_viewer.runner.recipe import build_run_plan
 from cmfgen_viewer.auto_diagnostics import oscillating_region, recovery_action, raw_temperature_steps
 from cmfgen_viewer.model.activity import model_run_reservation, model_mutation_guard
 from test_checkpoint_health import checkpoint_bytes
@@ -402,7 +402,7 @@ def test_temperature_stream_preserves_section_at_append_boundary(tmp_path):
 
 def test_terminal_reports_scientific_warning_after_numerical_success(auto_workspace):
     import io
-    from cmfgen_viewer.runner_output import TerminalOutput
+    from cmfgen_viewer.runner.output import TerminalOutput
     _model,plan=auto_workspace
     result=run_plan(plan())
     result['quality']['checks'].append({'label':'Boundary transfer','level':'warning','detail':'Large error'})
@@ -413,7 +413,7 @@ def test_terminal_reports_scientific_warning_after_numerical_success(auto_worksp
 
 
 def test_status_recognizes_executed_automatic_parent_journal(auto_workspace):
-    from cmfgen_viewer.runner_status import inspect_model_status
+    from cmfgen_viewer.runner.status import inspect_model_status
     model,plan=auto_workspace
     result=run_plan(plan())
     latest=inspect_model_status(model)['state']['latest_run']

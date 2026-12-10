@@ -10,9 +10,9 @@ from pathlib import Path
 import re
 import shlex
 
-from .core.paths import resolve_path
-from .model.detection import is_model_directory
-from .model.control_files import control_occurrences
+from ..core.paths import resolve_path
+from ..model.detection import is_model_directory
+from ..model.control_files import control_occurrences
 from .workflow_preflight import STAGE_INPUTS, inspect_stage_preflight
 
 
@@ -80,7 +80,7 @@ def build_workflow_plan(basepath: str, *, model_relpath: str, scope: str, config
         raise ValueError("Not a recognized model directory")
     steps = []
     if scope == "lte-hydro":
-        from .model_workflow import inspect_lte_hydro_workflow
+        from .lte_hydro_workflow import inspect_lte_hydro_workflow
         state = inspect_lte_hydro_workflow(basepath, model_relpath=model_relpath, config=config)
         steps.append({"id": "prepare", "kind": "filesystem", "depends_on": [],
                       "ready": state["prepare_allowed"] or state["prepared"], "approval_required": False,
@@ -92,7 +92,7 @@ def build_workflow_plan(basepath: str, *, model_relpath: str, scope: str, config
                       "command": None, "issues": []})
         stages = ["lte", "hydro"]
     elif scope == "main":
-        from .model_run_workflow import inspect_main_model_workflow
+        from .main_workflow import inspect_main_model_workflow
         state = inspect_main_model_workflow(basepath, model_relpath=model_relpath, config=config)
         stages = ["main"]
         try:

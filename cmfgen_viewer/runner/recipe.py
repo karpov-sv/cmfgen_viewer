@@ -11,19 +11,19 @@ import shlex
 import shutil
 import sys
 
-from .core.errors import RunnerError
-from .core.file_snapshot import snapshot
+from ..core.errors import RunnerError
+from ..core.file_snapshot import snapshot
 from .native_version import executable_revision
-from .model.initialization import lte_initialization_controls, opacity_lte_seed_controls
-from .model.pop_initialization import pop_initialization_controls, pop_source_evidence
-from .model.control_files import control_occurrences
-from .model.activity import inspect_model_activity
-from .model.preflight import inspect_model_preflight
-from .formats.tokens import parse_float_token
+from ..model.initialization import lte_initialization_controls, opacity_lte_seed_controls
+from ..model.pop_initialization import pop_initialization_controls, pop_source_evidence
+from ..model.control_files import control_occurrences
+from ..model.activity import inspect_model_activity
+from ..model.preflight import inspect_model_preflight
+from ..formats.tokens import parse_float_token
 from .hydro_lte_alignment import preview_lte_hydro_alignment
-from .model.validation import validate_rosseland_table, validate_rvtj_core
-from .model.checkpoint_state import RESTART_FILES, inspect_restart
-from .model.templates import resolve_model_template
+from ..model.validation import validate_rosseland_table, validate_rvtj_core
+from ..model.checkpoint_state import RESTART_FILES, inspect_restart
+from ..model.templates import resolve_model_template
 
 
 PROGRAMS = {"main": "cmfgen_dev.exe", "test": "cmfgen_dev.exe", "lte": "main_lte.exe",
@@ -186,7 +186,7 @@ def build_run_plan(model: Path, *, stage: str, cmfgen_root: Path, atomic_root: P
         if opacity_lte_seed:
             initialization['opacity_seed'] = True
         if lte_structure_seed:
-            from .model.lte_structure_seed import lte_structure_source
+            from ..model.lte_structure_seed import lte_structure_source
             try:
                 initialization['structure_seed'] = lte_structure_source(model)
             except (OSError, ValueError) as exc:

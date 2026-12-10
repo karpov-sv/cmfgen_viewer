@@ -3,7 +3,7 @@ from pathlib import Path
 import pytest
 
 from cmfgen_viewer.model.control_files import control_occurrences
-from cmfgen_viewer.runner import write_control_file, run_plan
+from cmfgen_viewer.runner.run import write_control_file, run_plan
 from cmfgen_viewer.model.control_patches import TemporaryControl, patch_control_text
 from cmfgen_viewer.core.errors import RunnerError
 from test_runner import workspace, SUCCESS
@@ -108,7 +108,7 @@ def test_runner_stops_before_next_pass_on_conflict(workspace):
 @pytest.mark.parametrize('edit', ['none', 'unrelated', 'owned', 'template', 'failure'])
 def test_flux_patches_active_controls_between_passes(workspace, edit):
     import sys
-    from cmfgen_viewer.runner_recipe import build_run_plan
+    from cmfgen_viewer.runner.recipe import build_run_plan
     from test_runner import RVTJ_CORE
 
     model, make_plan = workspace

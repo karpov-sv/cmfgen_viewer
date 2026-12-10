@@ -5,7 +5,7 @@ import math
 from pathlib import Path
 
 from .app import create_app
-from .runner_config import resolve_viewer_defaults, resolve_runner_config
+from .runner.config import resolve_viewer_defaults, resolve_runner_config
 from .core.errors import RunnerError
 
 

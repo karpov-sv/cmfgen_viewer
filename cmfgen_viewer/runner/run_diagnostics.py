@@ -12,10 +12,10 @@ from datetime import datetime
 from pathlib import Path
 import re
 
-from .model.editor import model_inputs_modified_since_solution
+from ..model.editor import model_inputs_modified_since_solution
 from .native_diagnostics import analyze_main_diagnostics, latest_main_log
 from .native_crash import runner_crash_sources
-from .spectra.io import load_obs_spectrum
+from ..spectra.io import load_obs_spectrum
 
 
 STATUS_LABELS = {

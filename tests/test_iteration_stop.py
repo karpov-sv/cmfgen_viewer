@@ -3,9 +3,15 @@ from pathlib import Path
 
 import pytest
 
-from cmfgen_viewer.runner import run_plan
+from cmfgen_viewer.runner.run import run_plan
 from cmfgen_viewer.model.checkpoint_state import read_pointer
-from cmfgen_viewer.detached_jobs import launch_job, snapshot_job, fingerprint, stop_after_iteration_job, cancel_job
+from cmfgen_viewer.runner.detached_jobs import (
+    launch_job,
+    snapshot_job,
+    fingerprint,
+    stop_after_iteration_job,
+    cancel_job,
+)
 from cmfgen_viewer.app import create_app
 from test_runner_auto import auto_workspace
 from test_detached_jobs import wait_for
@@ -126,7 +132,7 @@ def test_clean_stop_in_provisional_trial_restores_conservative_checkpoint(perfor
 
 
 def test_clean_stop_skips_queued_spectra(auto_workspace, monkeypatch):
-    from cmfgen_viewer import runner
+    from cmfgen_viewer.runner import run as runner
     from test_runner_sequence import _sequence
     model, make_plan = auto_workspace
     auto = slow_native(model, make_plan)

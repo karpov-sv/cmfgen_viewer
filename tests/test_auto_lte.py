@@ -6,7 +6,7 @@ import pytest
 
 from test_runner_auto import auto_workspace
 from cmfgen_viewer.auto_diagnostics import control_value
-from cmfgen_viewer.runner import run_plan
+from cmfgen_viewer.runner.run import run_plan
 
 pytestmark = [pytest.mark.slow, pytest.mark.stub_process_scan]
 

@@ -5,9 +5,9 @@ from __future__ import annotations
 from flask import abort, render_template, jsonify
 
 from .browser import make_breadcrumb
-from .model_run_workflow import ModelRunWorkflowError, inspect_main_model_workflow
+from .runner.main_workflow import ModelRunWorkflowError, inspect_main_model_workflow
 from .view_common import viewer_config, bp
-from .model_run_workflow import resolve_workflow_model
+from .runner.main_workflow import resolve_workflow_model
 from .model.correction_history import correction_history
 
 

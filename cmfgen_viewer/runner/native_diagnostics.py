@@ -10,8 +10,8 @@ import math
 from pathlib import Path
 import re
 
-from .model.control_files import control_occurrences
-from .formats.tokens import parse_float_token
+from ..model.control_files import control_occurrences
+from ..formats.tokens import parse_float_token
 
 
 SOURCE_FLOOR_MARKER = 'CMFGEN diagnostic: SRCE_CHK nonpositive opacity floor'

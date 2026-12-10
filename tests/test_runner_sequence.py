@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from cmfgen_viewer import runner
+from cmfgen_viewer.runner import run as runner
 from cmfgen_viewer.core.errors import RunnerError
 
 
@@ -59,7 +59,7 @@ def _stage_result(stage: str, status: str = "succeeded") -> dict[str, object]:
 
 
 def test_empty_cleanup_advances_sequence(tmp_path, monkeypatch):
-    from cmfgen_viewer.runner_cleanup import build_cleanup_plan
+    from cmfgen_viewer.runner.cleanup import build_cleanup_plan
 
     (tmp_path / 'VADAT').write_text('1 [RSTAR]\n')
     (tmp_path / 'MODEL_SPEC').write_text('2 [ND]\n')

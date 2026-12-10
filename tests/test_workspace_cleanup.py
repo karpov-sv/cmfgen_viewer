@@ -7,8 +7,8 @@ import pytest
 from cmfgen_viewer.app import create_app
 from cmfgen_viewer.model_cli import main
 from cmfgen_viewer.model.staging import plan_model_cleanup, cleanup_model_directory, ModelStagingError
-from cmfgen_viewer.runner import run_plan
-from cmfgen_viewer.runner_cleanup import build_cleanup_plan
+from cmfgen_viewer.runner.run import run_plan
+from cmfgen_viewer.runner.cleanup import build_cleanup_plan
 from test_model_cli import solution, isolated_config
 
 

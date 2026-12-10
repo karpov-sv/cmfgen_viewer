@@ -11,7 +11,7 @@ from cmfgen_viewer.model.history_inputs import preview_inputs, apply_inputs, cap
 from cmfgen_viewer.model.editor import MODEL_INPUT_MODIFIED_MARKER
 from cmfgen_viewer.model.history import HistoryError, list_archives
 from cmfgen_viewer.model.recovery_files import RECOVERY_FILE_LIMIT, compact_recovery
-from cmfgen_viewer.runner import run_plan
+from cmfgen_viewer.runner.run import run_plan
 from test_runner import workspace, SUCCESS
 
 

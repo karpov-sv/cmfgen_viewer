@@ -5,8 +5,8 @@ import pytest
 from cmfgen_viewer.app import create_app
 from cmfgen_viewer.model.staging import create_model_from_solution, plan_model_from_solution
 from cmfgen_viewer.model.templates import resolve_model_template
-from cmfgen_viewer.runner_preparation import build_preparation_plan
-from cmfgen_viewer.runner import run_plan
+from cmfgen_viewer.runner.preparation import build_preparation_plan
+from cmfgen_viewer.runner.run import run_plan
 from test_model_staging import _write_solution
 from test_model_workflow import _write_initializable_workspace_inputs
 

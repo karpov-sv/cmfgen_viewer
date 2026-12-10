@@ -5,7 +5,7 @@ from __future__ import annotations
 from flask import abort, current_app, redirect, render_template, request
 
 from .browser import make_breadcrumb
-from .model_workflow import (
+from .runner.lte_hydro_workflow import (
     LTE_QUICK_CONTROLS,
     RESULT_QUICK_CONTROLS,
     ModelWorkflowError,

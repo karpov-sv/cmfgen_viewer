@@ -8,9 +8,9 @@ import pytest
 from test_runner_auto import auto_workspace
 from test_main_recommendations import ordinary
 from cmfgen_viewer.model.pop_initialization import POP_MARKER, _source_grid, supports_pop
-from cmfgen_viewer.runner import run_plan
-from cmfgen_viewer.runner_output import TerminalOutput
-from cmfgen_viewer.runner_recipe import build_run_plan
+from cmfgen_viewer.runner.run import run_plan
+from cmfgen_viewer.runner.output import TerminalOutput
+from cmfgen_viewer.runner.recipe import build_run_plan
 
 pytestmark = [pytest.mark.slow, pytest.mark.stub_process_scan]
 
@@ -228,7 +228,7 @@ def test_pop_accepts_different_source_and_target_depth_counts(pop_workspace):
 
 
 def test_no_stage_summary_shows_pop_remedy_even_when_next_preflight_is_blocked(pop_workspace,monkeypatch,capsys):
-    from cmfgen_viewer import runner
+    from cmfgen_viewer.runner import run as runner
     from cmfgen_viewer.core.file_snapshot import snapshot
     model, make=pop_workspace
     assert run_plan(ordinary(make('pop_good')))['status']=='failed'

@@ -87,7 +87,7 @@ def _history(model, plan, result, key, before):
 
 
 def analyze_main_end(model, plan, result, before, solution_offset, *, accepted_history=None):
-    from .runner import read_tail
+    from .runner.run import read_tail
     model = Path(model)
     report = {'mode': 'advisory', 'findings': [], 'policies': policies.manifest(),
               'summary': 'Run ended; numerical evidence could not be assessed.',

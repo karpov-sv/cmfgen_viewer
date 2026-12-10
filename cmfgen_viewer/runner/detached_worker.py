@@ -5,10 +5,10 @@ import signal
 import sys
 import time
 
-from .core.workflow_permissions import open_readable
-from .model import activity as model_activity
+from ..core.workflow_permissions import open_readable
+from ..model import activity as model_activity
 from .detached_jobs import read_json, write_json
-from .runner import run_plan
+from .run import run_plan
 
 
 def main(directory, descriptor):

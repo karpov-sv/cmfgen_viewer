@@ -29,7 +29,7 @@ def _baseline(ctx, records=None):
     if not all(isinstance(v, (int, float)) and math.isfinite(v) and 0 <= v <= 1 for v in values):
         return None
     try:
-        from .checkpoint_physics import checkpoint_physics, compare_physics
+        from .runner.checkpoint_physics import checkpoint_physics, compare_physics
         physical = checkpoint_physics(ctx.model)
         compare_physics(physical, physical)
         guard = guard_measurements(ctx.model, ctx.before)
@@ -42,7 +42,7 @@ def _baseline(ctx, records=None):
 
 
 def _validate(ctx, baseline):
-    from .checkpoint_physics import checkpoint_physics, compare_physics
+    from .runner.checkpoint_physics import checkpoint_physics, compare_physics
     records = ctx.evidence['records']
     from .auto_policies import VerificationPending
     if 'physical' not in baseline:

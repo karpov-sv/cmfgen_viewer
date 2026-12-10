@@ -3,7 +3,7 @@
 from flask import abort, jsonify, make_response, render_template, request
 
 from .view_common import viewer_config, bp
-from .workflow_plan import build_workflow_plan
+from .runner.workflow_plan import build_workflow_plan
 
 
 @bp.route("/model-actions/plan/<scope>/<path:source_path>")

@@ -5,14 +5,14 @@ from __future__ import annotations
 from .native_version import output_revision
 from pathlib import Path
 
-from .core.paths import resolve_path
-from .model.detection import is_model_directory
-from .model.convergence import inspect_model_convergence
-from .model.editor import model_inputs_modified_since_solution
-from .model.preflight import inspect_model_preflight
-from .model.activity import inspect_model_activity
-from .model_runtime import inspect_workflow_runtime
-from .model.process_monitor import snapshot_native_processes
+from ..core.paths import resolve_path
+from ..model.detection import is_model_directory
+from ..model.convergence import inspect_model_convergence
+from ..model.editor import model_inputs_modified_since_solution
+from ..model.preflight import inspect_model_preflight
+from ..model.activity import inspect_model_activity
+from .runtime import inspect_workflow_runtime
+from ..model.process_monitor import snapshot_native_processes
 from .workflow_preflight import inspect_stage_preflight
 from .workflow_plan import external_stage_command
 
@@ -145,7 +145,7 @@ def inspect_main_model_workflow(basepath: str, *, model_relpath: str, config: di
     else:
         result_status = "stale"
     runtime = inspect_workflow_runtime(model_dir, "main", snapshot=processes)
-    from .auto_entry import inspect_main_recommendations
+    from ..auto_entry import inspect_main_recommendations
     recommendations = inspect_main_recommendations(
         model_dir, active=runtime["active"] or stage_preflight["activity"]["state"] != "idle")
     return {

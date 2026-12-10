@@ -90,7 +90,7 @@ def _baseline(ctx, *, reuse=False):
     if not (improving or slow):
         return None
     try:
-        from .checkpoint_physics import checkpoint_physics, compare_physics
+        from .runner.checkpoint_physics import checkpoint_physics, compare_physics
         physical = checkpoint_physics(ctx.model)
         compare_physics(physical, physical)
         guard = guard_measurements(ctx.model, ctx.before)
@@ -123,7 +123,7 @@ def _validate(ctx, baseline, *, reuse):
     from .auto_policies import TrialRejected
     e = ctx.evidence
     try:
-        from .checkpoint_physics import checkpoint_physics, compare_physics
+        from .runner.checkpoint_physics import checkpoint_physics, compare_physics
         if (e['hydro_revisions'] or e.get('ng_accelerations') or e.get('checkpoint_updates') or
                 e.get('source_changed') or e['full_iterations'] != e['iterations'] or len(e['records']) != 2):
             raise RunnerError('Trial needs exactly two full variable-temperature solves without grid/Ng revisions')

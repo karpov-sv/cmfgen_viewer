@@ -7,7 +7,7 @@ from flask import abort, current_app, redirect, render_template, request
 
 from .model.editor import resolve_model, ModelEditorError
 from .model_editor_views import after_parameter_save, editor_breadcrumb
-from .runner_config import resolve_runner_config
+from .runner.config import resolve_runner_config
 from .model.structure_update import (
     LIMIT,
     OPERATIONS,

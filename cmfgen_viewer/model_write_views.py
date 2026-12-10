@@ -9,7 +9,7 @@ import json
 from flask import abort, current_app, redirect, render_template, request
 from itsdangerous import BadSignature, URLSafeTimedSerializer
 
-from .model_full_cleanup import FullCleanupError, build_full_cleanup_plan, run_full_cleanup
+from .runner.full_cleanup import FullCleanupError, build_full_cleanup_plan, run_full_cleanup
 from .model.reseed import build_reseed_plan, run_reseed_plan
 
 from .browser import make_breadcrumb

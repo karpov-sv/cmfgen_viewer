@@ -2,15 +2,15 @@ import os
 
 import pytest
 
-from cmfgen_viewer.hydro_lte_alignment import preview_lte_hydro_alignment
-from cmfgen_viewer.model_workflow import align_hydro_lte_composition, ModelWorkflowError
+from cmfgen_viewer.runner.hydro_lte_alignment import preview_lte_hydro_alignment
+from cmfgen_viewer.runner.lte_hydro_workflow import align_hydro_lte_composition, ModelWorkflowError
 from cmfgen_viewer.app import create_app
 
 
 @pytest.fixture
 def workspace(tmp_path):
     from tests.test_model_workflow import _write_model, _write_templates, _make_outputs_fresh
-    from cmfgen_viewer.model_workflow import prepare_lte_hydro_workspace
+    from cmfgen_viewer.runner.lte_hydro_workflow import prepare_lte_hydro_workspace
     model = _write_model(tmp_path)
     _write_templates(tmp_path)
     prepare_lte_hydro_workspace(str(tmp_path), model_relpath=model.name)

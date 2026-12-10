@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from cmfgen_viewer.model_runtime import find_workflow_processes, inspect_workflow_runtime
+from cmfgen_viewer.runner.runtime import find_workflow_processes, inspect_workflow_runtime
 
 
 def _empty_proc(root: Path) -> Path:

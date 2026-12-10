@@ -11,9 +11,9 @@ import re
 import shlex
 import shutil
 
-from .model.control_files import control_occurrences
-from .model.activity import inspect_model_activity
-from .formats.tokens import parse_float_token
+from ..model.control_files import control_occurrences
+from ..model.activity import inspect_model_activity
+from ..formats.tokens import parse_float_token
 
 STAGE_INPUTS = {
     "main": ("VADAT", "MODEL_SPEC", "IN_ITS"),
@@ -215,7 +215,7 @@ def inspect_stage_preflight(model_dir: Path, stage: str, *, config: dict | None 
         elif source["exists"] is None:
             issue("warning", "sourced-file-unresolved", f"Cannot resolve sourced script statically: {source['expression']}")
     if stage != "hydro" and environment["ATOMIC"]:
-        from .runner_recipe import resolve_atomic_links
+        from .recipe import resolve_atomic_links
         try:
             links, _, notes = resolve_atomic_links(model_dir, stage, Path(environment["ATOMIC"]).expanduser().resolve())
             for link in links:

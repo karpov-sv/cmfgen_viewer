@@ -135,7 +135,7 @@ def load(model, plan, *, exclude=None):
         diagnostics = {n: digest(model/n) for n in DIAGNOSTICS}
         cross_build = saved['executable'] != current['executable']
         if cross_build:
-            from .native_version import executable_release, output_release
+            from .runner.native_version import executable_release, output_release
             recorded = output_release(model/'OUTGEN')
             if (not recorded or not recorded[1] or recorded != executable_release(plan['executable']) or
                     value['diagnostics'] != diagnostics):
@@ -165,7 +165,7 @@ def load(model, plan, *, exclude=None):
 
 def save(model, plan, history, actions, journal):
     """Caller holds the model guard and has committed this state as accepted."""
-    from .runner import write_json_report
+    from .runner.run import write_json_report
     model = Path(model).resolve()
     parent = model/'.cmfgen-runs'
     if parent.is_symlink() or (parent/NAME).is_symlink():
@@ -292,7 +292,7 @@ def validate_refresh(model, before, checkpoint_before):
     from .auto_hydro import guard_measurements
     from .auto_ng import radiative_equilibrium_residual
     from .model.convergence import parse_iteration_records
-    from .runner import read_tail
+    from .runner.run import read_tail
     try:
         if any(digest(model/n) != h for n, h in checkpoint_before.items()):
             raise RunnerError('Output-only diagnostics changed a restart file')

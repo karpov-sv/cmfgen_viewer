@@ -5,9 +5,9 @@ from pathlib import Path
 
 import pytest
 
-from cmfgen_viewer import runner
-from cmfgen_viewer.runner import run_plan
-from cmfgen_viewer.runner_cleanup import build_cleanup_plan
+from cmfgen_viewer.runner import run as runner
+from cmfgen_viewer.runner.run import run_plan
+from cmfgen_viewer.runner.cleanup import build_cleanup_plan
 from cmfgen_viewer.core.errors import RunnerError
 
 
@@ -240,9 +240,9 @@ def test_empty_cleanup_still_requires_idle_model(tmp_path, monkeypatch, full):
     (tmp_path / 'MODEL_SPEC').write_text('2 [ND]\n')
     monkeypatch.setattr(model_activity, 'inspect_model_activity', lambda *args, **kwargs: {
         'safe_to_modify': False, 'reason': 'Model is busy'})
-    monkeypatch.setattr('cmfgen_viewer.runner_cleanup.inspect_model_activity',
+    monkeypatch.setattr('cmfgen_viewer.runner.cleanup.inspect_model_activity',
                         model_activity.inspect_model_activity)
-    monkeypatch.setattr('cmfgen_viewer.model_full_cleanup.inspect_model_activity',
+    monkeypatch.setattr('cmfgen_viewer.runner.full_cleanup.inspect_model_activity',
                         model_activity.inspect_model_activity)
     plan = build_cleanup_plan(tmp_path, full=full)
     assert not plan['ready']

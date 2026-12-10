@@ -3,8 +3,8 @@ import json
 
 import pytest
 
-from cmfgen_viewer import runner, runner_output
-from cmfgen_viewer.runner_output import TerminalOutput
+from cmfgen_viewer.runner import run as runner, output as runner_output
+from cmfgen_viewer.runner.output import TerminalOutput
 
 
 @pytest.fixture
@@ -108,7 +108,7 @@ def test_readable_preflight_shows_inherited_resources(plan):
 
 
 def test_rich_failure_guidance_is_visible_without_verbose(result, tmp_path):
-    from cmfgen_viewer.native_diagnostics import analyze_main_diagnostics
+    from cmfgen_viewer.runner.native_diagnostics import analyze_main_diagnostics
     (tmp_path / "VADAT").write_text("F [IT_ON_T]\n")
     result["status"] = result["passes"][0]["status"] = "invalid_output"
     result["passes"][0]["diagnostic_findings"] = analyze_main_diagnostics(
@@ -710,7 +710,7 @@ def test_promotion_preview_reports_lte_cleanup_candidates(plan):
 
 def test_performance_trial_outcome_is_visible():
     import io
-    from cmfgen_viewer.runner_output import TerminalOutput
+    from cmfgen_viewer.runner.output import TerminalOutput
     stream=io.StringIO()
     output=TerminalOutput(stream=stream)
     output.event({'event':'auto_performance_trial','outcome':'rejected',

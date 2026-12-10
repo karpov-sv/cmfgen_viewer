@@ -3,10 +3,10 @@ from pathlib import Path
 
 import pytest
 
-from cmfgen_viewer import model_workflow
+from cmfgen_viewer.runner import lte_hydro_workflow as model_workflow
 from cmfgen_viewer.model.recovery_files import RECOVERY_FILE_LIMIT, compact_recovery, copy_recovery, retire_recovery
-from cmfgen_viewer.model_workflow import cleanup_lte_workspace, promote_lte_hydro_results, ModelWorkflowError
-from cmfgen_viewer.runner import run_plan
+from cmfgen_viewer.runner.lte_hydro_workflow import cleanup_lte_workspace, promote_lte_hydro_results, ModelWorkflowError
+from cmfgen_viewer.runner.run import run_plan
 from test_runner import workspace, SUCCESS
 from test_runner_promotion import promotable_model
 
@@ -172,7 +172,7 @@ def test_compact_retains_needed_large_inputs_but_drops_even_small_solver_state(t
 def test_removed_recovery_flags_are_rejected(flag, tmp_path):
     from cmfgen_viewer.cli import build_parser
     from cmfgen_viewer.model_cli import main as model_main
-    from cmfgen_viewer.runner import main as runner_main
+    from cmfgen_viewer.runner.run import main as runner_main
     with pytest.raises(SystemExit) as viewer_error:
         build_parser().parse_args([flag])
     assert viewer_error.value.code == 2
@@ -185,7 +185,7 @@ def test_removed_recovery_flags_are_rejected(flag, tmp_path):
 
 
 def test_removed_recovery_rc_setting_is_rejected(tmp_path, monkeypatch):
-    from cmfgen_viewer.runner_config import _read_rc
+    from cmfgen_viewer.runner.config import _read_rc
     from cmfgen_viewer.core.errors import RunnerError
     config = tmp_path / '.cmfgenrc'
     config.write_text('keep_large_files = true\n')

@@ -8,8 +8,8 @@ import psutil
 import pytest
 
 from cmfgen_viewer.app import create_app
-from cmfgen_viewer import detached_jobs
-from cmfgen_viewer.detached_jobs import launch_job, snapshot_job, cancel_job, fingerprint
+from cmfgen_viewer.runner import detached_jobs
+from cmfgen_viewer.runner.detached_jobs import launch_job, snapshot_job, cancel_job, fingerprint
 from cmfgen_viewer.model.activity import inspect_model_activity
 from cmfgen_viewer.core.errors import RunnerError
 from test_runner import workspace, SUCCESS
@@ -38,7 +38,7 @@ def test_job_survives_launching_process_exit(workspace, tmp_path):
     payload.write_text(json.dumps(plan))
     code = '''from pathlib import Path
 import json,sys
-from cmfgen_viewer.detached_jobs import launch_job,fingerprint
+from cmfgen_viewer.runner.detached_jobs import launch_job,fingerprint
 plan=json.loads(Path(sys.argv[1]).read_text());model=Path(plan['model'])
 print(launch_job(model.parent,model,{'stages':[plan['stage']]},lambda:plan,fingerprint(plan)),flush=True)
 '''
@@ -140,7 +140,7 @@ def test_stale_pid_is_never_signalled(workspace, monkeypatch):
 
 def test_filesystem_sequence_holds_reservation_across_stages(tmp_path):
     from test_model_workflow import _write_initializable_workspace_inputs
-    from cmfgen_viewer.runner import build_sequence_plan
+    from cmfgen_viewer.runner.run import build_sequence_plan
     model = _write_initializable_workspace_inputs(tmp_path)
     (model / 'BAMAT').write_text('scratch')
     plan = build_sequence_plan(model, ['prepare-lte', 'cleanup'], native_config={},

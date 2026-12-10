@@ -16,12 +16,12 @@ from .auto_hydro import NATIVE_CONTROLS, capture_controls, enabled, native_updat
 from . import auto_policies as policies
 from .model.control_files import NATIVE_VADAT_KEY_SPELLINGS, control_occurrences
 from .model.activity import model_mutation_guard, model_run_reservation
-from .native_diagnostics import latest_main_log
+from .runner.native_diagnostics import latest_main_log
 from .model.recovery_files import retire_recovery
 from .model.control_patches import patch_control_text
 from .core.errors import RunnerError
 from .core.file_snapshot import snapshot
-from .runner_recipe import build_run_plan
+from .runner.recipe import build_run_plan
 from .model.checkpoint_state import RESTART_FILES, read_pointer
 from .core.workflow_permissions import copy_readable, mkdir_readable, open_readable
 
@@ -90,7 +90,7 @@ def _signature(path):
 
 def capture_recovery(model, journal, previous=None):
     """Commit a new rolling recovery snapshot before removing its predecessor."""
-    from .runner import write_json_report
+    from .runner.run import write_json_report
     paths = [model/n for n in RECOVERY_NAMES]
     for path in paths:
         _safe(path)
@@ -124,7 +124,7 @@ def capture_recovery(model, journal, previous=None):
 
 
 def restore_recovery(model, recovery, *, report_directory=None):
-    from .runner import publish_product, write_json_report
+    from .runner.run import publish_product, write_json_report
     report = (report_directory or recovery.parent) / ('restore-' + uuid.uuid4().hex[:8] + '.json')
     caches = [model/name for name in ('BAMAT', 'BAMATPNT', 'EDDFACTOR', 'EDDFACTOR_INFO')]
     record = {'snapshot': str(recovery), 'status': 'planned',
@@ -154,7 +154,7 @@ def restore_recovery(model, recovery, *, report_directory=None):
 def _action(model, journal, actions, kind, reason, changes=None, caches=(), *, policy_id='',
             evidence=None, preserve_caches=False, reversible_trial=False):
     """One journaled, reversible control action. Cache removals are whitelisted."""
-    from .runner import write_json_report, write_control_file
+    from .runner.run import write_json_report, write_control_file
     folder = journal / f'action-{len(actions)+1:03d}'
     mkdir_readable(folder)
     record = {'kind': kind, 'policy_id': policy_id, 'reason': reason, 'changes': changes or {},
@@ -252,7 +252,7 @@ def _action(model, journal, actions, kind, reason, changes=None, caches=(), *, p
 
 def _issue_report(journal, plan, result, native_result):
     """Leave a bounded, reproducible handoff for debugging the next missing rule."""
-    from .runner import write_json_report
+    from .runner.run import write_json_report
     report = {'schema_version': 1, 'model': plan['model'], 'status': result['status'],
               'reason': result.get('reason'), 'policies': plan['auto']['policies'],
               'executable': plan['executable_snapshot'],
@@ -285,7 +285,7 @@ def _issue_report(journal, plan, result, native_result):
 
 
 def run_auto_plan(plan, emit=None, *, stop_requested=None):
-    from .runner import run_plan, write_json_report, read_tail
+    from .runner.run import run_plan, write_json_report, read_tail
     if not plan['ready']:
         raise RunnerError('Automatic preflight failed: ' + '; '.join(plan['errors']))
     if plan['auto'].get('version') != 14:
@@ -605,15 +605,15 @@ def run_auto_plan(plan, emit=None, *, stop_requested=None):
                     from .main_recommendations import EVIDENCE_FILES
                     before = {name: snapshot(model/name) for name in EVIDENCE_FILES}
                     if pending and pending.policy_id == 'population_bootstrap':
-                        from .checkpoint_physics import checkpoint_physics
+                        from .runner.checkpoint_physics import checkpoint_physics
                         before['checkpoint_physics'] = checkpoint_physics(model)
                     elif pending and pending.policy_id == 'population_guard':
-                        from .checkpoint_physics import checkpoint_physics
+                        from .runner.checkpoint_physics import checkpoint_physics
                         before['checkpoint_physics'] = checkpoint_physics(model)
                     elif native['restart']['mode'] == 'continuation':
                         from .auto_recovery import repaired_runtime
                         if repaired_runtime(native):
-                            from .checkpoint_physics import checkpoint_physics
+                            from .runner.checkpoint_physics import checkpoint_physics
                             try:
                                 before['checkpoint_physics'] = checkpoint_physics(model)
                             except (OSError, ValueError):

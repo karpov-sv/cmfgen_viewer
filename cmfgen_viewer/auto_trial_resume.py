@@ -58,7 +58,7 @@ def _candidate(model, name):
 
 
 def save_pair(model, plan, state, pair, evidence, journal, action):
-    from .runner import write_json_report
+    from .runner.run import write_json_report
     from .runner_auto import capture_recovery, RECOVERY_NAMES
     from .core.workflow_permissions import copy_readable
     if pair not in (1, 2) or evidence['checkpoint'] != state['baseline']['checkpoint']+2*pair:
@@ -144,7 +144,7 @@ def load(model, plan):
 
 def activate(model, plan, value, journal, *, action_directory):
     """Restore the saved pair; caller already retained the conservative baseline."""
-    from .runner import write_json_report, publish_product
+    from .runner.run import write_json_report, publish_product
     from .runner_auto import restore_recovery
     from .core.workflow_permissions import mkdir_readable
     from .auto_ng import trial_decision
@@ -175,7 +175,7 @@ def activate(model, plan, value, journal, *, action_directory):
 
 
 def restore_diagnostics(model, state):
-    from .runner import publish_product
+    from .runner.run import publish_product
     if set(state['baseline_diagnostics']) != set(EXTRA):
         raise RunnerError('Invalid accepted diagnostic file names')
     folder = _path(model, state['baseline_folder'])
