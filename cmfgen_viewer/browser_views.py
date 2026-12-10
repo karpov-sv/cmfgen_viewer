@@ -24,11 +24,7 @@ from .model.metadata import read_model
 from .model_navigation import model_navigation_context
 from .model.staging import is_sn_model_directory
 from .model.summary import summary_from_model
-from .summary_cache import (
-    delete_model_summary_entries,
-    inspect_model_summary_entry,
-    upsert_model_summary,
-)
+from .spectra.summary_cache import delete_model_summary_entries, inspect_model_summary_entry, upsert_model_summary
 from .view_common import (
     collect_quick_links,
     spectrum_link_context,

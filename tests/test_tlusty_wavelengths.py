@@ -3,12 +3,12 @@
 import numpy as np
 import pytest
 
-from cmfgen_viewer.grid_fitting import build_tlusty_model_series
-from cmfgen_viewer.grid_catalog import _tlusty_row_covers_observed_photometry
-from cmfgen_viewer.grid_storage import write_compact_spectrum
-from cmfgen_viewer.spectrum_fitting import fit_model_to_observed
-from cmfgen_viewer.spectrum_transforms import _apply_transform_arrays
-from cmfgen_viewer.wavelengths import air_to_vacuum, vacuum_to_air
+from cmfgen_viewer.spectra.grid_fitting import build_tlusty_model_series
+from cmfgen_viewer.spectra.grid_catalog import _tlusty_row_covers_observed_photometry
+from cmfgen_viewer.spectra.grid_storage import write_compact_spectrum
+from cmfgen_viewer.spectra.fitting import fit_model_to_observed
+from cmfgen_viewer.spectra.transforms import _apply_transform_arrays
+from cmfgen_viewer.spectra.wavelengths import air_to_vacuum, vacuum_to_air
 
 
 @pytest.mark.parametrize("metadata,air", [

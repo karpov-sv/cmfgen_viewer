@@ -3,11 +3,11 @@
 import numpy as np
 import pytest
 
-from cmfgen_viewer.photometry_sampling import PreparedPhotometrySampler
-from cmfgen_viewer import grid_fitting, spectrum_fitting
-from cmfgen_viewer.spectrum_fitting import sample_model_on_observed_grid
-from cmfgen_viewer.spectrum_transforms import PreparedSpectrumTransform
-from cmfgen_viewer import spectrum_transforms
+from cmfgen_viewer.spectra.photometry_sampling import PreparedPhotometrySampler
+from cmfgen_viewer.spectra import grid_fitting, fitting as spectrum_fitting
+from cmfgen_viewer.spectra.fitting import sample_model_on_observed_grid
+from cmfgen_viewer.spectra.transforms import PreparedSpectrumTransform
+from cmfgen_viewer.spectra import transforms as spectrum_transforms
 
 
 @pytest.mark.parametrize("redshift", [-0.02, 0.0, 0.02])

@@ -8,10 +8,10 @@ import sqlite3
 import time
 from dataclasses import replace
 
-from .core.paths import resolve_path
-from .core.job_store import JobStore
-from .model.metadata import read_model
-from .model.summary import summary_from_model, summary_from_payload, summary_table_row
+from ..core.paths import resolve_path
+from ..core.job_store import JobStore
+from ..model.metadata import read_model
+from ..model.summary import summary_from_model, summary_from_payload, summary_table_row
 from .summary_cache import connect_summary_db, upsert_model_summary_row
 
 SUMMARY_JOB_KIND = "bulk-summary"

@@ -9,7 +9,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Callable
 
-from .model.summary import ModelSummary, summary_from_payload, summary_payload
+from ..model.summary import ModelSummary, summary_from_payload, summary_payload
 
 
 @contextmanager

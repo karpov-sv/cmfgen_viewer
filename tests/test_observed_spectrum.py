@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from cmfgen_viewer import observed_spectrum as obs
+from cmfgen_viewer.spectra import observed_spectrum as obs
 
 
 @pytest.mark.parametrize("header", ["wavelength bandwidth flux flux_error comment", "# wavelength bandwidth flux flux_error comment", "! wavelength bandwidth flux flux_error comment"])

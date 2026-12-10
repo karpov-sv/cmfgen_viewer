@@ -10,9 +10,9 @@ from threading import Thread
 from flask import abort, jsonify, redirect, render_template, request, url_for
 
 from .core.paths import resolve_path
-from .fit_regions import format_fit_regions, parse_fit_regions, validate_fit_region_samples
-from .grid_catalog import discover_grid_fit_candidates, imported_grid_resolution_note
-from .grid_config import (
+from .spectra.fit_regions import format_fit_regions, parse_fit_regions, validate_fit_region_samples
+from .spectra.grid_catalog import discover_grid_fit_candidates, imported_grid_resolution_note
+from .spectra.grid_config import (
     GRID_FIT_SOURCE_CMFGEN,
     GRID_FIT_SOURCE_TLUSTY,
     NPZ_GRID_FIT_SOURCES,
@@ -20,28 +20,24 @@ from .grid_config import (
     normalize_grid_fit_source,
     npz_grid_root_path,
 )
-from .grid_fitting import (
+from .spectra.grid_fitting import (
     build_tlusty_model_series,
     fit_bounds_payload,
     fit_wavelength_range_from_payload,
     fit_wavelength_range_payload,
 )
-from .grid_jobs import grid_search_job_create, run_upload_grid_search_job
-from .observed_spectrum import (
-    is_valid_upload_token,
-    list_upload_manifests,
-    parse_uploaded_spectrum,
-)
-from .spectrum_io import discover_final_spectrum_files, load_obs_spectrum
-from .spectrum_options import (
+from .spectra.grid_jobs import grid_search_job_create, run_upload_grid_search_job
+from .spectra.observed_spectrum import is_valid_upload_token, list_upload_manifests, parse_uploaded_spectrum
+from .spectra.io import discover_final_spectrum_files, load_obs_spectrum
+from .spectra.options import (
     normalize_fit_bounds,
     normalize_fit_wavelength_range,
     normalize_spectrum_mode,
     normalize_transform_params,
     spectrum_lambda_bounds,
 )
-from .spectrum_plots import build_final_model_series, build_uploaded_spectrum_plot
-from .spectrum_transforms import apply_spectrum_transform
+from .spectra.plots import build_final_model_series, build_uploaded_spectrum_plot
+from .spectra.transforms import apply_spectrum_transform
 from .upload_views import (
     checkbox_enabled,
     upload_entry_for_display,
@@ -55,10 +51,8 @@ from .view_common import (
     viewer_config,
     bp,
 )
-from .vizier_photometry import (
-    DEFAULT_CATALOG_KEYS as DEFAULT_VIZIER_CATALOG_KEYS,
-)
-from .vizier_photometry import (
+from .spectra.vizier_photometry import DEFAULT_CATALOG_KEYS as DEFAULT_VIZIER_CATALOG_KEYS
+from .spectra.vizier_photometry import (
     DEFAULT_VIZIER_RADIUS_ARCSEC,
     normalize_catalog_keys,
     vizier_catalog_options_payload,

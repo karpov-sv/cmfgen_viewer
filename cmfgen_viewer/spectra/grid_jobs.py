@@ -13,12 +13,7 @@ from .grid_catalog import (
     summarize_tlusty_confidence_profiles,
     update_tlusty_confidence_profiles,
 )
-from .grid_config import (
-    GRID_FIT_SOURCE_TLUSTY,
-    NPZ_GRID_FIT_SOURCES,
-    grid_fit_source_label,
-    normalize_grid_fit_source,
-)
+from .grid_config import GRID_FIT_SOURCE_TLUSTY, NPZ_GRID_FIT_SOURCES, grid_fit_source_label, normalize_grid_fit_source
 from .grid_fitting import (
     fit_bounds_payload,
     fit_single_grid_candidate,
@@ -27,7 +22,7 @@ from .grid_fitting import (
     grid_fit_worker_task,
     resolve_grid_fit_pool_size,
 )
-from .core.job_store import JobStore
+from ..core.job_store import JobStore
 
 GRID_SEARCH_TOP_RESULTS = 12
 

@@ -8,7 +8,7 @@ import pytest
 
 from cmfgen_viewer.app import create_app
 from cmfgen_viewer.model.summary import ModelSummary
-from cmfgen_viewer.summary_cache import upsert_model_summary
+from cmfgen_viewer.spectra.summary_cache import upsert_model_summary
 
 
 @pytest.fixture

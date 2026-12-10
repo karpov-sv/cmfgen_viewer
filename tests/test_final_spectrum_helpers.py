@@ -2,7 +2,12 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from cmfgen_viewer import spectrum_fitting, spectrum_io, spectrum_plots, spectrum_transforms
+from cmfgen_viewer.spectra import (
+    fitting as spectrum_fitting,
+    io as spectrum_io,
+    plots as spectrum_plots,
+    transforms as spectrum_transforms,
+)
 
 
 def test_discover_final_spectrum_files_finds_and_sorts_fin_files(tmp_path: Path) -> None:

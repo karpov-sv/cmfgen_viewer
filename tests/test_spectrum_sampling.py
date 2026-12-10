@@ -14,8 +14,8 @@ from cmfgen_viewer import grid_views
 from cmfgen_viewer.app import create_app
 from cmfgen_viewer.parsers.extended_text import parse_cmf_spectrum, parse_ewdata
 from cmfgen_viewer.parsers.obsflux import parse_obsflux
-from cmfgen_viewer.upload_service import create_upload_bundle
-from cmfgen_viewer.spectrum_plots import (
+from cmfgen_viewer.spectra.upload_service import create_upload_bundle
+from cmfgen_viewer.spectra.plots import (
     build_both_plot,
     build_final_model_series,
     build_normalized_plot,

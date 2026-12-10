@@ -5,7 +5,7 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
-from .core.locations import DATA_DIR
+from ..core.locations import DATA_DIR
 
 GRID_FIT_SOURCE_CMFGEN = "cmfgen"
 

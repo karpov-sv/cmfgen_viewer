@@ -50,7 +50,7 @@ def model_history(source_path):
                     raise HistoryError('Recovery preview belongs to another model.')
                 result = apply_inputs(model, signed['inputs'])
                 try:
-                    from .summary_cache import delete_model_summary_entries
+                    from .spectra.summary_cache import delete_model_summary_entries
                     delete_model_summary_entries(str(config['summary_cache_db']),
                         basepath=str(config['basepath']), relpaths=[source_path])
                 except Exception:

@@ -15,7 +15,7 @@ from urllib.request import Request, urlopen
 
 from astropy.table import Table
 
-from .formats.tokens import parse_float_token
+from ..formats.tokens import parse_float_token
 
 try:
     import astropy.units as u

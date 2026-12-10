@@ -8,11 +8,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from cmfgen_viewer.spectrum_transforms import (
-    _gaussian_broaden_by_velocity,
-    reddening_scale,
-    apply_spectrum_transform,
-)
+from cmfgen_viewer.spectra.transforms import _gaussian_broaden_by_velocity, reddening_scale, apply_spectrum_transform
 
 NODE = shutil.which("node")
 MODULE = (

@@ -6,14 +6,10 @@ import secrets
 import time
 from pathlib import Path
 
-from .core.job_store import JobStore
-from .model.metadata import read_model
-from .model.summary import summary_from_model
-from .summary_cache import (
-    delete_model_summary_entries,
-    inspect_model_summary_cache,
-    upsert_model_summary,
-)
+from ..core.job_store import JobStore
+from ..model.metadata import read_model
+from ..model.summary import summary_from_model
+from .summary_cache import delete_model_summary_entries, inspect_model_summary_cache, upsert_model_summary
 
 CACHE_MAINTENANCE_ACTIONS = {"check", "refresh_stale", "remove_missing"}
 

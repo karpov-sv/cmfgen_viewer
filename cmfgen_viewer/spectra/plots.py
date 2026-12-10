@@ -5,19 +5,11 @@ from __future__ import annotations
 import math
 import re
 
-from .model.metadata import as_text
-from .core.plot_data import downsample_xy
-from .formats.tokens import format_number
-from .spectrum_constants import (
-    OBSERVED_ERROR_BAR_CAP_WIDTH,
-    OBSERVED_ERROR_BAR_COLOR,
-    OBSERVED_ERROR_BAR_THICKNESS,
-)
-from .spectrum_transforms import (
-    build_model_series_for_fit,
-    interp_linear,
-    jy_to_cgs_per_angstrom,
-)
+from ..model.metadata import as_text
+from ..core.plot_data import downsample_xy
+from ..formats.tokens import format_number
+from .constants import OBSERVED_ERROR_BAR_CAP_WIDTH, OBSERVED_ERROR_BAR_COLOR, OBSERVED_ERROR_BAR_THICKNESS
+from .transforms import build_model_series_for_fit, interp_linear, jy_to_cgs_per_angstrom
 
 
 def _plot_layout(*, y_label: str, y_scale: str) -> dict[str, object]:

@@ -9,16 +9,9 @@ import pytest
 
 from cmfgen_viewer.app import create_app
 from cmfgen_viewer.model.summary import SUMMARY_COLUMNS, summary_from_payload
-from cmfgen_viewer.observed_spectrum import (
-    list_upload_manifests,
-    read_upload_manifest,
-    write_upload_manifest,
-)
-from cmfgen_viewer.summary_cache import (
-    inspect_model_summary_entry,
-    list_model_summaries,
-)
-from cmfgen_viewer.vizier_photometry import VizierPhotometryPoint
+from cmfgen_viewer.spectra.observed_spectrum import list_upload_manifests, read_upload_manifest, write_upload_manifest
+from cmfgen_viewer.spectra.summary_cache import inspect_model_summary_entry, list_model_summaries
+from cmfgen_viewer.spectra.vizier_photometry import VizierPhotometryPoint
 
 
 @pytest.mark.parametrize("suffix", ["csv", "txt", "vot"])

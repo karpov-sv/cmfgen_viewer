@@ -6,13 +6,13 @@ import numpy as np
 import pytest
 
 from cmfgen_viewer.app import create_app
-from cmfgen_viewer.grid_catalog import discover_grid_fit_candidates
-from cmfgen_viewer.grid_config import grid_fit_source_label
-from cmfgen_viewer.grid_fitting import fit_single_grid_candidate
-from cmfgen_viewer.spectrum_options import normalize_fit_bounds
-from cmfgen_viewer.spectrum_fitting import sample_model_on_observed_grid
-from cmfgen_viewer.upload_service import create_upload_bundle
-from cmfgen_viewer.wavelengths import air_to_vacuum, vacuum_to_air
+from cmfgen_viewer.spectra.grid_catalog import discover_grid_fit_candidates
+from cmfgen_viewer.spectra.grid_config import grid_fit_source_label
+from cmfgen_viewer.spectra.grid_fitting import fit_single_grid_candidate
+from cmfgen_viewer.spectra.options import normalize_fit_bounds
+from cmfgen_viewer.spectra.fitting import sample_model_on_observed_grid
+from cmfgen_viewer.spectra.upload_service import create_upload_bundle
+from cmfgen_viewer.spectra.wavelengths import air_to_vacuum, vacuum_to_air
 from scripts.import_bosz_spectra import import_grid
 
 
@@ -234,7 +234,7 @@ def test_bosz_keeps_native_samples(bosz_case, monkeypatch):
         captured.update(kwargs)
         return None, None, "stop after inspecting preparation"
 
-    monkeypatch.setattr("cmfgen_viewer.grid_fitting.build_tlusty_model_series", load)
+    monkeypatch.setattr("cmfgen_viewer.spectra.grid_fitting.build_tlusty_model_series", load)
     fit_single_grid_candidate(
         fit_source="bosz", candidate=discover(root)[0][0], mode="both", observed={},
         fit_bounds={}, lambda_min=4000, lambda_max=7000,

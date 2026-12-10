@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from cmfgen_viewer.fit_regions import parse_fit_regions
+from cmfgen_viewer.spectra.fit_regions import parse_fit_regions
 
 
 def test_diagnostic_presets():

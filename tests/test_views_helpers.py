@@ -4,7 +4,8 @@ from pathlib import Path
 
 from flask import Flask
 
-from cmfgen_viewer import documentation, grid_catalog, grid_config, spectrum_options, view_common, views
+from cmfgen_viewer import documentation, view_common, views
+from cmfgen_viewer.spectra import grid_catalog, grid_config, options as spectrum_options
 from cmfgen_viewer.model import summary as model_summary
 
 

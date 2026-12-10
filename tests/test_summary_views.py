@@ -5,9 +5,9 @@ from threading import Event, Thread
 
 import pytest
 
-from cmfgen_viewer import summary_jobs
+from cmfgen_viewer.spectra import summary_jobs
 from cmfgen_viewer.app import create_app
-from cmfgen_viewer.summary_cache import list_model_summaries
+from cmfgen_viewer.spectra.summary_cache import list_model_summaries
 
 
 @pytest.fixture

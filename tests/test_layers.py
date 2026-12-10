@@ -27,11 +27,7 @@ LAYER_MODULES = {
     "formats": "formats",
     "core": "core",
     "model": "model",
-    "spectra": """
-        cache_jobs fit_regions grid_catalog grid_config grid_fitting grid_jobs grid_storage hr_diagram
-        observed_spectrum photometry_sampling spectrum_constants spectrum_fitting spectrum_io spectrum_options
-        spectrum_plots spectrum_transforms summary_cache summary_jobs upload_service vizier_photometry wavelengths
-    """,
+    "spectra": "spectra",
     "parsers": "parsers",
     "runner": """
         checkpoint_physics detached_jobs detached_worker hydro_lte_alignment model_full_cleanup

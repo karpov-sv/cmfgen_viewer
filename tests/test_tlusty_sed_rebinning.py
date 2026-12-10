@@ -6,8 +6,8 @@ import tarfile
 import numpy as np
 import pytest
 
-from cmfgen_viewer import grid_fitting
-from cmfgen_viewer.grid_catalog import _discover_tlusty_grid_models
+from cmfgen_viewer.spectra import grid_fitting
+from cmfgen_viewer.spectra.grid_catalog import _discover_tlusty_grid_models
 from scripts import download_tlusty_spectra as converter
 from scripts.compact_tlusty_spectra import compact_spectrum
 from scripts.investigate_tlusty_sed_rebinning import conservative_bins, ranking_diagnostics

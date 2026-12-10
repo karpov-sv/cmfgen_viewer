@@ -5,8 +5,8 @@ from __future__ import annotations
 import math
 from functools import lru_cache
 
-from .core.locations import DATA_DIR
-from .formats.tokens import parse_float_token
+from ..core.locations import DATA_DIR
+from ..formats.tokens import parse_float_token
 
 HR_AUX_DIR = DATA_DIR
 

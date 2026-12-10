@@ -1,9 +1,9 @@
 import json
 import sqlite3
 
-from cmfgen_viewer.grid_catalog import _cmfgen_fit_params_from_summary
+from cmfgen_viewer.spectra.grid_catalog import _cmfgen_fit_params_from_summary
 from cmfgen_viewer.model.summary import ModelSummary, summary_from_model, summary_table_row
-from cmfgen_viewer.summary_cache import list_model_summaries, upsert_model_summary
+from cmfgen_viewer.spectra.summary_cache import list_model_summaries, upsert_model_summary
 
 
 def test_summary_cache_keeps_precision_and_ignores_display_order(tmp_path, monkeypatch):

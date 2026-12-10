@@ -4,12 +4,12 @@ import numpy as np
 import pytest
 
 from cmfgen_viewer.app import create_app
-from cmfgen_viewer.observed_spectrum import parse_uploaded_spectrum, read_upload_manifest
-from cmfgen_viewer.spectrum_fitting import fit_model_to_observed
-from cmfgen_viewer.spectrum_transforms import _apply_transform_arrays, PreparedSpectrumTransform
-from cmfgen_viewer.upload_service import create_upload_bundle
-from cmfgen_viewer.wavelengths import air_to_vacuum, vacuum_to_air, to_upload_medium
-from cmfgen_viewer.grid_jobs import grid_search_job_create
+from cmfgen_viewer.spectra.observed_spectrum import parse_uploaded_spectrum, read_upload_manifest
+from cmfgen_viewer.spectra.fitting import fit_model_to_observed
+from cmfgen_viewer.spectra.transforms import _apply_transform_arrays, PreparedSpectrumTransform
+from cmfgen_viewer.spectra.upload_service import create_upload_bundle
+from cmfgen_viewer.spectra.wavelengths import air_to_vacuum, vacuum_to_air, to_upload_medium
+from cmfgen_viewer.spectra.grid_jobs import grid_search_job_create
 
 
 def test_air_vacuum_roundtrip_and_flux_density():
@@ -120,14 +120,14 @@ def test_upload_form_persists_medium(tmp_path, medium):
         "flux_mode": "normalized", "wavelength_medium": medium,
     })
     assert response.status_code == 302
-    from cmfgen_viewer.observed_spectrum import list_upload_manifests
+    from cmfgen_viewer.spectra.observed_spectrum import list_upload_manifests
     entries = list_upload_manifests(tmp_path / "uploads")
     assert len(entries) == 1 and entries[0]["wavelength_medium"] == medium
 
 
 def test_vizier_points_appended_to_air_photometry_are_converted(tmp_path, monkeypatch):
     from cmfgen_viewer.upload_views import _query_vizier_photometry_rows_from_form
-    from cmfgen_viewer.vizier_photometry import VizierPhotometryPoint
+    from cmfgen_viewer.spectra.vizier_photometry import VizierPhotometryPoint
 
     monkeypatch.setattr("cmfgen_viewer.upload_views.query_vizier_photometry_points",
         lambda **kwargs: [VizierPhotometryPoint(5000, 100, 1, .1, "catalog point")])

@@ -8,7 +8,7 @@ try:
 except ModuleNotFoundError:  # pragma: no cover - optional runtime dependency
     np = None
 
-from .spectrum_transforms import attenuation_from_exponent, reddening_exponent
+from .transforms import attenuation_from_exponent, reddening_exponent
 
 
 class PreparedPhotometrySampler:

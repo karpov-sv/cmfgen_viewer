@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import math
 
-from cmfgen_viewer import spectrum_constants, spectrum_fitting, spectrum_plots
+from cmfgen_viewer.spectra import constants as spectrum_constants, fitting as spectrum_fitting, plots as spectrum_plots
 
 
 def _build_model_vectors(size: int = 80) -> tuple[list[float], list[float], list[float]]:

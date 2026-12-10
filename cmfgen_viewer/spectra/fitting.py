@@ -8,16 +8,16 @@ from typing import Any, Callable
 
 from .fit_regions import fit_region_mask, validate_fit_region_samples
 from .wavelengths import air_to_vacuum, to_upload_medium
-from .spectrum_constants import (
+from .constants import (
     FIT_CANCELED_MESSAGE,
     FIT_DIFF_STEPS,
     LIGHT_SPEED_KM_PER_S,
     MAX_SERIES_POINTS,
     PHOTOMETRY_FIT_FLUX_ERR_FALLBACK_FRACTION,
 )
-from .spectrum_options import spectrum_fit_bounds
+from .options import spectrum_fit_bounds
 from .photometry_sampling import PreparedPhotometrySampler
-from .spectrum_transforms import (
+from .transforms import (
     build_model_series_for_fit,
     clean_xy_with_band_width,
     crop_model_for_fit,

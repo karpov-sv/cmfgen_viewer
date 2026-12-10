@@ -4,8 +4,8 @@ import numpy as np
 import pytest
 from scipy.ndimage import gaussian_filter1d
 
-from cmfgen_viewer import spectrum_transforms as transforms
-from cmfgen_viewer.spectrum_fitting import fit_model_to_observed, sample_model_on_observed_grid
+from cmfgen_viewer.spectra import transforms
+from cmfgen_viewer.spectra.fitting import fit_model_to_observed, sample_model_on_observed_grid
 
 
 @pytest.mark.parametrize("sigma", [0.4, 16, 17, 100, 267])

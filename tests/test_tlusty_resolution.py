@@ -7,8 +7,8 @@ import numpy as np
 import pytest
 from scipy.integrate import trapezoid
 
-from cmfgen_viewer import grid_fitting
-from cmfgen_viewer.grid_catalog import _discover_tlusty_grid_models
+from cmfgen_viewer.spectra import grid_fitting
+from cmfgen_viewer.spectra.grid_catalog import _discover_tlusty_grid_models
 from scripts import download_tlusty_spectra as converter
 from scripts.compact_tlusty_spectra import compact_spectrum
 

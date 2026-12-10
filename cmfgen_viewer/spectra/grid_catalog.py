@@ -12,7 +12,7 @@ import time
 from functools import lru_cache
 from pathlib import Path
 
-from .core.paths import resolve_path
+from ..core.paths import resolve_path
 from .grid_config import (
     GRID_FIT_SOURCE_BOSZ,
     GRID_FIT_SOURCE_POWR,
@@ -30,7 +30,7 @@ from .grid_config import (
     normalize_grid_fit_source,
     tlusty_root_path,
 )
-from .model.summary import ModelSummary, parse_summary_float
+from ..model.summary import ModelSummary, parse_summary_float
 from .summary_cache import list_model_summaries
 from .wavelengths import imported_model_wavelength_medium
 

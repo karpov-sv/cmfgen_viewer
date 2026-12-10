@@ -3,10 +3,10 @@
 import sqlite3
 from concurrent.futures import ThreadPoolExecutor
 
-from cmfgen_viewer import summary_jobs
-from cmfgen_viewer.cache_jobs import cache_maintenance_job_create
+from cmfgen_viewer.spectra import summary_jobs
+from cmfgen_viewer.spectra.cache_jobs import cache_maintenance_job_create
 from cmfgen_viewer.core.job_store import JobStore
-from cmfgen_viewer.summary_cache import list_model_summaries
+from cmfgen_viewer.spectra.summary_cache import list_model_summaries
 
 
 def make_model(base, name):

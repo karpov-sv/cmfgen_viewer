@@ -24,7 +24,7 @@ from .model.staging import (
     plan_model_from_solution,
     rename_model_directory,
 )
-from .summary_cache import delete_model_summary_entries, relocate_model_summary_entry
+from .spectra.summary_cache import delete_model_summary_entries, relocate_model_summary_entry
 from .view_common import notification_url, viewer_config, bp
 
 

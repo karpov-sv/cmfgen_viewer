@@ -6,10 +6,10 @@ import numpy as np
 import pytest
 
 from scripts.import_bosz_spectra import import_grid
-from cmfgen_viewer.grid_storage import load_spectrum
-from cmfgen_viewer.grid_catalog import _discover_tlusty_grid_models
-from cmfgen_viewer.grid_fitting import build_tlusty_model_series
-from cmfgen_viewer.wavelengths import air_to_vacuum
+from cmfgen_viewer.spectra.grid_storage import load_spectrum
+from cmfgen_viewer.spectra.grid_catalog import _discover_tlusty_grid_models
+from cmfgen_viewer.spectra.grid_fitting import build_tlusty_model_series
+from cmfgen_viewer.spectra.wavelengths import air_to_vacuum
 
 
 def source_grid(tmp_path: Path, families=("ap",)) -> Path:

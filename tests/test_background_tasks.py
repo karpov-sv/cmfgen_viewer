@@ -3,7 +3,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from cmfgen_viewer.app import create_app
-from cmfgen_viewer.observed_spectrum import write_upload_manifest
+from cmfgen_viewer.spectra.observed_spectrum import write_upload_manifest
 
 
 def _make_app(tmp_path: Path):

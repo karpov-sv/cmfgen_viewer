@@ -16,8 +16,8 @@ from werkzeug.serving import make_server
 from flask import request
 
 from cmfgen_viewer.app import create_app
-from cmfgen_viewer.cache_jobs import cache_maintenance_job_create
-from cmfgen_viewer.upload_service import create_upload_bundle
+from cmfgen_viewer.spectra.cache_jobs import cache_maintenance_job_create
+from cmfgen_viewer.spectra.upload_service import create_upload_bundle
 
 pytestmark = pytest.mark.slow
 

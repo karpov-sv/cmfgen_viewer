@@ -1,6 +1,6 @@
 import pytest
 
-from cmfgen_viewer.grid_jobs import grid_search_job_create, run_upload_grid_search_job
+from cmfgen_viewer.spectra.grid_jobs import grid_search_job_create, run_upload_grid_search_job
 from cmfgen_viewer.core.job_store import JobStore
 
 
@@ -23,7 +23,7 @@ def test_grid_worker_uses_injected_store_without_flask_context(monkeypatch, canc
             return {"status": "canceled"}
         return {"status": "success", "item": {"model_name": candidate["model_name"], "rmse": candidate["rmse"]}}
 
-    monkeypatch.setattr("cmfgen_viewer.grid_jobs.fit_single_grid_candidate", fit)
+    monkeypatch.setattr("cmfgen_viewer.spectra.grid_jobs.fit_single_grid_candidate", fit)
     run_upload_grid_search_job(
         store, job_id, upload_token="ExampleToken123", fit_source=fit_source, mode="normalized",
         observed={}, fit_bounds={}, fit_wavelength_range=None, model_name_pattern="",

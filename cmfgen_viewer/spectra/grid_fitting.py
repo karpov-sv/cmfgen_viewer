@@ -16,13 +16,10 @@ from .grid_config import (
     TLUSTY_FIT_MAX_MODEL_POINTS,
     normalize_grid_fit_source,
 )
-from .core.plot_data import downsample_xy
-from .spectrum_constants import (
-    FIT_CANCELED_MESSAGE,
-    SPECTRUM_TRANSFORM_DEFAULTS,
-)
-from .spectrum_fitting import fit_model_to_observed
-from .spectrum_io import discover_final_spectrum_files, load_obs_spectrum
+from ..core.plot_data import downsample_xy
+from .constants import FIT_CANCELED_MESSAGE, SPECTRUM_TRANSFORM_DEFAULTS
+from .fitting import fit_model_to_observed
+from .io import discover_final_spectrum_files, load_obs_spectrum
 
 try:
     import numpy as np

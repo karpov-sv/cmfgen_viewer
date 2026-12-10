@@ -7,13 +7,13 @@ import numpy as np
 import pytest
 
 from cmfgen_viewer.app import create_app
-from cmfgen_viewer.grid_storage import load_spectrum
-from cmfgen_viewer.grid_catalog import discover_grid_fit_candidates
-from cmfgen_viewer.grid_config import grid_fit_source_label
-from cmfgen_viewer.grid_fitting import fit_single_grid_candidate
-from cmfgen_viewer.spectrum_fitting import sample_model_on_observed_grid
-from cmfgen_viewer.spectrum_options import normalize_fit_bounds
-from cmfgen_viewer.upload_service import create_upload_bundle
+from cmfgen_viewer.spectra.grid_storage import load_spectrum
+from cmfgen_viewer.spectra.grid_catalog import discover_grid_fit_candidates
+from cmfgen_viewer.spectra.grid_config import grid_fit_source_label
+from cmfgen_viewer.spectra.grid_fitting import fit_single_grid_candidate
+from cmfgen_viewer.spectra.fitting import sample_model_on_observed_grid
+from cmfgen_viewer.spectra.options import normalize_fit_bounds
+from cmfgen_viewer.spectra.upload_service import create_upload_bundle
 from scripts.import_phoenix_spectra import FLUX_FACTOR, PRODUCT, import_grid, read_spectrum
 
 
@@ -156,7 +156,7 @@ def test_worker_keeps_native_sampling_and_rejects_normalized(phoenix_case, monke
         captured.update(kwargs)
         return None, None, "stop"
 
-    monkeypatch.setattr("cmfgen_viewer.grid_fitting.build_tlusty_model_series", load)
+    monkeypatch.setattr("cmfgen_viewer.spectra.grid_fitting.build_tlusty_model_series", load)
     assert fit(candidate, {}, mode="normalized")["status"] == "failed"
     assert not captured
     fit(candidate, {})

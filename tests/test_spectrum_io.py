@@ -3,7 +3,7 @@
 import numpy as np
 import pytest
 
-from cmfgen_viewer import spectrum_io, spectrum_transforms
+from cmfgen_viewer.spectra import io as spectrum_io, transforms as spectrum_transforms
 
 
 @pytest.mark.parametrize("contents", [

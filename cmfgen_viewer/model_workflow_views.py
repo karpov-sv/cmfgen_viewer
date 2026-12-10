@@ -18,7 +18,7 @@ from .model_workflow import (
     save_lte_quick_controls,
     save_result_quick_controls,
 )
-from .summary_cache import delete_model_summary_entries
+from .spectra.summary_cache import delete_model_summary_entries
 from .view_common import notification_url, viewer_config, bp
 
 

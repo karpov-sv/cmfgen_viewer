@@ -4,7 +4,7 @@ import json
 import numpy as np
 import pytest
 
-from cmfgen_viewer.grid_fitting import build_tlusty_model_series
+from cmfgen_viewer.spectra.grid_fitting import build_tlusty_model_series
 from scripts.compact_tlusty_spectra import compact_grid, compact_spectrum
 from scripts.download_tlusty_spectra import (
     _existing_npz_spectrum_metadata,

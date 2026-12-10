@@ -5,7 +5,7 @@ from pathlib import Path
 from .core.paths import resolve_path
 from .model.detection import is_model_directory
 from .model.staging import is_sn_model_directory
-from .spectrum_io import discover_final_spectrum_files
+from .spectra.io import discover_final_spectrum_files
 
 
 MODEL_PAGES = {

@@ -4,7 +4,7 @@ import csv
 import json
 from pathlib import Path
 
-from cmfgen_viewer import grid_catalog
+from cmfgen_viewer.spectra import grid_catalog
 
 
 def _write_imported_index(root, rows):

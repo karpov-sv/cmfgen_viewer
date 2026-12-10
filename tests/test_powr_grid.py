@@ -6,11 +6,11 @@ import numpy as np
 import pytest
 
 from cmfgen_viewer.app import create_app
-from cmfgen_viewer.grid_catalog import discover_grid_fit_candidates, imported_grid_inventory
-from cmfgen_viewer.grid_fitting import build_tlusty_model_series
-from cmfgen_viewer.grid_storage import load_spectrum
-from cmfgen_viewer.upload_service import create_upload_bundle
-from cmfgen_viewer.wavelengths import air_to_vacuum, vacuum_to_air
+from cmfgen_viewer.spectra.grid_catalog import discover_grid_fit_candidates, imported_grid_inventory
+from cmfgen_viewer.spectra.grid_fitting import build_tlusty_model_series
+from cmfgen_viewer.spectra.grid_storage import load_spectrum
+from cmfgen_viewer.spectra.upload_service import create_upload_bundle
+from cmfgen_viewer.spectra.wavelengths import air_to_vacuum, vacuum_to_air
 from scripts.import_powr_spectra import import_grid
 from scripts.download_powr_ob_spectra import validate_parameters
 

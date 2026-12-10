@@ -8,7 +8,7 @@ from bisect import bisect_right
 from functools import lru_cache
 from typing import Any
 
-from .spectrum_constants import JY_TO_FLAMBDA_ANGSTROM_FACTOR, LIGHT_SPEED_KM_PER_S
+from .constants import JY_TO_FLAMBDA_ANGSTROM_FACTOR, LIGHT_SPEED_KM_PER_S
 from .wavelengths import air_to_vacuum, to_upload_medium, vacuum_to_air
 
 try:

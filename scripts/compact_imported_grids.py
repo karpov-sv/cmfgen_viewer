@@ -16,7 +16,7 @@ import tempfile
 import time
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from cmfgen_viewer.grid_storage import STORAGE_FORMAT, load_spectrum, write_compact_spectrum
+from cmfgen_viewer.spectra.grid_storage import STORAGE_FORMAT, load_spectrum, write_compact_spectrum
 
 
 def compact_grid(root, *, workers=4, log=print):
