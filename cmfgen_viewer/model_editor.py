@@ -137,7 +137,7 @@ def _normalize_model_relpath(raw_path: str) -> str:
     return Path(*parts).as_posix()
 
 
-def _resolve_model(basepath: str, model_relpath: str) -> tuple[str, Path]:
+def resolve_model(basepath: str, model_relpath: str) -> tuple[str, Path]:
     normalized = _normalize_model_relpath(model_relpath)
     try:
         model_dir = resolve_path(basepath, normalized)
@@ -166,7 +166,7 @@ def _resolve_editable_file(
     model_relpath: str,
     file_relpath: str,
 ) -> tuple[str, Path, str, Path, dict[str, object]]:
-    normalized_model, model_dir = _resolve_model(basepath, model_relpath)
+    normalized_model, model_dir = resolve_model(basepath, model_relpath)
     normalized_file, policy = _file_policy(file_relpath)
     target = model_dir.joinpath(*Path(normalized_file).parts)
     if not target.exists():
@@ -184,7 +184,7 @@ def _resolve_editable_file(
     return normalized_model, model_dir, normalized_file, target, policy
 
 
-def _decode_text(payload: bytes) -> str:
+def decode_editable_text(payload: bytes) -> str:
     if b"\x00" in payload:
         raise ModelEditorError("Binary files cannot be edited here.")
     try:
@@ -262,7 +262,7 @@ def _file_record(
     payload: bytes,
 ) -> dict[str, object]:
     stat_result = target.stat()
-    contents = _decode_text(payload)
+    contents = decode_editable_text(payload)
     return {
         **policy,
         "model_relpath": model_relpath,
@@ -279,7 +279,7 @@ def _file_record(
 
 
 def list_model_parameter_files(basepath: str, *, model_relpath: str) -> dict[str, object]:
-    normalized_model, model_dir = _resolve_model(basepath, model_relpath)
+    normalized_model, model_dir = resolve_model(basepath, model_relpath)
     files: list[dict[str, object]] = []
     for file_relpath, policy in EDITABLE_MODEL_FILES.items():
         target = model_dir.joinpath(*Path(file_relpath).parts)
@@ -403,7 +403,7 @@ def load_model_parameter_checkpoint(
     checkpoint = next((item for item in checkpoints if item["name"] == name), None)
     if checkpoint is None:
         raise ModelEditorError("Checkpoint was not found for this control file.")
-    _, model_dir = _resolve_model(basepath, model_relpath)
+    _, model_dir = resolve_model(basepath, model_relpath)
     checkpoint_path = model_dir.joinpath(*Path(str(checkpoint["backup_relpath"])).parts)
     if checkpoint_path.is_symlink() or not checkpoint_path.is_file():
         raise ModelEditorError("Checkpoint is no longer a regular file.")
@@ -411,7 +411,7 @@ def load_model_parameter_checkpoint(
         payload = checkpoint_path.read_bytes()
     except OSError as exc:
         raise ModelEditorError(f"Could not read editor checkpoint: {exc}") from exc
-    contents = _decode_text(payload)
+    contents = decode_editable_text(payload)
     return {
         **checkpoint,
         "contents": contents,
@@ -457,7 +457,7 @@ def review_model_parameter_edit(
         contents=contents,
     )
     current_text = str(record["contents"])
-    proposed_text = _decode_text(proposed)
+    proposed_text = decode_editable_text(proposed)
     diff_lines: list[dict[str, str]] = []
     for line in difflib.unified_diff(
         current_text.splitlines(),
@@ -510,7 +510,7 @@ def _write_backup(model_dir: Path, file_relpath: str, payload: bytes, digest: st
     return backup_path.relative_to(model_dir).as_posix()
 
 
-def _atomic_replace(target: Path, payload: bytes, *, mode: int) -> None:
+def atomic_replace(target: Path, payload: bytes, *, mode: int) -> None:
     temporary_path: Path | None = None
     try:
         descriptor, temporary_name = tempfile.mkstemp(prefix=".cmfgen-edit-", dir=str(target.parent))
@@ -532,7 +532,7 @@ def _atomic_replace(target: Path, payload: bytes, *, mode: int) -> None:
                 pass
 
 
-def _write_modified_marker(model_dir: Path, *, file_relpath: str, backup_relpath: str) -> str:
+def write_modified_marker(model_dir: Path, *, file_relpath: str, backup_relpath: str) -> str:
     marker = model_dir / MODEL_INPUT_MODIFIED_MARKER
     payload = json.dumps(
         {
@@ -542,7 +542,7 @@ def _write_modified_marker(model_dir: Path, *, file_relpath: str, backup_relpath
         },
         sort_keys=True,
     ).encode("utf-8")
-    _atomic_replace(marker, payload, mode=0o600)
+    atomic_replace(marker, payload, mode=0o600)
     return marker.name
 
 
@@ -553,7 +553,7 @@ def mark_model_inputs_modified(
     backup_relpath: str,
 ) -> str:
     """Record a non-editor input change using the editor's stale-solution marker."""
-    return _write_modified_marker(
+    return write_modified_marker(
         model_dir,
         file_relpath=file_relpath,
         backup_relpath=backup_relpath,
@@ -569,7 +569,7 @@ def save_model_parameter_edit(
     contents: str,
     preserve_modified_time: bool = False,
 ) -> dict[str, object]:
-    with MODEL_WRITE_LOCK, model_mutation_guard(_resolve_model(basepath, model_relpath)[1], ModelEditorError):
+    with MODEL_WRITE_LOCK, model_mutation_guard(resolve_model(basepath, model_relpath)[1], ModelEditorError):
         record, proposed = _verified_edit_payload(
             basepath,
             model_relpath=model_relpath,
@@ -599,10 +599,10 @@ def save_model_parameter_edit(
         from .structure_update import track_before_edit
         try:
             track_before_edit(Path(str(record['model_path'])), file_relpath,
-                              _decode_text(current), _decode_text(proposed))
+                              decode_editable_text(current), decode_editable_text(proposed))
         except (OSError, ValueError) as exc:
             raise ModelEditorError(f'Could not preserve the structure-update baseline: {exc}') from exc
-        _atomic_replace(target, proposed, mode=mode)
+        atomic_replace(target, proposed, mode=mode)
         timestamp_error = ""
         if preserve_modified_time:
             try:
@@ -618,7 +618,7 @@ def save_model_parameter_edit(
             marker_error = f'Could not update structure tracking: {exc}'
         if bool(record.get("affects_solution", False)):
             try:
-                marker = _write_modified_marker(
+                marker = write_modified_marker(
                     Path(str(record["model_path"])),
                     file_relpath=str(record["file_relpath"]),
                     backup_relpath=backup_relpath,

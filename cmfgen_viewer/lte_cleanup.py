@@ -5,7 +5,7 @@ import os
 from pathlib import Path
 import stat
 
-from .model_staging import MODEL_CLEANUP_FILES, MODEL_CLEANUP_PATTERNS, _human_size
+from .model_staging import MODEL_CLEANUP_FILES, MODEL_CLEANUP_PATTERNS, human_size
 from .workflow_permissions import make_readable, mkdir_readable
 
 
@@ -64,13 +64,13 @@ def inspect_lte_cleanup(lte_dir: Path) -> dict:
             entries.append({
                 "name": child.name, "reason": reason, "size": info.st_size,
                 "kind": "Symlink" if is_link else "File", "target": target,
-                "human_size": _human_size(info.st_size), "modified_ns": info.st_mtime_ns,
+                "human_size": human_size(info.st_size), "modified_ns": info.st_mtime_ns,
                 "changed_ns": info.st_ctime_ns, "device": info.st_dev, "inode": info.st_ino,
             })
     entries.sort(key=lambda item: item["name"].lower())
     total_size = sum(item["size"] for item in entries)
     return {"entries": entries, "entry_count": len(entries), "total_size": total_size,
-            "human_size": _human_size(total_size)}
+            "human_size": human_size(total_size)}
 
 
 def validate_lte_cleanup(lte_dir: Path, expected_entries) -> dict:

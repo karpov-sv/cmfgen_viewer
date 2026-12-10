@@ -69,7 +69,7 @@ def _read_tail(path: Path, limit: int = 2 * 1024 * 1024) -> str:
     return payload.decode("utf-8", errors="replace")
 
 
-def _read_from_latest_marker(path: Path, marker: bytes) -> tuple[str, bool]:
+def read_from_latest_marker(path: Path, marker: bytes) -> tuple[str, bool]:
     """Read the latest appended run, locating its boundary without loading old runs."""
     chunk_size = 256 * 1024
     try:
@@ -233,14 +233,14 @@ def _control_integer(path: Path, key: str) -> int | None:
     return int(match.group(1)) if match else None
 
 
-def _completed_main_iterations(started: int, latest_iteration_output: str) -> int:
+def completed_main_iterations(started: int, latest_iteration_output: str) -> int:
     """Count prior steps plus the latest step once its solver has returned."""
     last_completed = bool(re.search(r"Maximm changes .*? is\s+\S+", latest_iteration_output))
     return max(0, started - 1) + int(last_completed)
 
 
 def _main_progress(target_dir: Path) -> dict[str, object] | None:
-    output, run_boundary_found = _read_from_latest_marker(
+    output, run_boundary_found = read_from_latest_marker(
         target_dir / "OUTGEN",
         b"Model started on:",
     )
@@ -256,7 +256,7 @@ def _main_progress(target_dir: Path) -> dict[str, object] | None:
     # next iteration confirms the previous one; the solver return marks the last
     # recorded step complete even before another iteration starts.
     last_iteration_output = output[iterations[-1].end():]
-    completed = _completed_main_iterations(current, last_iteration_output)
+    completed = completed_main_iterations(current, last_iteration_output)
     percent = min(100.0, 100.0 * completed / requested) if requested and requested > 0 else None
     metrics: list[dict[str, str]] = [
         {

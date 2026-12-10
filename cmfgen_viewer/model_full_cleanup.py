@@ -7,8 +7,8 @@ import shutil
 from .detached_jobs import JOB_DIR, snapshot_job
 from .lte_cleanup import inspect_lte_cleanup
 from .model_activity import inspect_model_activity, model_mutation_guard, LOCK_NAME, RUN_LOCK_NAME
-from .model_history import _tree, tree_signature
-from .model_staging import MODEL_WRITE_LOCK, _build_cleanup_plan, _human_size
+from .model_history import file_tree_metadata, tree_signature
+from .model_staging import MODEL_WRITE_LOCK, build_cleanup_plan, human_size
 
 ARCHIVE_DIRS = ('.cmfgen-runs', '.cmfgen-viewer-backups')
 METADATA_FILES = {LOCK_NAME, RUN_LOCK_NAME, '.cmfgen-viewer-input-modified.json'}
@@ -66,7 +66,7 @@ def build_full_cleanup_plan(model):
     def include(path, reason):
         path = Path(path)
         try:
-            rows = _tree(path)
+            rows = file_tree_metadata(path)
             if any(row['kind'] == 'special' for row in rows):
                 errors.append(f'Cleanup target contains special files: {path}')
                 return
@@ -74,7 +74,7 @@ def build_full_cleanup_plan(model):
             name = path.relative_to(model).as_posix() if path.is_relative_to(model) else str(path)
             entries[str(path)] = {'name': name, 'path': str(path), 'reason': reason,
                 'kind': rows[0]['kind'] if path.is_symlink() or not path.is_dir() else 'directory',
-                'size': size, 'human_size': _human_size(size), 'signature': tree_signature(rows)}
+                'size': size, 'human_size': human_size(size), 'signature': tree_signature(rows)}
         except OSError as exc:
             errors.append(f'Could not inspect cleanup target {path}: {exc}')
 
@@ -83,7 +83,7 @@ def build_full_cleanup_plan(model):
         if folder.is_symlink() or not folder.is_dir():
             continue
         try:
-            cleanup = inspect_lte_cleanup(folder) if workspace == 'lte' else _build_cleanup_plan(workspace or model.name, folder)
+            cleanup = inspect_lte_cleanup(folder) if workspace == 'lte' else build_cleanup_plan(workspace or model.name, folder)
             for entry in cleanup['entries']:
                 include(folder / entry['name'], entry['reason'])
             for path in folder.iterdir():
@@ -107,7 +107,7 @@ def build_full_cleanup_plan(model):
     total = sum(entry['size'] for entry in ordered)
     return {'command': 'cleanup', 'model': str(model), 'workspace': 'all', 'full': True,
             'entries': ordered, 'entry_count': len(ordered),
-            'total_size': total, 'human_size': _human_size(total), 'activity': activity,
+            'total_size': total, 'human_size': human_size(total), 'activity': activity,
             'warnings': ['Full cleanup permanently removes the listed recovery data and run history; no new recovery archive is created.', *warnings],
             'errors': errors, 'ready': not errors}
 

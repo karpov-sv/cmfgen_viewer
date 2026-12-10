@@ -30,7 +30,7 @@ CORRECTION_HEADER_RE = re.compile(r"^\s*Depth\s+(.+)$", re.IGNORECASE)
 TIMING_GIT_RE = re.compile(r"^\s*GIT\s+(\S+)\s+(\S+)\s*$", re.MULTILINE)
 
 
-def _read_limited_tail(path: Path, limit: int) -> tuple[str, bool]:
+def read_limited_tail(path: Path, limit: int) -> tuple[str, bool]:
     try:
         size = path.stat().st_size
         truncated = size > limit
@@ -44,16 +44,16 @@ def _read_limited_tail(path: Path, limit: int) -> tuple[str, bool]:
     return payload.decode("utf-8", errors="replace"), truncated
 
 
-def _read_text(path: Path, limit: int = 4 * 1024 * 1024) -> str:
-    return _read_limited_tail(path, limit)[0]
+def read_text_tail(path: Path, limit: int = 4 * 1024 * 1024) -> str:
+    return read_limited_tail(path, limit)[0]
 
 
-def _finite(token: str) -> float | None:
+def finite_float(token: str) -> float | None:
     parsed = parse_float_token(token)
     return parsed if parsed is not None and math.isfinite(parsed) else None
 
 
-def _run_segments(text: str) -> list[tuple[str | None, str]]:
+def run_segments(text: str) -> list[tuple[str | None, str]]:
     markers = list(RUN_MARKER_RE.finditer(text))
     if not markers:
         return [(None, text)] if text.strip() else []
@@ -76,7 +76,7 @@ def _record_for_iteration(
     return records[-1] if records else None
 
 
-def _parse_iteration_records(run_text: str) -> list[dict[str, object]]:
+def parse_iteration_records(run_text: str) -> list[dict[str, object]]:
     records: list[dict[str, object]] = []
     by_global: dict[int, dict[str, object]] = {}
     pending_spectrum_values = False
@@ -101,8 +101,8 @@ def _parse_iteration_records(run_text: str) -> list[dict[str, object]]:
         luminosity_match = LUMINOSITY_RE.search(line)
         if luminosity_match:
             record = _record_for_iteration(records, by_global, int(luminosity_match.group(1)))
-            generated = _finite(luminosity_match.group(2))
-            target = _finite(luminosity_match.group(3))
+            generated = finite_float(luminosity_match.group(2))
+            target = finite_float(luminosity_match.group(3))
             if record is not None and generated is not None and target is not None:
                 record["luminosity_generated"] = generated
                 record["luminosity_target"] = target
@@ -115,7 +115,7 @@ def _parse_iteration_records(run_text: str) -> list[dict[str, object]]:
         population_match = POPULATION_CHANGE_RE.search(line)
         if population_match:
             record = _record_for_iteration(records, by_global, int(population_match.group(5)))
-            value = _finite(population_match.group(3))
+            value = finite_float(population_match.group(3))
             if record is not None and value is not None:
                 direction = population_match.group(1).lower()
                 record[f"maximum_{direction}_percent"] = value
@@ -125,7 +125,7 @@ def _parse_iteration_records(run_text: str) -> list[dict[str, object]]:
 
         solver_match = SOLVER_CHANGE_RE.search(line)
         if solver_match and current is not None:
-            value = _finite(solver_match.group(1))
+            value = finite_float(solver_match.group(1))
             if value is not None:
                 current["solver_maximum_change"] = value
             continue
@@ -144,13 +144,13 @@ def _parse_iteration_records(run_text: str) -> list[dict[str, object]]:
 
         scale_match = SCALE_RE.search(line)
         if scale_match and current is not None:
-            value = _finite(scale_match.group(1))
+            value = finite_float(scale_match.group(1))
             if value is not None:
                 current["major_species_minimum_scale"] = value
             continue
         fg_match = FG_CALLS_RE.search(line)
         if fg_match and current is not None:
-            value = _finite(fg_match.group(1))
+            value = finite_float(fg_match.group(1))
             if value is not None:
                 current["average_fg_calls"] = value
             continue
@@ -171,7 +171,7 @@ def _parse_iteration_records(run_text: str) -> list[dict[str, object]]:
 
 
 def _requested_iterations(model_dir: Path) -> int | None:
-    text = _read_text(model_dir / "IN_ITS", limit=256 * 1024)
+    text = read_text_tail(model_dir / "IN_ITS", limit=256 * 1024)
     match = NUM_ITS_RE.search(text)
     return int(match.group(1)) if match else None
 
@@ -215,13 +215,13 @@ def _latest_with(records: list[dict[str, object]], key: str) -> dict[str, object
 
 def _timing_summary(model_dir: Path, run_started_epoch: float | None) -> dict[str, object] | None:
     path = model_dir / "TIMING"
-    if not _current_for_run(path, run_started_epoch):
+    if not file_current_for_run(path, run_started_epoch):
         return None
-    matches = TIMING_GIT_RE.findall(_read_text(path))
+    matches = TIMING_GIT_RE.findall(read_text_tail(path))
     if not matches:
         return None
-    elapsed = _finite(matches[-1][0])
-    cpu = _finite(matches[-1][1])
+    elapsed = finite_float(matches[-1][0])
+    cpu = finite_float(matches[-1][1])
     if elapsed is None or cpu is None:
         return None
     return {
@@ -362,7 +362,7 @@ def _trace(
     }
 
 
-def _convergence_plots(records: list[dict[str, object]]) -> list[dict[str, object]]:
+def convergence_plots(records: list[dict[str, object]]) -> list[dict[str, object]]:
     plots: list[dict[str, object]] = []
     correction_traces = [
         trace
@@ -476,7 +476,7 @@ def _convergence_plots(records: list[dict[str, object]]) -> list[dict[str, objec
     return plots
 
 
-def _parse_run_started_epoch(started_at: str | None) -> float | None:
+def parse_run_started_epoch(started_at: str | None) -> float | None:
     if not started_at:
         return None
     try:
@@ -485,7 +485,7 @@ def _parse_run_started_epoch(started_at: str | None) -> float | None:
         return None
 
 
-def _current_for_run(path: Path, run_started_epoch: float | None) -> bool:
+def file_current_for_run(path: Path, run_started_epoch: float | None) -> bool:
     if not path.is_file():
         return False
     if run_started_epoch is None:
@@ -496,18 +496,18 @@ def _current_for_run(path: Path, run_started_epoch: float | None) -> bool:
         return False
 
 
-def _correction_summary(
+def correction_summary(
     model_dir: Path,
     run_started_epoch: float | None,
 ) -> dict[str, object]:
     path = model_dir / "CORRECTION_SUM"
     if not path.is_file():
         return {"available": False}
-    current = _current_for_run(path, run_started_epoch)
+    current = file_current_for_run(path, run_started_epoch)
     result: dict[str, object] = {"available": True, "current": current, "path": "CORRECTION_SUM"}
     if not current:
         return result
-    lines = _read_text(path).splitlines()
+    lines = read_text_tail(path).splitlines()
     nt = next(
         (int(match.group(1)) for line in lines if (match := NT_RE.search(line))),
         None,
@@ -580,9 +580,9 @@ def _warning_summary(
         )
 
     warnings_path = model_dir / "WARNINGS"
-    if not _current_for_run(warnings_path, run_started_epoch):
+    if not file_current_for_run(warnings_path, run_started_epoch):
         return groups
-    warnings = _read_text(warnings_path)
+    warnings = read_text_tail(warnings_path)
     if "Max. cont. freq may be too small" in warnings:
         groups.append(
             {
@@ -653,8 +653,8 @@ def inspect_model_convergence(
             "source_path": "OUTGEN",
             "diagnostic_links": [],
         }
-    text, truncated = _read_limited_tail(outgen, MAX_OUTGEN_BYTES)
-    runs = _run_segments(text)
+    text, truncated = read_limited_tail(outgen, MAX_OUTGEN_BYTES)
+    runs = run_segments(text)
     if not runs:
         return {
             "available": True,
@@ -665,14 +665,14 @@ def inspect_model_convergence(
             "run_count_is_lower_bound": truncated,
             "warnings": [],
             "message": "OUTGEN is empty or has no readable run data.",
-            "plots": _convergence_plots([]),
+            "plots": convergence_plots([]),
             "diagnostic_links": ["OUTGEN"],
         }
     started_at, run_text = runs[-1]
-    records = _parse_iteration_records(run_text)
-    started_epoch = _parse_run_started_epoch(started_at)
+    records = parse_iteration_records(run_text)
+    started_epoch = parse_run_started_epoch(started_at)
     requested = _requested_iterations(model_dir)
-    correction = _correction_summary(model_dir, started_epoch)
+    correction = correction_summary(model_dir, started_epoch)
     from .model_quality import inspect_quality
 
     quality = inspect_quality(model_dir, records, run_text, started_epoch, requested, correction)
@@ -686,7 +686,7 @@ def inspect_model_convergence(
         "requested_iterations": requested,
         "iterations": records,
         "cards": _summary_cards(model_dir, records, requested, started_epoch),
-        "plots": _convergence_plots(records),
+        "plots": convergence_plots(records),
         "correction_summary": correction,
         "quality": quality,
         "warnings": _warning_summary(model_dir, run_text, started_epoch),

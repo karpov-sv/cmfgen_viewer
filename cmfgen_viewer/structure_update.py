@@ -89,8 +89,8 @@ def _read_state(model):
 
 
 def _write_state(model, state):
-    from .model_editor import _atomic_replace
-    _atomic_replace(model / STATE_FILE, (json.dumps(state, indent=2) + '\n').encode(), mode=0o644)
+    from .model_editor import atomic_replace
+    atomic_replace(model / STATE_FILE, (json.dumps(state, indent=2) + '\n').encode(), mode=0o644)
 
 
 def review_warning(model, filename, old, new):
@@ -438,7 +438,7 @@ def build_structure_plan(model, *, cmfgen_root=None, velocity_type=2, connection
 
 
 def apply_structure_plan(model, plan):
-    from .model_editor import _atomic_replace, _write_modified_marker
+    from .model_editor import atomic_replace, write_modified_marker
     model = Path(model)
     if (not isinstance(plan, dict) or plan.get('version') != 1 or
             not isinstance(plan.get('replacements'), dict) or
@@ -475,14 +475,14 @@ def apply_structure_plan(model, plan):
             for name, text in plan['replacements'].items():
                 mode = stat.S_IMODE((archive / name).stat().st_mode) if (archive / name).exists() else 0o644
                 installed.append(name)
-                _atomic_replace(model / name, text.encode(), mode=mode)
+                atomic_replace(model / name, text.encode(), mode=mode)
             installed.append(STATE_FILE)
             _write_state(model, {'version': 1, 'pending': False, 'baseline': {n: read_text(model / n) for n in SOURCES},
                                  'captured_at': datetime.now(timezone.utc).isoformat()})
             with open_readable(archive / 'operation.json', 'w') as stream:
                 json.dump(plan, stream, indent=2)
             installed.append(MODIFIED_FILE)
-            _write_modified_marker(model, file_relpath='RVSIG_COL',
+            write_modified_marker(model, file_relpath='RVSIG_COL',
                                    backup_relpath=(archive / 'RVSIG_COL').relative_to(model).as_posix())
         except BaseException:
             for name in reversed(installed):

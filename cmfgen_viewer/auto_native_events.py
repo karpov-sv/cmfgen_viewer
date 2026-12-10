@@ -2,7 +2,7 @@
 import re
 
 from .control_files import control_occurrences
-from .model_convergence import _parse_iteration_records
+from .model_convergence import parse_iteration_records
 from .runner_recipe import RunnerError
 
 
@@ -33,7 +33,7 @@ def checkpoint_updates(model, text, *, grids=(), grey_release=False):
     for i, header in enumerate(headers):
         counter = int(header[1])
         block = text[header.start():headers[i+1].start() if i+1 < len(headers) else len(text)]
-        record = _parse_iteration_records(block)[0]
+        record = parse_iteration_records(block)[0]
         solved = isinstance(record.get('solver_maximum_change'), (int, float))
         kinds = []
         if counter in grids:

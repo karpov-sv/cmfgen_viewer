@@ -7,7 +7,7 @@ from flask import abort, render_template, jsonify
 from .browser import make_breadcrumb
 from .model_run_workflow import ModelRunWorkflowError, inspect_main_model_workflow
 from .view_common import viewer_config, bp
-from .model_run_workflow import _resolve_model
+from .model_run_workflow import resolve_workflow_model
 from .correction_history import correction_history
 
 
@@ -46,7 +46,7 @@ def model_correction_history(source_path):
     if not config.get('read_write_enabled', False):
         abort(403)
     try:
-        _, model = _resolve_model(str(config.get('basepath', '.')), source_path)
+        _, model = resolve_workflow_model(str(config.get('basepath', '.')), source_path)
     except ModelRunWorkflowError:
         abort(404)
     response = jsonify(correction_history(model))

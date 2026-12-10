@@ -84,7 +84,7 @@ class ModelStagingError(ValueError):
     """Raised when a model cannot be staged safely or completely."""
 
 
-def _human_size(size: int) -> str:
+def human_size(size: int) -> str:
     value = float(max(0, size))
     for unit in ("B", "KB", "MB", "GB", "TB"):
         if value < 1024.0 or unit == "TB":
@@ -169,7 +169,7 @@ def _copy_entry(
         "destination_name": destination_name,
         "category": category,
         "size": int(file_stat.st_size),
-        "human_size": _human_size(int(file_stat.st_size)),
+        "human_size": human_size(int(file_stat.st_size)),
         "renamed": Path(source_label).name != Path(destination_name).name,
     }
 
@@ -301,7 +301,7 @@ def plan_model_from_solution(
         "entries": entries,
         "entry_count": len(entries),
         "total_size": total_size,
-        "human_size": _human_size(total_size),
+        "human_size": human_size(total_size),
         "missing_required": missing_required,
         "warnings": warnings,
         "observer_setup": observer_setup,
@@ -444,7 +444,7 @@ def _cleanup_reason(name: str, *, is_symlink: bool) -> str | None:
     return None
 
 
-def _build_cleanup_plan(model_relpath: str, model_dir: Path) -> dict[str, object]:
+def build_cleanup_plan(model_relpath: str, model_dir: Path) -> dict[str, object]:
     entries: list[dict[str, object]] = []
     try:
         children = list(model_dir.iterdir())
@@ -472,7 +472,7 @@ def _build_cleanup_plan(model_relpath: str, model_dir: Path) -> dict[str, object
                 "reason": reason,
                 "target": target,
                 "size": size,
-                "human_size": _human_size(size),
+                "human_size": human_size(size),
                 "modified_ns": int(info.st_mtime_ns),
                 "changed_ns": int(info.st_ctime_ns),
             }
@@ -486,7 +486,7 @@ def _build_cleanup_plan(model_relpath: str, model_dir: Path) -> dict[str, object
         "entries": entries,
         "entry_count": len(entries),
         "total_size": total_size,
-        "human_size": _human_size(total_size),
+        "human_size": human_size(total_size),
     }
 
 
@@ -499,21 +499,21 @@ def _build_model_cleanup_plan(model_relpath: str, model_dir: Path) -> dict[str, 
     # Imported here because the LTE policy shares the main cleanup constants.
     from .lte_cleanup import inspect_lte_cleanup
 
-    plan = _build_cleanup_plan(model_relpath, model_dir)
+    plan = build_cleanup_plan(model_relpath, model_dir)
     entries = plan["entries"]
     for workspace in ("lte", "obs"):
         folder = model_dir / workspace
         if folder.is_symlink() or not folder.is_dir():
             continue
         cleanup = (inspect_lte_cleanup(folder) if workspace == "lte"
-                   else _build_cleanup_plan(workspace, folder))
+                   else build_cleanup_plan(workspace, folder))
         for item in cleanup["entries"]:
             entries.append({**item, "name": f"{workspace}/{item['name']}",
                             "path": str(folder / item["name"])})
     entries.sort(key=lambda item: str(item["name"]).lower())
     total_size = sum(int(item["size"]) for item in entries)
     return {**plan, "entries": entries, "entry_count": len(entries),
-            "total_size": total_size, "human_size": _human_size(total_size)}
+            "total_size": total_size, "human_size": human_size(total_size)}
 
 
 def cleanup_model_directory(

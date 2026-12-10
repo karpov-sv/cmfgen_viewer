@@ -114,12 +114,12 @@ def test_apply_rolls_back_when_installation_fails(model, monkeypatch):
     (model/'SCRTEMP').write_bytes(b'checkpoint')
     plan = build_structure_plan(model, candidate=GRID)
     original = {n:(model/n).read_bytes() for n in ('RVSIG_COL','VADAT',STATE_FILE,'SCRTEMP')}
-    atomic = model_editor._atomic_replace
+    atomic = model_editor.atomic_replace
     def fail(path, data, **kwargs):
         if path.name == STATE_FILE:
             raise OSError('simulated metadata failure')
         return atomic(path,data,**kwargs)
-    monkeypatch.setattr(model_editor, '_atomic_replace', fail)
+    monkeypatch.setattr(model_editor, 'atomic_replace', fail)
     with pytest.raises(ValueError, match='simulated'):
         apply_structure_plan(model, plan)
     assert original == {n:(model/n).read_bytes() for n in original}

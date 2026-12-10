@@ -11,7 +11,7 @@ import uuid
 from .control_files import control_occurrences
 from .model_activity import model_mutation_guard
 from .model_editor import MODEL_INPUT_MODIFIED_MARKER, mark_model_inputs_modified
-from .model_history import HistoryError, get_archive, safe_path, _json, _tree, tree_signature
+from .model_history import HistoryError, get_archive, safe_path, read_small_json, file_tree_metadata, tree_signature
 from .model_staging import MODEL_WRITE_LOCK
 from .model_workflow import MAIN_STATE_FILES
 from .recovery_files import INPUT_FILES, compact_recovery
@@ -119,10 +119,10 @@ def _state(model, input_names):
         if path.is_symlink():
             if name in input_names or name == MODEL_INPUT_MODIFIED_MARKER:
                 raise HistoryError(f'Unsafe current input: {name}')
-            result[name] = {'kind': 'link', 'target': os.readlink(path), 'signature': tree_signature(_tree(path))}
+            result[name] = {'kind': 'link', 'target': os.readlink(path), 'signature': tree_signature(file_tree_metadata(path))}
         elif path.exists():
             _regular(path)
-            result[name] = {'kind': 'file', 'signature': tree_signature(_tree(path))}
+            result[name] = {'kind': 'file', 'signature': tree_signature(file_tree_metadata(path))}
         else:
             result[name] = None
     return result
@@ -134,7 +134,7 @@ def preview_inputs(model, archive_id):
     if not manifest_path.is_file():
         raise HistoryError('This archive has no saved fresh-run input bundle. Individual retained controls remain available.')
     safe_path(model, manifest_path.relative_to(model).as_posix())
-    manifest = _json(manifest_path)
+    manifest = read_small_json(manifest_path)
     if manifest.get('version') != 1 or manifest.get('stage') not in {'main', 'test'}:
         raise HistoryError('This archive has no supported fresh-run input bundle.')
     missing = manifest.get('missing', [])
@@ -178,7 +178,7 @@ def preview_inputs(model, archive_id):
         if not old.get('exists') or snapshot(Path(old['path'])) != old:
             raise HistoryError(f"Atomic dependency changed or is unavailable: {old['path']}")
     current = _state(model, names)
-    return {'archive_id': archive_id, 'archive_signature': tree_signature(_tree(archive)),
+    return {'archive_id': archive_id, 'archive_signature': tree_signature(file_tree_metadata(archive)),
             'files': records, 'dependencies': manifest.get('dependencies', []), 'current': current,
             'staging_bytes': sum(entry['size'] for entry in records),
             'warnings': ['Restore the saved pre-run controls. Temporary iteration/LTE initialization overrides are not reapplied. '

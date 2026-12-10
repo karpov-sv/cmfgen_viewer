@@ -12,7 +12,7 @@ import uuid
 
 from .model_editor import (
     EDITABLE_MODEL_FILES, MODEL_EDITOR_BACKUP_DIR, MODEL_PARAMETER_MAX_BYTES,
-    ModelEditorError, _decode_text,
+    ModelEditorError, decode_editable_text,
 )
 from .model_activity import model_mutation_guard
 from .model_staging import MODEL_WRITE_LOCK
@@ -51,7 +51,7 @@ def safe_path(model, relative):
     return path
 
 
-def _json(path):
+def read_small_json(path):
     try:
         if path.is_symlink() or path.stat().st_size > 8 * 1024 * 1024:
             return {}
@@ -61,7 +61,7 @@ def _json(path):
         return {}
 
 
-def _tree(path):
+def file_tree_metadata(path):
     """Metadata only: size large scientific files without reading their contents."""
     rows = []
     paths = [path]
@@ -110,18 +110,18 @@ def _archive_roots(model):
 
 
 def _describe(path, model, kind):
-    rows = _tree(path)
-    plan, result = (_json(path / 'plan.json'), _json(path / 'result.json')) if path.is_dir() else ({}, {})
+    rows = file_tree_metadata(path)
+    plan, result = (read_small_json(path / 'plan.json'), read_small_json(path / 'result.json')) if path.is_dir() else ({}, {})
     created = _created(path, result).astimezone(timezone.utc)
     options = plan.get('stage_options')
     policy = plan.get('keep_large_files', options.get('keep_large_files') if isinstance(options, dict) else None)
-    compaction = _json(path / '.recovery-compaction.json') if path.is_dir() else {}
-    policy_record = _json(path / '.recovery-policy.json') if path.is_dir() else {}
+    compaction = read_small_json(path / '.recovery-compaction.json') if path.is_dir() else {}
+    policy_record = read_small_json(path / '.recovery-policy.json') if path.is_dir() else {}
     if 'keep_large_files' in policy_record:
         policy = policy_record['keep_large_files']
     compacted = bool(compaction)
     if policy is None and path.is_dir():
-        policy = _json(path / 'restore.json').get('keep_large_files')
+        policy = read_small_json(path / 'restore.json').get('keep_large_files')
     return {'id': path.relative_to(model).as_posix(), 'kind': kind,
         'name': path.name, 'created': created.isoformat(),
         'created_label': created.astimezone(timezone.utc).strftime('%Y-%m-%d %H:%M:%S UTC'),
@@ -130,7 +130,7 @@ def _describe(path, model, kind):
         'count': sum(row['kind'] != 'directory' for row in rows),
         'status': str(result.get('status', 'Saved')).replace('_', ' ').capitalize(), 'stage': plan.get('stage', ''),
         'policy': 'Partly compacted' if compacted and compaction.get('warnings') else 'Compacted' if compacted else 'Inputs and history' if policy_record.get('policy') == 'fresh-inputs' else 'Full-size' if policy is True else 'Compact' if policy is False else 'Unrecorded',
-        'fresh_inputs': _json(path / 'fresh-inputs.json').get('complete', False) if path.is_dir() else False,
+        'fresh_inputs': read_small_json(path / 'fresh-inputs.json').get('complete', False) if path.is_dir() else False,
         'signature': tree_signature(rows)}
 
 
@@ -208,7 +208,7 @@ def control_target(model, archive_id, archived_file):
         if parts[0] == 'inputs':
             relative = Path(*parts[1:]) if len(parts) > 1 else Path('.')
         elif parts[0] == 'effective' and len(parts) == 2:
-            plan = _json(model / archive / 'plan.json')
+            plan = read_small_json(model / archive / 'plan.json')
             relative = Path('lte' if plan.get('stage') in {'lte', 'hydro'} else '') / parts[1]
         elif parts[0] in STAGES:
             stage = parts.pop(0)
@@ -232,7 +232,7 @@ def control_target(model, archive_id, archived_file):
 
 def archive_files(model, archive_id):
     path, entry = get_archive(model, archive_id)
-    rows = _tree(path)
+    rows = file_tree_metadata(path)
     files = []
     for row in rows:
         if row['kind'] == 'directory':
@@ -251,9 +251,9 @@ def load_archived_control(model, archive_id, archived_file, expected_target=None
     path = safe_path(model, archived_file)
     if path.stat().st_size > MODEL_PARAMETER_MAX_BYTES:
         raise HistoryError('Archived control exceeds the editor size limit.')
-    contents = _decode_text(path.read_bytes())
+    contents = decode_editable_text(path.read_bytes())
     current = model / row['target']
-    current_contents = _decode_text(current.read_bytes())
+    current_contents = decode_editable_text(current.read_bytes())
     lines = list(difflib.unified_diff(current_contents.splitlines(), contents.splitlines(),
                     fromfile='Current ' + row['target'], tofile='Archived ' + archived_file, lineterm=''))
     diff_lines = []
@@ -293,7 +293,7 @@ def preview_housekeeping(model, archive_ids, action):
     for archive_id in dict.fromkeys(archive_ids):
         path, entry = get_archive(model, archive_id)
         # Fingerprint all members, including links, so changed previews never authorize a new tree.
-        rows = _tree(path)
+        rows = file_tree_metadata(path)
         if any(row['kind'] == 'special' for row in rows):
             raise HistoryError('Archives containing special files cannot be cleaned here.')
         if action == 'delete':

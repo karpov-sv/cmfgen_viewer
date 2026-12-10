@@ -9,7 +9,7 @@ from .model_workflow import (
     LTE_OUTPUT,
     MAIN_STATE_FILES,
     ModelWorkflowError,
-    _rvsig_generated_values,
+    rvsig_generated_values,
     inspect_lte_hydro_workflow,
 )
 from .runner_recipe import RunnerError, snapshot
@@ -29,7 +29,7 @@ def build_promotion_plan(model: Path) -> dict[str, object]:
         raise RunnerError(str(exc)) from exc
 
     lte_dir = model / "lte"
-    generated, _metadata = _rvsig_generated_values(lte_dir / HYDRO_OUTPUT)
+    generated, _metadata = rvsig_generated_values(lte_dir / HYDRO_OUTPUT)
     generated_rmax = generated.get("radius_ratio")
     generated_rstar = generated.get("core_radius")
     errors: list[str] = []

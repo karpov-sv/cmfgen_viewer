@@ -14,7 +14,7 @@ from .spectrum_constants import MAX_MODEL_TIME_LINES, MAX_SPECIES_ROWS
 VADAT_ENTRY_RE = re.compile(r"^\s*(\S+)\s+\[(\S*)\]")
 
 
-def _safe_stat(path: Path) -> tuple[int, int]:
+def safe_stat(path: Path) -> tuple[int, int]:
     stat = path.stat()
     return stat.st_mtime_ns, stat.st_size
 
@@ -34,7 +34,7 @@ def _parse_float_legacy(value: str):
     return stripped
 
 
-def _as_text(value: object) -> str:
+def as_text(value: object) -> str:
     if isinstance(value, float | int):
         return format_number(value)
     return str(value)
@@ -110,8 +110,8 @@ def _read_model_cached(
 def read_model(model_dir: Path) -> dict[str, object]:
     vadat = model_dir / "VADAT"
     mod_sum = model_dir / "MOD_SUM"
-    vadat_mtime, vadat_size = _safe_stat(vadat) if vadat.is_file() else (0, 0)
-    mod_sum_mtime, mod_sum_size = _safe_stat(mod_sum) if mod_sum.is_file() else (0, 0)
+    vadat_mtime, vadat_size = safe_stat(vadat) if vadat.is_file() else (0, 0)
+    mod_sum_mtime, mod_sum_size = safe_stat(mod_sum) if mod_sum.is_file() else (0, 0)
     return _read_model_cached(
         str(model_dir.resolve()),
         vadat_mtime,
@@ -139,8 +139,8 @@ def build_model_summary_sections(model: dict[str, object]) -> list[dict[str, obj
     time_text = " | ".join(time_lines)
 
     metadata_rows = [
-        ("Model name", _as_text(model.get("name", ""))),
-        ("Model path", _as_text(model.get("path", ""))),
+        ("Model name", as_text(model.get("name", ""))),
+        ("Model path", as_text(model.get("path", ""))),
         ("Run time block", time_text),
     ]
     metadata_rows = [(label, value) for label, value in metadata_rows if value]
@@ -157,7 +157,7 @@ def build_model_summary_sections(model: dict[str, object]) -> list[dict[str, obj
         ("CL_PAR_2", vadat.get("CL_PAR_2")),
     ]
     parameter_rows = [
-        (label, _as_text(value))
+        (label, as_text(value))
         for label, value in key_param_rows
         if value not in (None, "")
     ]
@@ -166,7 +166,7 @@ def build_model_summary_sections(model: dict[str, object]) -> list[dict[str, obj
     hyd = species.get("HYD")
     if isinstance(hyd, dict) and "mass_frac" in hyd:
         composition_rows.append(
-            ("Hydrogen mass fraction", _as_text(hyd.get("mass_frac", "")))
+            ("Hydrogen mass fraction", as_text(hyd.get("mass_frac", "")))
         )
     for key, label in [
         ("HYD", "Hydrogen number fraction"),
@@ -181,15 +181,15 @@ def build_model_summary_sections(model: dict[str, object]) -> list[dict[str, obj
         rel = data.get("rel_frac")
         if rel in (None, ""):
             continue
-        composition_rows.append((label, _as_text(rel)))
+        composition_rows.append((label, as_text(rel)))
 
     species_rows: list[list[str]] = []
     for name in sorted(species.keys()):
         data = species[name]
         if not isinstance(data, dict):
             continue
-        rel = _as_text(data.get("rel_frac", ""))
-        mass = _as_text(data.get("mass_frac", ""))
+        rel = as_text(data.get("rel_frac", ""))
+        mass = as_text(data.get("mass_frac", ""))
         if not rel and not mass:
             continue
         species_rows.append([str(name), rel, mass])
@@ -200,7 +200,7 @@ def build_model_summary_sections(model: dict[str, object]) -> list[dict[str, obj
         value = model.get(key)
         if value in (None, ""):
             continue
-        dimensions_rows.append((key, _as_text(value)))
+        dimensions_rows.append((key, as_text(value)))
 
     return [
         {"title": "Metadata", "rows": metadata_rows},

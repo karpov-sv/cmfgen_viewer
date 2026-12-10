@@ -8,7 +8,7 @@ import shutil
 import stat
 
 from .control_files import control_occurrences
-from .model_editor import _atomic_replace, mark_model_inputs_modified
+from .model_editor import atomic_replace, mark_model_inputs_modified
 from .parsers.common import parse_float_token
 from .runner_validation import validate_rosseland_table
 
@@ -61,7 +61,7 @@ def preview_lte_hydro_alignment(model: Path) -> dict:
 
 def apply_lte_hydro_alignment(model: Path, expected_digest: str) -> dict:
     """Apply under the caller's model mutation guard; leave a recovery checkpoint."""
-    from .model_workflow import _updated_control_contents
+    from .model_workflow import updated_control_contents
 
     preview = preview_lte_hydro_alignment(model)
     if not preview["ready"]:
@@ -71,7 +71,7 @@ def apply_lte_hydro_alignment(model: Path, expected_digest: str) -> dict:
     if not preview["changed"]:
         return {"changed": False, "value": preview["proposed"]}
     target = model / "lte/HYDRO_PARAMS"
-    updated = _updated_control_contents(target.read_text(), "HYDRO_PARAMS",
+    updated = updated_control_contents(target.read_text(), "HYDRO_PARAMS",
         {"MU_ATOM": f"{preview['proposed']:.12g}"},
         definitions_by_file={"HYDRO_PARAMS": ({"key": "MU_ATOM", "comment": "From ROSSELAND_LTE_TAB"},)},
         marker_label="LTE composition alignment")
@@ -81,7 +81,7 @@ def apply_lte_hydro_alignment(model: Path, expected_digest: str) -> dict:
     backup = model / ".cmfgen-viewer-backups/lte-composition" / datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S.%fZ")
     backup.mkdir(parents=True, exist_ok=False)
     shutil.copy2(target, backup / target.name)
-    _atomic_replace(target, updated.encode(), mode=stat.S_IMODE(target.stat().st_mode))
+    atomic_replace(target, updated.encode(), mode=stat.S_IMODE(target.stat().st_mode))
     relative = backup.relative_to(model).as_posix()
     mark_model_inputs_modified(model, file_relpath="lte/HYDRO_PARAMS", backup_relpath=relative)
     return {"changed": True, "value": preview["proposed"], "backup_relpath": relative}

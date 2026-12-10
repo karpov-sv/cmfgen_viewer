@@ -42,7 +42,7 @@ def _boundary_bands(path: str, mtime_ns: int, size: int) -> dict[str, tuple[floa
 
 def inspect_quality(model_dir, records, run_text, started_epoch, requested, correction):
     # These helpers also govern the existing convergence overview's freshness rules.
-    from .model_convergence import _current_for_run, _finite, _read_text
+    from .model_convergence import file_current_for_run, finite_float, read_text_tail
 
     checks = []
 
@@ -112,7 +112,7 @@ def inspect_quality(model_dir, records, run_text, started_epoch, requested, corr
     if link.is_file():
         from .parsers.correction_link import read_correction_link
 
-        if not _current_for_run(link, started_epoch):
+        if not file_current_for_run(link, started_epoch):
             add("correction_drivers", "Species driving solver corrections", "unknown",
                 "CORRECTION_LINK predates the latest recorded run.",
                 "Inspect a fresh correction snapshot.", "CORRECTION_LINK")
@@ -147,7 +147,7 @@ def inspect_quality(model_dir, records, run_text, started_epoch, requested, corr
                                ("RMS", r"Root mean squared error is\s*(\S+)"),
                                ("maximum", r"Maximum error is\s*(\S+)")):
             match = re.search(pattern, block, re.I)
-            value = _finite(match[1]) if match else None
+            value = finite_float(match[1]) if match else None
             if value is not None:
                 values.append(f"{label} {value:g}%")
         add("hydrostatic_balance", "Photospheric hydrostatic balance", "warning",
@@ -156,7 +156,7 @@ def inspect_quality(model_dir, records, run_text, started_epoch, requested, corr
             "if the residual persists. Native warning limits include RMS >5% or maximum >20%.")
 
     boundary = model_dir / "J_COMP"
-    if _current_for_run(boundary, started_epoch):
+    if file_current_for_run(boundary, started_epoch):
         try:
             stat = boundary.stat()
             bands = _boundary_bands(str(boundary.resolve()), stat.st_mtime_ns, stat.st_size)
@@ -177,13 +177,13 @@ def inspect_quality(model_dir, records, run_text, started_epoch, requested, corr
                 "Inspect J_COMP directly.", "J_COMP")
 
     obs = model_dir / "OBSFLUX"
-    if _current_for_run(obs, started_epoch):
-        text = _read_text(obs)
+    if file_current_for_run(obs, started_epoch):
+        text = read_text_tail(obs)
         match = re.search(r"Normalized luminosity check[^\n]*\n\s*\n((?:[^\n]*\S[^\n]*\n)+)", text)
         if match:
             tokens = match[1].split()
-            values = [_finite(token) for token in tokens]
-            nd_match = re.search(r"^\s*(\d+)\s+\[ND\]", _read_text(model_dir / "MODEL_SPEC"), re.M)
+            values = [finite_float(token) for token in tokens]
+            nd_match = re.search(r"^\s*(\d+)\s+\[ND\]", read_text_tail(model_dir / "MODEL_SPEC"), re.M)
             complete = nd_match is None or len(values) == int(nd_match[1])
             if values and all(v is not None for v in values) and complete:
                 deviation, depth = max((100 * abs(v - 1), i + 1) for i, v in enumerate(values))
@@ -199,12 +199,12 @@ def inspect_quality(model_dir, records, run_text, started_epoch, requested, corr
                     "Inspect OBSFLUX before accepting the model.", "OBSFLUX")
 
     meanopac = model_dir / "MEANOPAC"
-    if _current_for_run(meanopac, started_epoch):
-        text = _read_text(meanopac)
+    if file_current_for_run(meanopac, started_epoch):
+        text = read_text_tail(meanopac)
         if "Tau(Ross)" in text.split("\n")[0]:
             rows = [line.split() for line in text.splitlines()[1:]]
             rows = [row for row in rows if len(row) >= 3 and row[1].isdigit()]
-            tau = _finite(rows[-1][2]) if rows else None
+            tau = finite_float(rows[-1][2]) if rows else None
             if tau is not None:
                 add("inner_optical_depth", "Inner Rosseland optical depth",
                     "warning" if tau < 50 else "info", f"Innermost depth: τRoss = {tau:g}.",

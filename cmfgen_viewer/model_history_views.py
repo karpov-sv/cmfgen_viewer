@@ -3,7 +3,7 @@ from flask import abort, current_app, redirect, render_template, request
 from itsdangerous import BadSignature, URLSafeTimedSerializer
 
 from .browser import make_breadcrumb
-from .model_editor import _resolve_model, ModelEditorError
+from .model_editor import resolve_model, ModelEditorError
 from .model_history import (HistoryError, list_archives, archive_files, load_archived_control,
                             preview_housekeeping, apply_housekeeping)
 from .history_inputs import preview_inputs, apply_inputs
@@ -19,7 +19,7 @@ def history_signer():
 def model_history(source_path):
     config = viewer_config()
     try:
-        _, model = _resolve_model(str(config['basepath']), source_path)
+        _, model = resolve_model(str(config['basepath']), source_path)
     except ModelEditorError:
         abort(404)
     writable = bool(config.get('read_write_enabled'))

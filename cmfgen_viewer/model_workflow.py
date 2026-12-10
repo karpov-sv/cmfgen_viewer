@@ -304,7 +304,7 @@ def _comparison_row(
     }
 
 
-def _rvsig_generated_values(rvsig: Path) -> tuple[dict[str, float], dict[str, tuple[str, str]]]:
+def rvsig_generated_values(rvsig: Path) -> tuple[dict[str, float], dict[str, tuple[str, str]]]:
     try:
         contents = rvsig.read_text(encoding="utf-8", errors="replace")
     except OSError:
@@ -331,7 +331,7 @@ def _rvsig_result_summary(lte_dir: Path) -> dict[str, object] | None:
     rvsig = lte_dir / HYDRO_OUTPUT
     if not _regular_file(rvsig):
         return None
-    generated, metadata = _rvsig_generated_values(rvsig)
+    generated, metadata = rvsig_generated_values(rvsig)
 
     hydro = _control_numeric_values(lte_dir / "HYDRO_PARAMS")
     vadat = _control_numeric_values(lte_dir / "VADAT")
@@ -395,10 +395,10 @@ def _hydro_parameter_alignment(basepath: str, model_relpath: str) -> dict[str, o
     except ModelEditorError as exc:
         preview["issues"] = [str(exc)]
         return preview
-    return _hydro_alignment_from_records(records)
+    return hydro_alignment_from_records(records)
 
 
-def _hydro_alignment_from_records(records: dict[str, dict]) -> dict[str, object]:
+def hydro_alignment_from_records(records: dict[str, dict]) -> dict[str, object]:
     """Shared calculation for a prepared workspace or newly copied staging files."""
     preview = {"rows": [], "issues": [], "ready": False, "has_mismatch": False}
     issues = preview["issues"]
@@ -479,7 +479,7 @@ def align_hydro_parameters(basepath: str, *, model_relpath: str, expected_digest
             record = load_model_parameter_file(basepath, model_relpath=f"{normalized}/lte", file_relpath="HYDRO_PARAMS")
             values = preview["values"]
             definitions = {"HYDRO_PARAMS": tuple({"key": key, "comment": "Aligned with LTE/VADAT"} for key in values)}
-            updated = _updated_control_contents(
+            updated = updated_control_contents(
                 str(record["contents"]), "HYDRO_PARAMS", values,
                 definitions_by_file=definitions, marker_label="VADAT alignment",
             )
@@ -610,7 +610,7 @@ def _validate_quick_values(
     return normalized
 
 
-def _updated_control_contents(
+def updated_control_contents(
     contents: str,
     filename: str,
     values: dict[str, str],
@@ -712,7 +712,7 @@ def _save_workflow_quick_controls(
             model_relpath=lte_model_relpath,
             file_relpath=normalized_filename,
         )
-        updated = _updated_control_contents(
+        updated = updated_control_contents(
             str(record["contents"]),
             normalized_filename,
             normalized_values,
@@ -731,7 +731,7 @@ def _save_workflow_quick_controls(
 
 
 def _promoted_radius_controls(model_dir: Path, lte_dir: Path) -> bool:
-    generated, _ = _rvsig_generated_values(lte_dir / HYDRO_OUTPUT)
+    generated, _ = rvsig_generated_values(lte_dir / HYDRO_OUTPUT)
     root = _control_numeric_values(model_dir / "VADAT")
     expected = {"RMAX": generated.get("radius_ratio")}
     if generated.get("core_radius") is not None:
@@ -894,11 +894,11 @@ def _initialize_hydro_parameters(staging: Path) -> dict[str, object]:
                              "digest": hashlib.sha256(payload).hexdigest()}
     except UnicodeError:
         return {"initialized": False, "issues": ["VADAT or HYDRO_PARAMS is not valid UTF-8 text."]}
-    preview = _hydro_alignment_from_records(records)
+    preview = hydro_alignment_from_records(records)
     if not preview["ready"]:
         return {"initialized": False, "issues": preview["issues"]}
     values = preview["values"]
-    updated = _updated_control_contents(
+    updated = updated_control_contents(
         records["HYDRO_PARAMS"]["contents"], "HYDRO_PARAMS", values,
         definitions_by_file={"HYDRO_PARAMS": tuple({"key": key, "comment": "Initialized from VADAT"} for key in values)},
         marker_label="workspace initialization",
@@ -1036,7 +1036,7 @@ def promote_lte_hydro_results(
             validate_lte_cleanup(lte_dir, expected_cleanup_entries)
         except LteCleanupError as exc:
             raise ModelWorkflowError(str(exc)) from exc
-        generated, _metadata = _rvsig_generated_values(lte_dir / HYDRO_OUTPUT)
+        generated, _metadata = rvsig_generated_values(lte_dir / HYDRO_OUTPUT)
         generated_rmax = generated.get("radius_ratio")
         if generated_rmax is None or generated_rmax <= 0:
             raise ModelWorkflowError(
@@ -1061,14 +1061,14 @@ def promote_lte_hydro_results(
             if generated_rstar <= 0:
                 raise ModelWorkflowError("RVSIG_COL_NEW reports an invalid core radius.")
             radius_values["RSTAR"] = f"{generated_rstar:.12g}"
-        synchronized_vadat = _updated_control_contents(
+        synchronized_vadat = updated_control_contents(
             lte_vadat_contents,
             "VADAT",
             radius_values,
             definitions_by_file={"VADAT": tuple({"key": key, "comment": "Radius from the generated hydro structure"} for key in radius_values)},
             marker_label="hydro result promotion",
         ).encode("utf-8")
-        synchronized_root_vadat = _updated_control_contents(
+        synchronized_root_vadat = updated_control_contents(
             root_vadat_contents, "VADAT", radius_values,
             definitions_by_file={"VADAT": tuple({"key": key, "comment": "Radius from the generated hydro structure"} for key in radius_values)},
             marker_label="hydro result promotion",

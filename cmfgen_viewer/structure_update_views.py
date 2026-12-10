@@ -5,8 +5,8 @@ import subprocess
 
 from flask import abort, current_app, redirect, render_template, request
 
-from .model_editor import _resolve_model, ModelEditorError
-from .model_editor_views import _after_parameter_save, _editor_breadcrumb
+from .model_editor import resolve_model, ModelEditorError
+from .model_editor_views import after_parameter_save, editor_breadcrumb
 from .runner_config import resolve_runner_config
 from .structure_update import (LIMIT, OPERATIONS, apply_structure_plan, build_structure_plan,
                                inspect_structure_update)
@@ -20,7 +20,7 @@ def model_structure_update(source_path):
         abort(403)
     basepath = str(config.get('basepath', '.'))
     try:
-        _, model = _resolve_model(basepath, source_path)
+        _, model = resolve_model(basepath, source_path)
     except ModelEditorError:
         abort(404)
     cache = current_app.extensions.setdefault('structure_reviews', {})
@@ -42,7 +42,7 @@ def model_structure_update(source_path):
                 plan = entry['plan']
                 saved = apply_structure_plan(model, plan)
                 cache.pop(token, None)
-                _after_parameter_save(config, basepath=basepath, source_path=source_path,
+                after_parameter_save(config, basepath=basepath, source_path=source_path,
                     file_relpath='VADAT', saved={'affects_solution': True})
                 return redirect(notification_url('viewer.model_parameters', source_path=source_path,
                     message='Structure updated; previous files and checkpoints were archived at ' + saved['archive_path']))
@@ -74,4 +74,4 @@ def model_structure_update(source_path):
         structure_status=inspect_structure_update(model), plan=plan, review_token=token,
         error=error, velocity_type=velocity_type, connection_velocity=connection,
         operations=OPERATIONS, grid_options=grid_options,
-        breadcrumb=_editor_breadcrumb(source_path, 'Update structure'))
+        breadcrumb=editor_breadcrumb(source_path, 'Update structure'))

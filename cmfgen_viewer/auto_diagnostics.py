@@ -11,7 +11,7 @@ import re
 
 from .control_files import control_occurrences
 from .model_convergence import (ITERATION_RE, SOLVER_CHANGE_RE,
-                               _parse_iteration_records, _correction_summary)
+                               parse_iteration_records, correction_summary)
 from .model_quality import inspect_quality
 from .native_diagnostics import latest_main_log
 from .parsers.common import parse_float_token
@@ -395,7 +395,7 @@ def _assess_outputs(model, solution_offset, requested, hydro_revisions, started,
     if restart['mode'] != 'continuation' or restart['errors']:
         raise RunnerError('No usable continuation checkpoint after the attempt')
     text = latest_main_log(_tail(model / 'OUTGEN', 32 * 1024 * 1024))
-    records = _parse_iteration_records(text)
+    records = parse_iteration_records(text)
     if not records:
         raise RunnerError('No native iteration evidence; refusing an automatic restart')
     counters = [r['global_iteration'] for r in records]
@@ -435,7 +435,7 @@ def _assess_outputs(model, solution_offset, requested, hydro_revisions, started,
     candidate = candidate and not any(r['global_iteration'] in adjusted_counters
                                       for r in records[-2:])
     quality = inspect_quality(model, records, text, started, requested,
-                              _correction_summary(model, started))
+                              correction_summary(model, started))
     from .moment_diagnostics import negative_moment_intensities
     moment_repairs = negative_moment_intensities(
         model, before or {}, started, records[-1]['global_iteration'])
@@ -545,12 +545,12 @@ def recovery_action(run):
 
 def assess_existing(model):
     """Timestamp-screened historical evidence, never invocation/acceptance proof."""
-    from .model_convergence import _read_limited_tail, _run_segments, _parse_run_started_epoch
+    from .model_convergence import read_limited_tail, run_segments, parse_run_started_epoch
     from .model_editor import model_inputs_modified_since_solution
     from .auto_hydro import revisions
-    text, _ = _read_limited_tail(model/'OUTGEN', 32 * 1024**2)
-    runs = _run_segments(text)
-    started = _parse_run_started_epoch(runs[-1][0]) if runs else None
+    text, _ = read_limited_tail(model/'OUTGEN', 32 * 1024**2)
+    runs = run_segments(text)
+    started = parse_run_started_epoch(runs[-1][0]) if runs else None
     if started is None or started > (model/'OUTGEN').stat().st_mtime + 2:
         raise RunnerError('No reliable latest native start timestamp; numerical policy checks need more provenance')
     for name in ('RVTJ', 'CORRECTION_SUM', 'MOD_SUM'):
@@ -620,7 +620,7 @@ def assess_initialization(model, result, before):
     if (observed.get('mode') != 'fresh' or 'LTE assumed for departure coefficients.' not in text or
             'LTE charge consistency:' not in text):
         raise RunnerError('Initialization-only recovery did not confirm native LTE population initialization')
-    if _parse_iteration_records(text):
+    if parse_iteration_records(text):
         raise RunnerError('Initialization-only recovery unexpectedly performed radiation iterations')
     if snapshot(model/'RVTJ') == before.get('RVTJ'):
         raise RunnerError('Initialization-only recovery did not refresh its atmosphere')

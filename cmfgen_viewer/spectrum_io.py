@@ -8,7 +8,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
-from .model_metadata import _safe_stat
+from .model_metadata import safe_stat
 from .parsers.common import parse_numeric_tokens
 from .spectrum_constants import LIGHT_SPEED_ANGSTROM_PER_10P15_HZ
 
@@ -259,7 +259,7 @@ def load_obs_spectrum(
 ) -> dict[str, object]:
     """Load list-based viewer data, or read-only NumPy arrays for fitting."""
     bound_min, bound_max = _normalize_wavelength_bounds(lambda_min, lambda_max)
-    mtime_ns, size = _safe_stat(path)
+    mtime_ns, size = safe_stat(path)
     return _load_obs_spectrum_cached(
         str(path.resolve()), mtime_ns, size, bound_min, bound_max, as_arrays
     )

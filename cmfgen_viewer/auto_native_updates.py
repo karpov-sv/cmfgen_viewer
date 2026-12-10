@@ -3,7 +3,7 @@ import math
 import re
 
 from .control_files import control_occurrences
-from .model_convergence import _parse_iteration_records
+from .model_convergence import parse_iteration_records
 from .parsers.common import parse_float_token
 from .runner_recipe import RunnerError
 
@@ -40,7 +40,7 @@ def native_rewrite_only(before, after, allowed):
 def ramp_updates(old, new, its, text, process_text):
     """Validate native algorithms and logged values, never arbitrary key changes."""
     allowed, transitions = set(), []
-    records = _parse_iteration_records(text)
+    records = parse_iteration_records(text)
     def eligible(limit, *, lam=False):
         return [r for r in records if (not lam or r.get('lambda_iteration')) and
                 isinstance(r.get('solver_maximum_change'), (int, float)) and

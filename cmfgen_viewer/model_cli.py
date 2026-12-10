@@ -8,7 +8,7 @@ import sys
 from pathlib import Path
 
 from .model_activity import inspect_model_activity
-from .model_editor import ModelEditorError, _resolve_model, load_model_parameter_file
+from .model_editor import ModelEditorError, resolve_model, load_model_parameter_file
 from .control_files import control_occurrences
 from .model_quick_editor import (QUICK_PARAMETER_FILES, load_quick_model_parameter_cards,
     review_quick_model_parameter_edit, save_quick_model_parameter_edit)
@@ -36,7 +36,7 @@ def _execute(operation, *args, **kwargs):
 
 def _model(raw):
     model = Path(raw).expanduser().resolve()
-    _resolve_model(str(model.parent), model.name)
+    resolve_model(str(model.parent), model.name)
     return model
 
 

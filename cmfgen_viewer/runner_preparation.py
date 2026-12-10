@@ -9,7 +9,7 @@ import uuid
 from .workflow_permissions import mkdir_readable, open_readable
 from .model_workflow import (
     ModelWorkflowError,
-    _hydro_alignment_from_records,
+    hydro_alignment_from_records,
     inspect_lte_hydro_workflow,
     prepare_lte_hydro_workspace,
 )
@@ -49,7 +49,7 @@ def build_preparation_plan(model: Path, *, template_root: Path | None = None) ->
             records = {}
             for name, path in (("VADAT", model / "VADAT"), ("HYDRO_PARAMS", hydro_source)):
                 records[name] = {"contents": path.read_text(encoding="utf-8"), "digest": digests[str(path)]}
-            alignment = _hydro_alignment_from_records(records)
+            alignment = hydro_alignment_from_records(records)
             if not alignment["ready"]:
                 warnings.append("HYDRO_PARAMS will retain template values: " + "; ".join(alignment["issues"]))
         except UnicodeError:

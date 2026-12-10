@@ -291,12 +291,12 @@ def validate_refresh(model, before, checkpoint_before):
     """Output-only mode must produce radiation, never a population update."""
     from .auto_hydro import guard_measurements
     from .auto_ng import _energy
-    from .model_convergence import _parse_iteration_records
+    from .model_convergence import parse_iteration_records
     from .runner import _tail
     try:
         if any(digest(model/n) != h for n, h in checkpoint_before.items()):
             raise RunnerError('Output-only diagnostics changed a restart file')
-        records = _parse_iteration_records(_tail(model/'OUTGEN', 32*1024**2))
+        records = parse_iteration_records(_tail(model/'OUTGEN', 32*1024**2))
         if not records or any(r.get('solver_maximum_change') is not None for r in records):
             raise RunnerError('Output-only diagnostics must not perform population solves')
         guard_measurements(model, before)

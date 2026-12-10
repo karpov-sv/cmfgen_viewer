@@ -188,9 +188,9 @@ def _progress(stage, cwd):
         if total and counter:
             return {"phase": "frequencies", "current": int(counter[-1]), "total": int(total[-1])}
     elif stage == "main":
-        from .model_runtime import _completed_main_iterations, _read_from_latest_marker
+        from .model_runtime import completed_main_iterations, read_from_latest_marker
 
-        text, _ = _read_from_latest_marker(cwd / "OUTGEN", b"Model started on:")
+        text, _ = read_from_latest_marker(cwd / "OUTGEN", b"Model started on:")
         counters = list(re.finditer(r"Current great iteration count is\s+(\d+)", text))
         if counters:
             requested = re.findall(
@@ -201,7 +201,7 @@ def _progress(stage, cwd):
             if requested and int(requested[-1]) > 0:
                 return {
                     "phase": "iterations",
-                    "current": _completed_main_iterations(len(counters), text[counters[-1].end():]),
+                    "current": completed_main_iterations(len(counters), text[counters[-1].end():]),
                     "total": int(requested[-1]),
                 }
             return {"phase": "iteration", "current": int(counters[-1].group(1))}

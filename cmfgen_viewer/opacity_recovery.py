@@ -78,7 +78,7 @@ def opacity_lte_seed(ctx):
     from .auto_recovery import repaired_runtime, _bootstrap_check, _population_full_check
     from .model_initialization import opacity_lte_seed_controls
     from .pop_initialization import POP_MARKER
-    from .model_convergence import _parse_iteration_records
+    from .model_convergence import parse_iteration_records
     codes = {f.get('code') for p in ctx.native_result.get('passes', [])
              for f in p.get('diagnostic_findings', []) if f.get('severity') == 'error'}
     repaired_floor = any(a.get('policy_id') == 'source_opacity' for a in ctx.actions)
@@ -108,7 +108,7 @@ def opacity_lte_seed(ctx):
             raise Declined('The reviewed LTE profile is already selected without grey refinement; repeating its seed is not a remedy')
     else:
         raise Declined('Opacity LTE seed requires confirmed interpolated POP or explicit noninterpolated LTE initialization')
-    records = _parse_iteration_records(ctx.log)
+    records = parse_iteration_records(ctx.log)
     if (len(records) != 1 or records[0]['global_iteration'] != 1 or
             records[0].get('solver_maximum_change') is not None):
         raise Declined('Opacity LTE seed never reseeds after a population solve or a continuation')

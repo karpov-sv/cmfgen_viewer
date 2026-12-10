@@ -9,7 +9,7 @@ import re
 
 from .auto_diagnostics import control_value, number
 from .control_files import control_occurrences
-from .model_convergence import _parse_iteration_records
+from .model_convergence import parse_iteration_records
 from .native_diagnostics import latest_main_log
 from .parsers.common import parse_float_token
 from .runner_recipe import RunnerError, snapshot
@@ -73,7 +73,7 @@ def native_updates(model, text, before, *, fresh_start=False, process_text='', i
     new = _values(after['VADAT'] or '')
     vd_keys = {k for k in old.keys() | new.keys() if old.get(k) != new.get(k)}
     allowed = set()
-    records = _parse_iteration_records(text)
+    records = parse_iteration_records(text)
     from .auto_native_updates import ramp_updates, truth, native_rewrite_only
     its = _values(before['IN_ITS'] or '')
     its.update({k: str(v) for k, v in (iteration_overrides or {}).items()
@@ -289,7 +289,7 @@ def bridge_evidence(model, native, result, before):
     if (restart['mode'] != 'continuation' or restart['pointer']['iterations'] < 1 or
             passes[-1].get('startup_observed', {}).get('mode') != 'continuation'):
         raise RunnerError('Hydro recovery requires a previously reviewed continuation checkpoint')
-    records = _parse_iteration_records(latest_main_log(_tail(model/'OUTGEN', 32*1024*1024)))
+    records = parse_iteration_records(latest_main_log(_tail(model/'OUTGEN', 32*1024*1024)))
     iteration = restart['pointer']['iterations'] + 1
     if (len(records) != 1 or records[0]['global_iteration'] != iteration or
             'solver_maximum_change' in records[0]):
@@ -373,7 +373,7 @@ def startup_hydro_evidence(model, native, result, before):
             raise RunnerError('Unscheduled startup hydro recovery applies only at the first continuation')
         checkpoint_physics(model)
         iteration = 2
-    records = _parse_iteration_records(text)
+    records = parse_iteration_records(text)
     if (len(records) != 1 or records[0]['global_iteration'] != iteration or
             'solver_maximum_change' in records[0]):
         raise RunnerError('Startup guard stop was not before its first population solve')

@@ -28,7 +28,7 @@ def _available_file(path: Path) -> bool:
     return path.is_file()
 
 
-def _resolve_model(basepath: str, model_relpath: str) -> tuple[str, Path]:
+def resolve_workflow_model(basepath: str, model_relpath: str) -> tuple[str, Path]:
     text = str(model_relpath).strip()
     rel = Path(text)
     if not text or text in {".", "/"} or rel.is_absolute() or ".." in rel.parts:
@@ -64,7 +64,7 @@ def _file_record(path: Path) -> dict[str, object]:
 
 
 def inspect_main_model_workflow(basepath: str, *, model_relpath: str, config: dict | None = None) -> dict[str, object]:
-    normalized, model_dir = _resolve_model(basepath, model_relpath)
+    normalized, model_dir = resolve_workflow_model(basepath, model_relpath)
     prerequisites = [_file_record(model_dir / name) for name in MAIN_REQUIRED_FILES]
     gamma_candidates = (model_dir / "GAMMAS_IN", model_dir / "GAMMAS")
     gamma_input = next((path for path in gamma_candidates if _available_file(path)), None)

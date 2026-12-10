@@ -274,8 +274,8 @@ def population_guard(ctx):
         raise Declined('MAX_CHNG recovery never promotes a failed fresh initialization')
     from .checkpoint_physics import checkpoint_physics, compare_physics
     from .runner_restart import inspect_restart
-    from .model_convergence import _parse_iteration_records
-    records = _parse_iteration_records(ctx.log)
+    from .model_convergence import parse_iteration_records
+    records = parse_iteration_records(ctx.log)
     start = ctx.native_plan['restart']['pointer']['iterations']
     end = inspect_restart(ctx.model).get('pointer') or {}
     if (len(records) != 1 or records[0].get('global_iteration') != start+1 or

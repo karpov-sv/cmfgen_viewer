@@ -5,7 +5,7 @@ from __future__ import annotations
 import math
 import re
 
-from .model_metadata import _as_text
+from .model_metadata import as_text
 from .parsers.common import downsample_xy, format_number
 from .spectrum_constants import (
     OBSERVED_ERROR_BAR_CAP_WIDTH,
@@ -636,9 +636,9 @@ def spectrum_data_rows(
     continuum: dict[str, object], final: dict[str, object]
 ) -> list[list[str]]:
     rows = [
-        ["Selected final spectrum", _as_text(final.get("name", ""))],
-        ["Final points", _as_text(len(final.get("wavelength", [])))],
-        ["Continuum points", _as_text(len(continuum.get("wavelength", [])))],
+        ["Selected final spectrum", as_text(final.get("name", ""))],
+        ["Final points", as_text(len(final.get("wavelength", [])))],
+        ["Continuum points", as_text(len(continuum.get("wavelength", [])))],
         ["Absolute flux units", "erg s^-1 cm^-2 Å^-1"],
         ["Reference distance", "1 kpc"],
     ]

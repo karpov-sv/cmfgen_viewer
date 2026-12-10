@@ -5,7 +5,7 @@ import math
 from pathlib import Path
 import re
 
-from .model_convergence import _convergence_plots, _parse_iteration_records, _run_segments
+from .model_convergence import convergence_plots, parse_iteration_records, run_segments
 from .model_history import safe_path, HistoryError
 
 MAX_RUNS = 250
@@ -96,9 +96,9 @@ def correction_history(model):
         except (ValueError, RecursionError):
             return {}
 
-    current = _run_segments(read(model/'OUTGEN', tail=True))
+    current = run_segments(read(model/'OUTGEN', tail=True))
     current_stamp = current[-1][0] if current else None
-    current_rows = _records(_parse_iteration_records(current[-1][1])) if current else []
+    current_rows = _records(parse_iteration_records(current[-1][1])) if current else []
     current_fingerprint = _fingerprint(current_rows)
     chunks = {}
 
@@ -115,7 +115,7 @@ def correction_history(model):
                           phase=phase[:120] if isinstance(phase, str) else '')
 
     for index, (stamp, text) in enumerate(current[:-1]):
-        add(stamp, _parse_iteration_records(text), stamp or f'Earlier OUTGEN segment {index+1}', 'earlier OUTGEN')
+        add(stamp, parse_iteration_records(text), stamp or f'Earlier OUTGEN segment {index+1}', 'earlier OUTGEN')
     root = archived(Path('.cmfgen-runs'))
     folders = []
     if root and root.is_dir():
@@ -158,13 +158,13 @@ def correction_history(model):
     for name in names[:MAX_RUNS]:
         relative = Path('.cmfgen-runs')/name
         log = archived(relative/'main/OUTGEN')
-        segments = _run_segments(read(log, tail=True)) if log else []
+        segments = run_segments(read(log, tail=True)) if log else []
         override = overrides.get(name)
         metadata = document(archived(relative/'result.json')) if not override else {}
         status = override[1] if override else metadata.get('status', 'unknown')
         for index, (stamp, text) in enumerate(segments):
             last = index == len(segments)-1
-            rows = override[0] if override and _records(override[0]) and last else _parse_iteration_records(text)
+            rows = override[0] if override and _records(override[0]) and last else parse_iteration_records(text)
             add(stamp, rows, name, status if last else 'earlier appended segment', override[2] if override and last else '')
         if override and not segments:
             add(None, override[0], name, status, override[2])
@@ -179,7 +179,7 @@ def correction_history(model):
             limited = True
             continue
         record_count += len(rows)
-        plots = _convergence_plots(rows)
+        plots = convergence_plots(rows)
         if not plots or not plots[0]['data']:
             continue
         run_count += 1

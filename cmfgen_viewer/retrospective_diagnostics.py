@@ -4,10 +4,10 @@ from pathlib import Path
 from . import auto_policies as policies
 from .auto_diagnostics import assess_existing, convergence_status
 from .main_recommendations import current_main_recommendations
-from .model_convergence import inspect_model_convergence, _parse_run_started_epoch
+from .model_convergence import inspect_model_convergence, parse_run_started_epoch
 from .model_run_diagnostics import diagnose_main_run
 from .native_diagnostics import latest_main_log
-from .model_convergence import _read_limited_tail
+from .model_convergence import read_limited_tail
 
 
 def inspect_main_recommendations(model, *, active=False, force=False, native=None):
@@ -59,10 +59,10 @@ def _recompute(model, native):
             'message': finding['message'], 'automatic_eligible': False,
             'recommendation': ' '.join(finding.get('suggestions', [])) +
                 ' Automatic recovery prerequisites cannot be confirmed from historical outputs alone.'})
-    text = latest_main_log(_read_limited_tail(model/'OUTGEN', 32 * 1024**2)[0])
+    text = latest_main_log(read_limited_tail(model/'OUTGEN', 32 * 1024**2)[0])
     wrapper = model/'batch.log'
     if wrapper.is_file() and (not (model/'OUTGEN').exists() or wrapper.stat().st_mtime >= (model/'OUTGEN').stat().st_mtime):
-        text += '\n' + latest_main_log(_read_limited_tail(wrapper, 4 * 1024**2)[0])
+        text += '\n' + latest_main_log(read_limited_tail(wrapper, 4 * 1024**2)[0])
     # The original startup mode, exit status and baseline are explicitly unknown.
     # Failure policies can recognize signatures but cannot authorize a restart.
     context = policies.Context(model, 'failure', {'restart': {'mode': 'unknown'}},
@@ -77,7 +77,7 @@ def _recompute(model, native):
             'proposal': decision.summary()})
     try:
         convergence = inspect_model_convergence(model)
-        started = _parse_run_started_epoch(convergence.get('started_at'))
+        started = parse_run_started_epoch(convergence.get('started_at'))
         quality = convergence.get('quality', {})
         for check in quality.get('checks', []):
             # Unknown start dates must not make unrelated auxiliary files current.

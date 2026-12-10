@@ -10,7 +10,7 @@ from markupsafe import Markup
 from .browser import make_breadcrumb
 from .model_editor import (
     ModelEditorError,
-    _resolve_model,
+    resolve_model,
     list_model_parameter_files,
     load_model_parameter_checkpoint,
     load_model_parameter_file,
@@ -41,7 +41,7 @@ def _saved_notice(source_path: str, backup_relpath: str, *, filename: str = "") 
     )
 
 
-def _editor_breadcrumb(source_relpath: str, action_name: str) -> list[dict[str, str | None]]:
+def editor_breadcrumb(source_relpath: str, action_name: str) -> list[dict[str, str | None]]:
     breadcrumb = make_breadcrumb(source_relpath)
     if breadcrumb:
         breadcrumb[-1]["path"] = source_relpath
@@ -49,7 +49,7 @@ def _editor_breadcrumb(source_relpath: str, action_name: str) -> list[dict[str, 
     return breadcrumb
 
 
-def _after_parameter_save(
+def after_parameter_save(
     config: dict[str, object],
     *,
     basepath: str,
@@ -117,7 +117,7 @@ def model_parameters(source_path: str):
         else request.args.get("file", "")
     ).strip()
     if not file_relpath:
-        _, model_dir = _resolve_model(basepath, source_path)
+        _, model_dir = resolve_model(basepath, source_path)
         quick_cards = load_quick_model_parameter_cards(
             basepath,
             model_relpath=source_path,
@@ -164,7 +164,7 @@ def model_parameters(source_path: str):
                         keep_temperature_logg=keep_temperature_logg,
                         keep_luminosity_logg=keep_luminosity_logg,
                     )
-                    _after_parameter_save(
+                    after_parameter_save(
                         config,
                         basepath=basepath,
                         source_path=source_path,
@@ -189,7 +189,7 @@ def model_parameters(source_path: str):
             quick_review=quick_review,
             quick_error=quick_error,
             structure_status=inspect_structure_update(model_dir),
-            breadcrumb=_editor_breadcrumb(source_path, "Edit parameters"),
+            breadcrumb=editor_breadcrumb(source_path, "Edit parameters"),
         )
 
     error = ""
@@ -213,13 +213,13 @@ def model_parameters(source_path: str):
             loaded_checkpoint=None,
             review=None,
             error=str(exc),
-            breadcrumb=_editor_breadcrumb(source_path, "Edit parameters"),
+            breadcrumb=editor_breadcrumb(source_path, "Edit parameters"),
         ), 400
 
     expected_digest = str(file_record["digest"])
     checkpoint_history_source = source_path
     try:
-        _, model_dir = _resolve_model(basepath, source_path)
+        _, model_dir = resolve_model(basepath, source_path)
         history_dir = model_workspace_root(model_dir)
         if not history_dir.is_relative_to(Path(basepath).resolve()):
             history_dir = model_dir
@@ -254,7 +254,7 @@ def model_parameters(source_path: str):
         if archive_id:
             try:
                 history_source = request.args.get("history_model", checkpoint_history_source)
-                _, history_model = _resolve_model(basepath, history_source)
+                _, history_model = resolve_model(basepath, history_source)
                 if model_dir != history_model and model_dir != history_model / 'lte':
                     raise ModelEditorError('Archive belongs to another model.')
                 target = ('lte/' if model_dir != history_model else '') + file_relpath
@@ -295,7 +295,7 @@ def model_parameters(source_path: str):
                     expected_digest=expected_digest,
                     contents=submitted_contents,
                 )
-                _after_parameter_save(
+                after_parameter_save(
                     config,
                     basepath=basepath,
                     source_path=source_path,
@@ -335,5 +335,5 @@ def model_parameters(source_path: str):
         loaded_checkpoint=loaded_checkpoint,
         review=review,
         error=error,
-        breadcrumb=_editor_breadcrumb(source_path, f"Edit {file_relpath}"),
+        breadcrumb=editor_breadcrumb(source_path, f"Edit {file_relpath}"),
     )
