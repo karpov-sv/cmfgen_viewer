@@ -96,7 +96,7 @@ def test_new_run_keeps_empty_history_plot_available(tmp_path):
 
 
 def test_history_route_permissions_and_payload(tmp_path):
-    from cmfgen_viewer.app import create_app
+    from cmfgen_viewer.web.app import create_app
     model=tmp_path/'model';model.mkdir()
     (model/'MODEL_SPEC').write_text('2 [ND]\n1 [NC]\n3 [NP]\n')
     (model/'VADAT').write_text('0.02 [EPS_TERM]\n')

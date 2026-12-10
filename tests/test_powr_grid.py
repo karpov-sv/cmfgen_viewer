@@ -5,7 +5,7 @@ import json
 import numpy as np
 import pytest
 
-from cmfgen_viewer.app import create_app
+from cmfgen_viewer.web.app import create_app
 from cmfgen_viewer.spectra.grid_catalog import discover_grid_fit_candidates, imported_grid_inventory
 from cmfgen_viewer.spectra.grid_fitting import build_tlusty_model_series
 from cmfgen_viewer.spectra.grid_storage import load_spectrum
@@ -122,7 +122,7 @@ def test_fit_job_and_overlay(powr_case, tmp_path, monkeypatch, mode):
         def start(self):
             self.target(**self.kwargs)
 
-    monkeypatch.setattr("cmfgen_viewer.grid_views.Thread", InlineThread)
+    monkeypatch.setattr("cmfgen_viewer.web.grid_views.Thread", InlineThread)
     client = app.test_client()
     token = manifest["token"]
     page = client.get(f"/uploads/view/{token}?fit_source=powr")

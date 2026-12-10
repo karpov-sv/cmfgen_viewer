@@ -9,7 +9,7 @@ import pytest
 from cmfgen_viewer.model import activity as model_activity
 from cmfgen_viewer.runner import lte_hydro_workflow as model_workflow
 
-from cmfgen_viewer.app import create_app
+from cmfgen_viewer.web.app import create_app
 from cmfgen_viewer.model.editor import MODEL_INPUT_MODIFIED_MARKER
 from cmfgen_viewer.runner.lte_hydro_workflow import (
     ModelWorkflowError,

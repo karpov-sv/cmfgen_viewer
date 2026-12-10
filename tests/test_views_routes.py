@@ -7,7 +7,7 @@ from urllib.parse import parse_qs, urlparse
 
 import pytest
 
-from cmfgen_viewer.app import create_app
+from cmfgen_viewer.web.app import create_app
 from cmfgen_viewer.model.summary import SUMMARY_COLUMNS, summary_from_payload
 from cmfgen_viewer.spectra.observed_spectrum import list_upload_manifests, read_upload_manifest, write_upload_manifest
 from cmfgen_viewer.spectra.summary_cache import inspect_model_summary_entry, list_model_summaries
@@ -218,7 +218,7 @@ def test_models_summary_exposes_plot_open_and_selection_filter_controls(
     values[SUMMARY_COLUMNS.index("LSTAR")] = "100000"
     values[SUMMARY_COLUMNS.index("T_*")] = "45000"
     monkeypatch.setattr(
-        "cmfgen_viewer.model_views.list_model_summaries",
+        "cmfgen_viewer.web.model_views.list_model_summaries",
         lambda *_args, **_kwargs: [
             {
                 "path": "grid/model_a",
@@ -457,7 +457,7 @@ def test_upload_photometry_allows_empty_then_append_from_vizier(tmp_path: Path, 
             )
         ]
 
-    monkeypatch.setattr("cmfgen_viewer.upload_views.query_vizier_photometry_points", _fake_query)
+    monkeypatch.setattr("cmfgen_viewer.web.upload_views.query_vizier_photometry_points", _fake_query)
     append_response = client.post(
         f"/uploads/append-vizier-photometry/{token}",
         data={
@@ -512,7 +512,7 @@ def test_create_photometry_from_vizier_on_uploads_page(tmp_path: Path, monkeypat
             ),
         ]
 
-    monkeypatch.setattr("cmfgen_viewer.upload_views.query_vizier_photometry_points", _fake_query)
+    monkeypatch.setattr("cmfgen_viewer.web.upload_views.query_vizier_photometry_points", _fake_query)
     response = client.post(
         "/uploads/create-vizier-photometry",
         data={
@@ -614,7 +614,7 @@ def test_append_vizier_photometry_route_appends_rows(tmp_path: Path, monkeypatch
             )
         ]
 
-    monkeypatch.setattr("cmfgen_viewer.upload_views.query_vizier_photometry_points", _fake_query)
+    monkeypatch.setattr("cmfgen_viewer.web.upload_views.query_vizier_photometry_points", _fake_query)
 
     append_response = client.post(
         f"/uploads/append-vizier-photometry/{token}",
@@ -686,7 +686,7 @@ def test_append_vizier_photometry_uses_current_textarea_state_even_if_empty(tmp_
             )
         ]
 
-    monkeypatch.setattr("cmfgen_viewer.upload_views.query_vizier_photometry_points", _fake_query)
+    monkeypatch.setattr("cmfgen_viewer.web.upload_views.query_vizier_photometry_points", _fake_query)
 
     append_response = client.post(
         f"/uploads/append-vizier-photometry/{token}",
@@ -781,7 +781,7 @@ def test_append_vizier_photometry_deduplicates_against_disabled_existing_row(tmp
             )
         ]
 
-    monkeypatch.setattr("cmfgen_viewer.upload_views.query_vizier_photometry_points", _fake_query)
+    monkeypatch.setattr("cmfgen_viewer.web.upload_views.query_vizier_photometry_points", _fake_query)
 
     append_response = client.post(
         f"/uploads/append-vizier-photometry/{token}",
@@ -843,7 +843,7 @@ def test_append_vizier_photometry_accepts_manual_table_ids_only(tmp_path: Path, 
             )
         ]
 
-    monkeypatch.setattr("cmfgen_viewer.upload_views.query_vizier_photometry_points", _fake_query)
+    monkeypatch.setattr("cmfgen_viewer.web.upload_views.query_vizier_photometry_points", _fake_query)
 
     append_response = client.post(
         f"/uploads/append-vizier-photometry/{token}",
@@ -892,7 +892,7 @@ def test_append_vizier_photometry_skips_fully_duplicate_rows_textually(tmp_path:
     def _fake_query(**_kwargs):
         return [duplicate_point, duplicate_point]
 
-    monkeypatch.setattr("cmfgen_viewer.upload_views.query_vizier_photometry_points", _fake_query)
+    monkeypatch.setattr("cmfgen_viewer.web.upload_views.query_vizier_photometry_points", _fake_query)
     append_response = client.post(
         f"/uploads/append-vizier-photometry/{token}",
         data={
@@ -964,7 +964,7 @@ def test_tlusty_match_count_uses_filtered_upload_for_coverage(tmp_path: Path, mo
         captured.update(kwargs)
         return [], None
 
-    monkeypatch.setattr("cmfgen_viewer.grid_views.discover_grid_fit_candidates", _fake_discover)
+    monkeypatch.setattr("cmfgen_viewer.web.grid_views.discover_grid_fit_candidates", _fake_discover)
     response = client.get(
         f"/uploads/fit-grid/match-count/{token}",
         query_string={

@@ -7,7 +7,7 @@ import re
 from markupsafe import Markup
 from pygments.formatters import HtmlFormatter
 
-from .core.locations import DOCS_DIR
+from ..core.locations import DOCS_DIR
 from .syntax import dark_syntax_css, highlight_text, syntax_css
 
 try:

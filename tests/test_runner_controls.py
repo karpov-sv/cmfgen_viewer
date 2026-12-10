@@ -189,7 +189,7 @@ Path('OBSFRAME').write_text('Continuum Frequencies (2)\\n1 2\\nObserved intensit
 
 
 def test_web_result_displays_restore_conflict(workspace):
-    from cmfgen_viewer.app import create_app
+    from cmfgen_viewer.web.app import create_app
     from test_detached_jobs import launch, wait_for
 
     model, make_plan = workspace

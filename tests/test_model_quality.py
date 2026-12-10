@@ -2,7 +2,7 @@ import os
 
 import pytest
 
-from cmfgen_viewer.app import create_app
+from cmfgen_viewer.web.app import create_app
 from cmfgen_viewer.model.convergence import inspect_model_convergence
 from cmfgen_viewer.parsers.outgen import parse_outgen
 from cmfgen_viewer.parsers import parse_known_file

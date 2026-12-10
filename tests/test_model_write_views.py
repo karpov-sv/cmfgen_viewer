@@ -5,7 +5,7 @@ import pytest
 import os
 from pathlib import Path
 
-from cmfgen_viewer.app import create_app
+from cmfgen_viewer.web.app import create_app
 from cmfgen_viewer.model.summary import summary_from_payload
 from cmfgen_viewer.spectra.summary_cache import inspect_model_summary_entry, upsert_model_summary
 

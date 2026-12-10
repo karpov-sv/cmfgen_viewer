@@ -9,16 +9,16 @@ import time
 from flask import abort, jsonify, redirect, render_template, request, url_for
 
 from .browser import make_breadcrumb
-from .core.paths import resolve_path
-from .model.detection import is_model_context_path
-from .spectra.hr_diagram import load_mamajek_hr_overlay
-from .model.summary import SUMMARY_COLUMNS, summary_table_row
-from .spectra.observed_spectrum import list_upload_manifests, parse_uploaded_spectrum
-from .spectra.io import discover_final_spectrum_files, load_obs_spectrum
-from .spectra.options import normalize_spectrum_mode, spectrum_lambda_bounds
-from .spectra.plots import build_both_plot, build_normalized_plot, build_observed_overlay_trace
-from .spectra.summary_cache import list_model_summaries
-from .spectra.summary_jobs import (
+from ..core.paths import resolve_path
+from ..model.detection import is_model_context_path
+from ..spectra.hr_diagram import load_mamajek_hr_overlay
+from ..model.summary import SUMMARY_COLUMNS, summary_table_row
+from ..spectra.observed_spectrum import list_upload_manifests, parse_uploaded_spectrum
+from ..spectra.io import discover_final_spectrum_files, load_obs_spectrum
+from ..spectra.options import normalize_spectrum_mode, spectrum_lambda_bounds
+from ..spectra.plots import build_both_plot, build_normalized_plot, build_observed_overlay_trace
+from ..spectra.summary_cache import list_model_summaries
+from ..spectra.summary_jobs import (
     SUMMARY_JOB_DETAILS,
     SUMMARY_JOB_KIND,
     run_summary_job,
@@ -26,7 +26,7 @@ from .spectra.summary_jobs import (
     summary_job_progress,
     summary_job_retry_paths,
 )
-from .spectra.upload_service import create_upload_bundle
+from ..spectra.upload_service import create_upload_bundle
 from .upload_views import upload_entry_for_display
 from .view_common import (
     bulk_spectra_redirect,

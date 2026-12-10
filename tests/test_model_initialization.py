@@ -4,7 +4,7 @@ from pathlib import Path
 import pytest
 from werkzeug.datastructures import MultiDict
 
-from cmfgen_viewer.app import create_app
+from cmfgen_viewer.web.app import create_app
 from cmfgen_viewer.model.initialization import lte_initialization_controls
 from cmfgen_viewer.model.editor import ModelEditorError
 from cmfgen_viewer.model.quick_editor import load_quick_model_parameter_cards, review_quick_model_parameter_edit
@@ -12,7 +12,7 @@ from cmfgen_viewer.runner.native_crash import macos_crash_evidence
 from cmfgen_viewer.runner.native_diagnostics import analyze_main_diagnostics
 from cmfgen_viewer.runner.run import run_plan
 from cmfgen_viewer.runner.run import build_sequence_plan
-from cmfgen_viewer.runner_job_views import parse_options
+from cmfgen_viewer.web.runner_job_views import parse_options
 from cmfgen_viewer.core.errors import RunnerError
 from test_runner import workspace, SUCCESS
 

@@ -32,8 +32,7 @@ LAYER_MODULES = {
     "runner": "runner",
     "auto.entry": "runner.auto.entry",
     "auto": "runner.auto",
-    # Route modules (*_views) belong here too, by name.
-    "web": "__main__ app browser cli documentation model_cli model_navigation syntax view_common views",
+    "web": "web __main__",
 }
 
 _BELOW_SPECTRA = {"formats", "core", "model"}
@@ -56,8 +55,6 @@ def layer_of(module: str) -> str | None:
     """Layer of a dotted module path, or None if the table does not list it."""
     short = module.removeprefix(f"{PACKAGE}.")
     if module == PACKAGE:
-        return "web"
-    if short.endswith("_views"):
         return "web"
     parts = short.split(".")
     for end in range(len(parts), 0, -1):  # the longest listed prefix wins

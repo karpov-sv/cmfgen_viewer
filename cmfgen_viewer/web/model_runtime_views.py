@@ -6,9 +6,9 @@ from pathlib import Path
 
 from flask import abort, jsonify
 
-from .core.paths import resolve_path
-from .model.detection import is_model_directory
-from .runner.runtime import inspect_workflow_runtime
+from ..core.paths import resolve_path
+from ..model.detection import is_model_directory
+from ..runner.runtime import inspect_workflow_runtime
 from .view_common import viewer_config, bp
 
 

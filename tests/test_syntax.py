@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from cmfgen_viewer.syntax import _align_cmfgen_columns, highlight_text
+from cmfgen_viewer.web.syntax import _align_cmfgen_columns, highlight_text
 
 
 def test_highlight_text_uses_cmfgen_input_lexer_for_control_role() -> None:

@@ -7,7 +7,7 @@ import time
 import psutil
 import pytest
 
-from cmfgen_viewer.app import create_app
+from cmfgen_viewer.web.app import create_app
 from cmfgen_viewer.runner import detached_jobs
 from cmfgen_viewer.runner.detached_jobs import launch_job, snapshot_job, cancel_job, fingerprint
 from cmfgen_viewer.model.activity import inspect_model_activity
@@ -108,7 +108,7 @@ def test_review_is_required_and_changed_inputs_rejected(workspace, monkeypatch):
     plan = make_plan()
     app = create_app(basepath=str(model.parent), read_write_enabled=True)
     client = app.test_client()
-    monkeypatch.setattr('cmfgen_viewer.runner_job_views.runner_plan', lambda *args: plan)
+    monkeypatch.setattr('cmfgen_viewer.web.runner_job_views.runner_plan', lambda *args: plan)
     assert client.post('/model-actions/run/model', data={'action': 'launch'}).status_code == 200
     assert not (model.parent / detached_jobs.JOB_DIR).exists()
     response = client.post('/model-actions/run/model', data={'action': 'preview', 'stage': 'test'})
@@ -158,7 +158,7 @@ def test_reviewed_ui_launch_reconnect_and_native_log(workspace, monkeypatch):
     plan = make_plan('import time; time.sleep(0.5); print("native output")\n' + SUCCESS)
     app = create_app(basepath=str(model.parent), read_write_enabled=True)
     client = app.test_client()
-    monkeypatch.setattr('cmfgen_viewer.runner_job_views.runner_plan', lambda *args: plan)
+    monkeypatch.setattr('cmfgen_viewer.web.runner_job_views.runner_plan', lambda *args: plan)
     page = client.post('/model-actions/run/model', data={'action': 'preview', 'stage': 'test'})
     token = re.search(r'name="review_token" value="([^"]+)"', page.get_data(as_text=True))[1]
     response = client.post('/model-actions/run/model', data={'action': 'launch', 'review_token': token})
@@ -177,7 +177,7 @@ def test_inline_start_validates_stage_preflight_and_requires_write_mode(workspac
     plan = make_plan(stage='main')
     app = create_app(basepath=str(model.parent), read_write_enabled=True)
     client = app.test_client()
-    monkeypatch.setattr('cmfgen_viewer.runner_job_views.runner_plan', lambda *args: plan)
+    monkeypatch.setattr('cmfgen_viewer.web.runner_job_views.runner_plan', lambda *args: plan)
     url = '/model-actions/run/model?format=json'
     assert client.get(url).json == {'jobs': []}
     assert client.get(url).headers['Cache-Control'] == 'no-store'
@@ -201,7 +201,7 @@ def test_inline_launch_recovers_job_and_cancels_without_navigation(workspace, mo
     plan = make_plan('import time; time.sleep(30)\n' + SUCCESS, stage='main')
     app = create_app(basepath=str(model.parent), read_write_enabled=True, secret_key='inline-test')
     client = app.test_client()
-    monkeypatch.setattr('cmfgen_viewer.runner_job_views.runner_plan', lambda *args: plan)
+    monkeypatch.setattr('cmfgen_viewer.web.runner_job_views.runner_plan', lambda *args: plan)
     url = '/model-actions/run/model?format=json'
     page = client.get('/model-actions/main-computation/model').get_data(as_text=True)
     token = re.search(r'name="start_token" value="([^"]+)"', page)[1]

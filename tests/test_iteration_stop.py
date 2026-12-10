@@ -12,7 +12,7 @@ from cmfgen_viewer.runner.detached_jobs import (
     stop_after_iteration_job,
     cancel_job,
 )
-from cmfgen_viewer.app import create_app
+from cmfgen_viewer.web.app import create_app
 from test_runner_auto import auto_workspace
 from test_detached_jobs import wait_for
 from test_auto_performance import performance_workspace

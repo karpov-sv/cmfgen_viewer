@@ -5,7 +5,7 @@ from urllib.parse import urlencode
 
 import pytest
 
-from cmfgen_viewer.app import create_app
+from cmfgen_viewer.web.app import create_app
 from cmfgen_viewer.model import activity as model_activity
 from cmfgen_viewer.model.editor import load_model_parameter_file, save_model_parameter_edit
 from cmfgen_viewer.model.history import (

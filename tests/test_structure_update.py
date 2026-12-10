@@ -5,10 +5,10 @@ from pathlib import Path
 
 import pytest
 
-from cmfgen_viewer.app import create_app
+from cmfgen_viewer.web.app import create_app
 from cmfgen_viewer.model.editor import load_model_parameter_file, review_model_parameter_edit, save_model_parameter_edit
 from cmfgen_viewer.model.preflight import inspect_model_preflight
-from cmfgen_viewer.model_cli import main
+from cmfgen_viewer.web.model_cli import main
 from cmfgen_viewer.model.structure_update import (
     STATE_FILE,
     apply_structure_plan,
@@ -495,7 +495,7 @@ def test_cli_execute_rejects_conflicting_modes_before_mutation(model, conflict):
 
 
 def test_cli_execute_still_rejects_changes_after_generation(model, tmp_path, monkeypatch, capsys):
-    from cmfgen_viewer import model_cli
+    from cmfgen_viewer.web import model_cli
     edit(model)
     backups_before = set((model/'.cmfgen-viewer-backups').iterdir())
     candidate = tmp_path/'candidate';candidate.write_text(GRID)

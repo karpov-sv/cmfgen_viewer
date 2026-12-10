@@ -111,7 +111,7 @@ def test_diagnose_rejects_execution_stage(tmp_path,monkeypatch,capsys):
 
 
 def test_workflow_uses_legacy_fallback(legacy_model):
-    from cmfgen_viewer.app import create_app
+    from cmfgen_viewer.web.app import create_app
     model=legacy_model('never')
     with create_app(basepath=str(model.parent),read_write_enabled=True).test_client() as client:
         page=client.get('/model-actions/main-computation/model')
@@ -131,7 +131,7 @@ def test_legacy_cache_signature_gets_conditional_remedy(tmp_path):
 
 def test_legacy_fresh_native_convergence_is_visible_with_quality_warnings(legacy_model):
     import io
-    from cmfgen_viewer.app import create_app
+    from cmfgen_viewer.web.app import create_app
     from cmfgen_viewer.runner.output import TerminalOutput
     model = legacy_model()
     log = (model/'OUTGEN').read_text().replace('BA matrix **NOT** computed', 'BA matrix computed')

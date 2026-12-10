@@ -7,10 +7,10 @@ from pathlib import Path
 
 from flask import jsonify, url_for
 
-from .spectra.grid_config import grid_fit_source_label, normalize_grid_fit_source
-from .runner.detached_jobs import list_jobs
-from .spectra.observed_spectrum import is_valid_upload_token, list_upload_manifests
-from .spectra.summary_jobs import SUMMARY_JOB_DETAILS, SUMMARY_JOB_KIND, summary_job_progress
+from ..spectra.grid_config import grid_fit_source_label, normalize_grid_fit_source
+from ..runner.detached_jobs import list_jobs
+from ..spectra.observed_spectrum import is_valid_upload_token, list_upload_manifests
+from ..spectra.summary_jobs import SUMMARY_JOB_DETAILS, SUMMARY_JOB_KIND, summary_job_progress
 from .view_common import cache_jobs, grid_jobs, upload_root_path, viewer_config, bp
 
 

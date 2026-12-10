@@ -6,11 +6,11 @@ from flask import abort, current_app, jsonify, redirect, render_template, reques
 from itsdangerous import BadSignature, URLSafeTimedSerializer
 
 from .browser import make_breadcrumb
-from .core.paths import resolve_path
-from .model.detection import is_model_directory
-from .model.activity import model_workspace_root
+from ..core.paths import resolve_path
+from ..model.detection import is_model_directory
+from ..model.activity import model_workspace_root
 from .model_navigation import model_navigation_context
-from .runner.detached_jobs import (
+from ..runner.detached_jobs import (
     stop_after_iteration_job,
     cancel_job,
     fingerprint,
@@ -22,9 +22,9 @@ from .runner.detached_jobs import (
     STATUS_LABELS,
     STATUS_CLASSES,
 )
-from .runner.run import STAGE_CHOICES, NATIVE_STAGES, build_requested_stage_plan, build_sequence_plan
-from .runner.config import resolve_runner_config
-from .core.errors import RunnerError
+from ..runner.run import STAGE_CHOICES, NATIVE_STAGES, build_requested_stage_plan, build_sequence_plan
+from ..runner.config import resolve_runner_config
+from ..core.errors import RunnerError
 from .view_common import viewer_config, bp
 
 
@@ -118,8 +118,8 @@ def runner_plan(config, model, options):
     else:
         plan = build_sequence_plan(model, options["stages"], **kwargs)
     if options.get("automatic"):
-        from .runner.auto.controller import configure_auto
-        from .runner.auto.policies import DEFAULT_MAX_ATTEMPTS, DEFAULT_MAX_ITERATIONS
+        from ..runner.auto.controller import configure_auto
+        from ..runner.auto.policies import DEFAULT_MAX_ATTEMPTS, DEFAULT_MAX_ITERATIONS
         plan = configure_auto(plan, cmfgen_root=native['cmfgen_root'], atomic_root=native['atomic_root'],
             max_attempts=options.get('auto_max_attempts') or DEFAULT_MAX_ATTEMPTS,
             max_iterations=options.get('auto_max_iterations') or DEFAULT_MAX_ITERATIONS)

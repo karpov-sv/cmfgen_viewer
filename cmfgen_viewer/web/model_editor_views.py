@@ -8,7 +8,7 @@ from flask import abort, current_app, redirect, render_template, request, url_fo
 from markupsafe import Markup
 
 from .browser import make_breadcrumb
-from .model.editor import (
+from ..model.editor import (
     ModelEditorError,
     resolve_model,
     list_model_parameter_files,
@@ -17,18 +17,18 @@ from .model.editor import (
     review_model_parameter_edit,
     save_model_parameter_edit,
 )
-from .model.history import control_versions, load_archived_control
-from .model.activity import model_workspace_root
-from .model.quick_editor import (
+from ..model.history import control_versions, load_archived_control
+from ..model.activity import model_workspace_root
+from ..model.quick_editor import (
     ba_reuse_disabled,
     load_quick_model_parameter_cards,
     review_quick_model_parameter_edit,
     save_quick_model_parameter_edit,
 )
-from .spectra.summary_cache import delete_model_summary_entries
+from ..spectra.summary_cache import delete_model_summary_entries
 from .view_common import notification_url, viewer_config, bp
-from .model.structure_update import inspect_structure_update
-from .model.solver_notices import solver_settings_notices
+from ..model.structure_update import inspect_structure_update
+from ..model.solver_notices import solver_settings_notices
 
 
 def _saved_notice(source_path: str, backup_relpath: str, *, filename: str = "") -> Markup:

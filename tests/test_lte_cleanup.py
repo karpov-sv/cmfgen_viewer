@@ -7,7 +7,7 @@ import pytest
 
 from cmfgen_viewer.model import lte_cleanup, activity as model_activity
 from cmfgen_viewer.runner import lte_hydro_workflow as model_workflow
-from cmfgen_viewer.app import create_app
+from cmfgen_viewer.web.app import create_app
 from cmfgen_viewer.model.lte_cleanup import LteCleanupError, archive_lte_temporaries, inspect_lte_cleanup
 from cmfgen_viewer.runner.lte_hydro_workflow import ModelWorkflowError, cleanup_lte_workspace, promote_lte_hydro_results
 from cmfgen_viewer.runner.run import run_plan

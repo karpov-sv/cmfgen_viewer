@@ -6,7 +6,7 @@ import re
 import pytest
 
 from cmfgen_viewer.model import history_inputs, activity as model_activity
-from cmfgen_viewer.app import create_app
+from cmfgen_viewer.web.app import create_app
 from cmfgen_viewer.model.history_inputs import preview_inputs, apply_inputs, capture_inputs
 from cmfgen_viewer.model.editor import MODEL_INPUT_MODIFIED_MARKER
 from cmfgen_viewer.model.history import HistoryError, list_archives

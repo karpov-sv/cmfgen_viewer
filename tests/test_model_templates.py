@@ -2,7 +2,7 @@ import shutil
 
 import pytest
 
-from cmfgen_viewer.app import create_app
+from cmfgen_viewer.web.app import create_app
 from cmfgen_viewer.model.staging import create_model_from_solution, plan_model_from_solution
 from cmfgen_viewer.model.templates import resolve_model_template
 from cmfgen_viewer.runner.preparation import build_preparation_plan

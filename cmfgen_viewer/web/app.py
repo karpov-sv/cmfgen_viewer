@@ -7,7 +7,7 @@ from pathlib import Path
 
 from flask import Flask, Response, request
 
-from .core.locations import STATIC_DIR, SUMMARY_CACHE_DB, TEMPLATES_DIR
+from ..core.locations import STATIC_DIR, SUMMARY_CACHE_DB, TEMPLATES_DIR
 
 
 def create_app(
@@ -31,8 +31,8 @@ def create_app(
 ) -> Flask:
     """Create Flask app for browsing CMFGEN model outputs."""
     app = Flask(__name__, template_folder=str(TEMPLATES_DIR), static_folder=str(STATIC_DIR))
-    from .core.job_store import JobStore
-    from .core.live_events import ChangeSignal
+    from ..core.job_store import JobStore
+    from ..core.live_events import ChangeSignal
 
     signal = ChangeSignal()
     app.extensions["cmfgen_changes"] = signal

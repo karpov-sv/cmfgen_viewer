@@ -6,9 +6,9 @@ import sys
 
 import pytest
 
-from cmfgen_viewer import model_cli
+from cmfgen_viewer.web import model_cli
 from cmfgen_viewer.model import activity as model_activity, staging as model_staging
-from cmfgen_viewer.model_cli import main
+from cmfgen_viewer.web.model_cli import main
 from cmfgen_viewer.model.editor import MODEL_INPUT_MODIFIED_MARKER
 from cmfgen_viewer.model.recovery_files import RECOVERY_FILE_LIMIT
 from test_model_staging import _write_solution

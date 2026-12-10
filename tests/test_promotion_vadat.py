@@ -3,7 +3,7 @@ import os
 import pytest
 
 from cmfgen_viewer.runner import lte_hydro_workflow as model_workflow
-from cmfgen_viewer.app import create_app
+from cmfgen_viewer.web.app import create_app
 from cmfgen_viewer.model.editor import ModelEditorError
 from cmfgen_viewer.runner.run import run_plan
 from cmfgen_viewer.core.errors import RunnerError

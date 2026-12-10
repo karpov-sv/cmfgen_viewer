@@ -9,7 +9,7 @@ from dataclasses import replace
 from flask import abort, redirect, request
 from werkzeug.utils import secure_filename
 
-from .spectra.observed_spectrum import (
+from ..spectra.observed_spectrum import (
     is_valid_upload_token,
     list_upload_manifests,
     normalize_photometry_table,
@@ -19,13 +19,13 @@ from .spectra.observed_spectrum import (
     remove_upload_bundle,
     write_upload_manifest,
 )
-from .formats.tokens import format_number, parse_float_token
-from .spectra.options import spectrum_lambda_bounds
-from .spectra.upload_service import create_photometry_bundle as _create_photometry_bundle
-from .spectra.upload_service import create_upload_bundle
+from ..formats.tokens import format_number, parse_float_token
+from ..spectra.options import spectrum_lambda_bounds
+from ..spectra.upload_service import create_photometry_bundle as _create_photometry_bundle
+from ..spectra.upload_service import create_upload_bundle
 from .view_common import grid_jobs, notification_url, upload_root_path, viewer_config, bp
-from .spectra.wavelengths import normalize_wavelength_medium
-from .spectra.vizier_photometry import (
+from ..spectra.wavelengths import normalize_wavelength_medium
+from ..spectra.vizier_photometry import (
     DEFAULT_VIZIER_RADIUS_ARCSEC,
     format_photometry_table_rows,
     normalize_catalog_keys,
@@ -315,7 +315,7 @@ def _query_vizier_photometry_rows_from_form(wavelength_medium: str = "vacuum") -
         raise ValueError("No VizieR photometry points were found in the search region.")
 
     if wavelength_medium == "air":
-        from .spectra.wavelengths import vacuum_to_air
+        from ..spectra.wavelengths import vacuum_to_air
         converted = []
         for point in points:
             center, width = point.lambda_eff_a, point.band_width_a

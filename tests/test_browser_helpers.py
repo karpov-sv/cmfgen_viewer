@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from cmfgen_viewer import browser
+from cmfgen_viewer.web import browser
 from cmfgen_viewer.model import detection as model_detection
 from cmfgen_viewer.core import paths
 

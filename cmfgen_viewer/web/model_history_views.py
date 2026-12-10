@@ -3,8 +3,8 @@ from flask import abort, current_app, redirect, render_template, request
 from itsdangerous import BadSignature, URLSafeTimedSerializer
 
 from .browser import make_breadcrumb
-from .model.editor import resolve_model, ModelEditorError
-from .model.history import (
+from ..model.editor import resolve_model, ModelEditorError
+from ..model.history import (
     HistoryError,
     list_archives,
     archive_files,
@@ -12,8 +12,8 @@ from .model.history import (
     preview_housekeeping,
     apply_housekeeping,
 )
-from .model.history_inputs import preview_inputs, apply_inputs
-from .model.activity import inspect_model_activity
+from ..model.history_inputs import preview_inputs, apply_inputs
+from ..model.activity import inspect_model_activity
 from .view_common import bp, viewer_config, notification_url
 
 
@@ -50,7 +50,7 @@ def model_history(source_path):
                     raise HistoryError('Recovery preview belongs to another model.')
                 result = apply_inputs(model, signed['inputs'])
                 try:
-                    from .spectra.summary_cache import delete_model_summary_entries
+                    from ..spectra.summary_cache import delete_model_summary_entries
                     delete_model_summary_entries(str(config['summary_cache_db']),
                         basepath=str(config['basepath']), relpaths=[source_path])
                 except Exception:

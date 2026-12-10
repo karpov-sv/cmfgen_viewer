@@ -4,8 +4,8 @@ from urllib.parse import parse_qs, urlsplit
 
 from flask import get_flashed_messages, redirect
 
-from cmfgen_viewer.app import create_app
-from cmfgen_viewer.view_common import notification_url, spectrum_redirect
+from cmfgen_viewer.web.app import create_app
+from cmfgen_viewer.web.view_common import notification_url, spectrum_redirect
 
 
 def test_upload_error_shown_once_and_status_polling_does_not_consume_it(tmp_path):

@@ -5,8 +5,8 @@ import math
 from pathlib import Path
 
 from .app import create_app
-from .runner.config import resolve_viewer_defaults, resolve_runner_config
-from .core.errors import RunnerError
+from ..runner.config import resolve_viewer_defaults, resolve_runner_config
+from ..core.errors import RunnerError
 
 
 def build_parser() -> argparse.ArgumentParser:

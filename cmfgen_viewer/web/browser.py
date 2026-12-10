@@ -5,9 +5,9 @@ import mimetypes
 from pathlib import Path
 import re
 
-from .core.paths import resolve_path
-from .model.detection import is_model_context_path
-from .parsers import parse_known_file
+from ..core.paths import resolve_path
+from ..model.detection import is_model_context_path
+from ..parsers import parse_known_file
 from .syntax import highlight_text, syntax_css
 
 CORE_FILES = {

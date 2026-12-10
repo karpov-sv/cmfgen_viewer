@@ -5,7 +5,7 @@ from __future__ import annotations
 from flask import abort, current_app, redirect, render_template, request
 
 from .browser import make_breadcrumb
-from .runner.lte_hydro_workflow import (
+from ..runner.lte_hydro_workflow import (
     LTE_QUICK_CONTROLS,
     RESULT_QUICK_CONTROLS,
     ModelWorkflowError,
@@ -18,7 +18,7 @@ from .runner.lte_hydro_workflow import (
     save_lte_quick_controls,
     save_result_quick_controls,
 )
-from .spectra.summary_cache import delete_model_summary_entries
+from ..spectra.summary_cache import delete_model_summary_entries
 from .view_common import notification_url, viewer_config, bp
 
 

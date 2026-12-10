@@ -8,13 +8,13 @@ from urllib.parse import urlencode
 
 from flask import Blueprint, current_app, flash, redirect, url_for
 
-from .core.paths import resolve_path
-from .model.detection import is_model_context_path
-from .core.job_store import JobStore
-from .spectra.observed_spectrum import is_valid_upload_token
-from .spectra.io import discover_final_spectrum_files
-from .spectra.options import normalize_spectrum_mode as _normalize_spectrum_mode
-from .spectra.options import normalize_transform_params as _normalize_transform_params
+from ..core.paths import resolve_path
+from ..model.detection import is_model_context_path
+from ..core.job_store import JobStore
+from ..spectra.observed_spectrum import is_valid_upload_token
+from ..spectra.io import discover_final_spectrum_files
+from ..spectra.options import normalize_spectrum_mode as _normalize_spectrum_mode
+from ..spectra.options import normalize_transform_params as _normalize_transform_params
 
 bp = Blueprint("viewer", __name__)
 QUICK_LINK_FILES = (

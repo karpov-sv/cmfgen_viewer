@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from cmfgen_viewer import cli
+from cmfgen_viewer.web import cli
 from cmfgen_viewer.core import config_options
 
 

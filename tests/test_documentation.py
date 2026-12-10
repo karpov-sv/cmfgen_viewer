@@ -1,8 +1,8 @@
 from html.parser import HTMLParser
 from urllib.parse import urlsplit
 
-from cmfgen_viewer.app import create_app
-from cmfgen_viewer.documentation import MENU_ORDER, discover_docs, render_document
+from cmfgen_viewer.web.app import create_app
+from cmfgen_viewer.web.documentation import MENU_ORDER, discover_docs, render_document
 
 
 class Links(HTMLParser):

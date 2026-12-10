@@ -15,22 +15,17 @@ from flask import (
 )
 
 from .browser import describe_file, list_directory, make_breadcrumb
-from .core.paths import resolve_path
-from .model.detection import is_model_context_path, is_model_directory
+from ..core.paths import resolve_path
+from ..model.detection import is_model_context_path, is_model_directory
 from .documentation import discover_docs as _discover_docs
 from .documentation import render_document
-from .model.editor import find_editable_model_file, model_inputs_modified_since_solution
-from .model.metadata import read_model
+from ..model.editor import find_editable_model_file, model_inputs_modified_since_solution
+from ..model.metadata import read_model
 from .model_navigation import model_navigation_context
-from .model.staging import is_sn_model_directory
-from .model.summary import summary_from_model
-from .spectra.summary_cache import delete_model_summary_entries, inspect_model_summary_entry, upsert_model_summary
-from .view_common import (
-    collect_quick_links,
-    spectrum_link_context,
-    viewer_config,
-    bp,
-)
+from ..model.staging import is_sn_model_directory
+from ..model.summary import summary_from_model
+from ..spectra.summary_cache import delete_model_summary_entries, inspect_model_summary_entry, upsert_model_summary
+from .view_common import collect_quick_links, spectrum_link_context, viewer_config, bp
 
 
 def _cache_model_summary_on_visit(

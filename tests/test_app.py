@@ -3,7 +3,7 @@ from __future__ import annotations
 import base64
 from pathlib import Path
 
-from cmfgen_viewer.app import create_app
+from cmfgen_viewer.web.app import create_app
 
 
 def _basic_auth_header(username: str, password: str) -> dict[str, str]:

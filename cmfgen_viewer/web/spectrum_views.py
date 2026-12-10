@@ -8,33 +8,33 @@ from pathlib import Path
 from flask import abort, jsonify, render_template, request
 
 from .browser import make_breadcrumb
-from .core.paths import resolve_path
-from .model.metadata import build_model_summary_sections, read_model
-from .spectra.observed_spectrum import (
+from ..core.paths import resolve_path
+from ..model.metadata import build_model_summary_sections, read_model
+from ..spectra.observed_spectrum import (
     is_valid_upload_token,
     list_upload_manifests,
     parse_uploaded_spectrum,
     read_upload_manifest,
     remove_upload_bundle,
 )
-from .formats.tokens import format_number
-from .spectra.fitting import fit_model_to_observed
-from .spectra.io import discover_final_spectrum_files, load_obs_spectrum
-from .spectra.options import (
+from ..formats.tokens import format_number
+from ..spectra.fitting import fit_model_to_observed
+from ..spectra.io import discover_final_spectrum_files, load_obs_spectrum
+from ..spectra.options import (
     normalize_fit_bounds,
     normalize_fit_wavelength_range,
     normalize_spectrum_mode,
     normalize_transform_params,
     spectrum_lambda_bounds,
 )
-from .spectra.plots import (
+from ..spectra.plots import (
     build_both_plot,
     build_normalized_plot,
     build_observed_overlay_trace,
     fin_file_label,
     spectrum_data_rows,
 )
-from .spectra.upload_service import create_upload_bundle
+from ..spectra.upload_service import create_upload_bundle
 from .upload_views import upload_entry_for_display
 from .view_common import (
     collect_obs_tokens,

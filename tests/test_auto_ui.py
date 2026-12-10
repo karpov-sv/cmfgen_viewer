@@ -8,9 +8,9 @@ from werkzeug.datastructures import MultiDict
 
 from test_runner_auto import auto_workspace
 from test_detached_jobs import wait_for
-from cmfgen_viewer.app import create_app
+from cmfgen_viewer.web.app import create_app
 from cmfgen_viewer.runner.detached_jobs import fingerprint, snapshot_job, cancel_job
-from cmfgen_viewer.runner_job_views import parse_options
+from cmfgen_viewer.web.runner_job_views import parse_options
 
 pytestmark = [pytest.mark.slow, pytest.mark.stub_process_scan]
 

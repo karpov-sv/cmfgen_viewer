@@ -127,7 +127,7 @@ def test_nonautomatic_run_recommends_pop_without_applying_it(pop_workspace):
     stream=io.StringIO();TerminalOutput(stream).result(result)
     assert 'DC_METH=POP' in stream.getvalue()
     assert not any(f['policy_id']=='lte_initialization' for f in result['main_diagnostics']['findings'])
-    from cmfgen_viewer.app import create_app
+    from cmfgen_viewer.web.app import create_app
     app=create_app(basepath=str(model.parent),read_write_enabled=True,secret_key='test')
     with app.test_client() as client:
         page=client.get('/model-actions/main-computation/model')

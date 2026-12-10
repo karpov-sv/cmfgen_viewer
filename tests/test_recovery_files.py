@@ -170,8 +170,8 @@ def test_compact_retains_needed_large_inputs_but_drops_even_small_solver_state(t
 
 @pytest.mark.parametrize('flag', ['--keep-large-files', '--no-keep-large-files'])
 def test_removed_recovery_flags_are_rejected(flag, tmp_path):
-    from cmfgen_viewer.cli import build_parser
-    from cmfgen_viewer.model_cli import main as model_main
+    from cmfgen_viewer.web.cli import build_parser
+    from cmfgen_viewer.web.model_cli import main as model_main
     from cmfgen_viewer.runner.run import main as runner_main
     with pytest.raises(SystemExit) as viewer_error:
         build_parser().parse_args([flag])

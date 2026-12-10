@@ -100,7 +100,7 @@ def test_lte_failure_recommendation_preserves_fresh_controls(lte_workspace):
     assert len(finding['proposal']['steps']) == 2
     assert (model/'VADAT').read_bytes() == original
     assert (model/'attempts.txt').read_text() == '1'
-    from cmfgen_viewer.app import create_app
+    from cmfgen_viewer.web.app import create_app
     app = create_app(basepath=str(model.parent),read_write_enabled=True,secret_key='test')
     with app.test_client() as client:
         page = client.get('/model-actions/main-computation/model')
@@ -239,7 +239,7 @@ def test_unknown_advisory_error_cannot_change_execution_success(auto_workspace,m
 
 
 def test_detached_main_job_displays_recommendations(auto_workspace):
-    from cmfgen_viewer.app import create_app
+    from cmfgen_viewer.web.app import create_app
     from test_detached_jobs import launch, wait_for
     model, make = auto_workspace
     job_id = launch(model, ordinary(make()))
