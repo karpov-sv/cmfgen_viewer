@@ -20,11 +20,11 @@ from .parsers.common import format_number
 from .spectrum_fitting import fit_model_to_observed
 from .spectrum_io import discover_final_spectrum_files, load_obs_spectrum
 from .spectrum_options import (
-    _normalize_fit_bounds,
-    _normalize_fit_wavelength_range,
-    _normalize_spectrum_mode,
-    _normalize_transform_params,
-    _spectrum_lambda_bounds,
+    normalize_fit_bounds,
+    normalize_fit_wavelength_range,
+    normalize_spectrum_mode,
+    normalize_transform_params,
+    spectrum_lambda_bounds,
 )
 from .spectrum_plots import (
     build_both_plot,
@@ -34,7 +34,7 @@ from .spectrum_plots import (
     spectrum_data_rows,
 )
 from .upload_service import create_upload_bundle
-from .upload_views import _upload_entry_for_display
+from .upload_views import upload_entry_for_display
 from .view_common import (
     collect_obs_tokens,
     collect_quick_links,
@@ -66,7 +66,7 @@ def model_comparison_spectrum():
         if files is None:
             return jsonify(error="Missing obs/obs_cont or obs/obs_fin*; compute spectra first."), 404
         final_path = files["fin_files"][0]
-        lambda_min, lambda_max = _spectrum_lambda_bounds(config)
+        lambda_min, lambda_max = spectrum_lambda_bounds(config)
         continuum = load_obs_spectrum(Path(files["obs_cont"]), lambda_min=lambda_min, lambda_max=lambda_max)
         final = load_obs_spectrum(final_path, lambda_min=lambda_min, lambda_max=lambda_max)
         plot = build_both_plot(continuum, final) if mode == "both" else build_normalized_plot(continuum, final)
@@ -83,7 +83,7 @@ def model_comparison_spectrum():
 def spectrum_upload(path: str):
     config = viewer_config()
     basepath = str(config.get("basepath", "."))
-    lambda_min, lambda_max = _spectrum_lambda_bounds(config)
+    lambda_min, lambda_max = spectrum_lambda_bounds(config)
 
     try:
         target = resolve_path(basepath, path)
@@ -107,9 +107,9 @@ def spectrum_upload(path: str):
     selected_fin = request.form.get("fin", "").strip()
     if selected_fin not in fin_files:
         selected_fin = fin_files[0]
-    view_mode = _normalize_spectrum_mode(request.form.get("mode"))
+    view_mode = normalize_spectrum_mode(request.form.get("mode"))
     current_obs_tokens = collect_obs_tokens(request.form.getlist("obs"))
-    transform_params = _normalize_transform_params(request.form.to_dict(flat=True))
+    transform_params = normalize_transform_params(request.form.to_dict(flat=True))
     fit_wavelength_inputs = {
         "min": str(request.form.get("fit_lambda_min", "")).strip(),
         "max": str(request.form.get("fit_lambda_max", "")).strip(),
@@ -189,8 +189,8 @@ def spectrum_upload_remove(path: str):
     selected_fin = request.form.get("fin", "").strip()
     if selected_fin not in fin_files:
         selected_fin = fin_files[0]
-    view_mode = _normalize_spectrum_mode(request.form.get("mode"))
-    transform_params = _normalize_transform_params(request.form.to_dict(flat=True))
+    view_mode = normalize_spectrum_mode(request.form.get("mode"))
+    transform_params = normalize_transform_params(request.form.to_dict(flat=True))
     fit_wavelength_inputs = {
         "min": str(request.form.get("fit_lambda_min", "")).strip(),
         "max": str(request.form.get("fit_lambda_max", "")).strip(),
@@ -217,7 +217,7 @@ def spectrum_upload_remove(path: str):
 def spectrum_fit(path: str):
     config = viewer_config()
     basepath = str(config.get("basepath", "."))
-    lambda_min, lambda_max = _spectrum_lambda_bounds(config)
+    lambda_min, lambda_max = spectrum_lambda_bounds(config)
 
     try:
         target = resolve_path(basepath, path)
@@ -240,10 +240,10 @@ def spectrum_fit(path: str):
     selected_fin = request.form.get("fin", "").strip()
     if selected_fin not in fin_files:
         selected_fin = fin_files[0]
-    view_mode = _normalize_spectrum_mode(request.form.get("mode"))
+    view_mode = normalize_spectrum_mode(request.form.get("mode"))
     selected_obs_tokens = collect_obs_tokens(request.form.getlist("obs"))
-    transform_params = _normalize_transform_params(request.form.to_dict(flat=True))
-    fit_bounds = _normalize_fit_bounds(request.form.to_dict(flat=True), mode=view_mode)
+    transform_params = normalize_transform_params(request.form.to_dict(flat=True))
+    fit_bounds = normalize_fit_bounds(request.form.to_dict(flat=True), mode=view_mode)
     async_requested = (
         request.form.get("async", "").strip() == "1"
         or request.headers.get("X-Requested-With", "").strip().lower() == "xmlhttprequest"
@@ -252,7 +252,7 @@ def spectrum_fit(path: str):
         "min": str(request.form.get("fit_lambda_min", "")).strip(),
         "max": str(request.form.get("fit_lambda_max", "")).strip(),
     }
-    fit_wavelength_range, fit_wavelength_error = _normalize_fit_wavelength_range(
+    fit_wavelength_range, fit_wavelength_error = normalize_fit_wavelength_range(
         request.form.to_dict(flat=True),
         configured_min=lambda_min,
         configured_max=lambda_max,
@@ -407,7 +407,7 @@ def spectrum_fit(path: str):
 def spectrum(path: str):
     config = viewer_config()
     basepath = str(config.get("basepath", "."))
-    lambda_min, lambda_max = _spectrum_lambda_bounds(config)
+    lambda_min, lambda_max = spectrum_lambda_bounds(config)
 
     try:
         target = resolve_path(basepath, path)
@@ -433,8 +433,8 @@ def spectrum(path: str):
     if selected_fin not in fin_files:
         selected_fin = fin_files[0]
 
-    view_mode = _normalize_spectrum_mode(request.args.get("mode"))
-    transform_params = _normalize_transform_params(request.args.to_dict(flat=True))
+    view_mode = normalize_spectrum_mode(request.args.get("mode"))
+    transform_params = normalize_transform_params(request.args.to_dict(flat=True))
     selected_obs_tokens = collect_obs_tokens(request.args.getlist("obs"))
     fit_wavelength_inputs = {
         "min": str(request.args.get("fit_lambda_min", "")).strip(),
@@ -482,7 +482,7 @@ def spectrum(path: str):
             warnings.append("Observed overlays must share a wavelength convention. Update the Air/Vacuum property on their upload pages or view them separately.")
             continue
         selected_parsed.append(parsed)
-        selected_observed_uploads.append(_upload_entry_for_display(entry))
+        selected_observed_uploads.append(upload_entry_for_display(entry))
         for warning in parsed.get("warnings", []):
             warnings.append(f"Uploaded {entry.get('filename', source_path.name)}: {warning}")
 
@@ -519,7 +519,7 @@ def spectrum(path: str):
     selected_lookup = set(selected_obs_tokens)
     available_uploads = []
     for entry in available_upload_entries:
-        display = _upload_entry_for_display(entry)
+        display = upload_entry_for_display(entry)
         token = str(display.get("token", ""))
         label = str(display.get("filename", token))
         mode_label = str(display.get("flux_mode", "")) + ", " + str(display.get("wavelength_medium", "air"))
@@ -577,7 +577,7 @@ def spectrum(path: str):
     if not any(item["token"] == selected_fit_token for item in fit_candidates):
         selected_fit_token = fit_candidates[0]["token"] if fit_candidates else ""
 
-    fit_bounds = _normalize_fit_bounds(request.args.to_dict(flat=True), mode=view_mode)
+    fit_bounds = normalize_fit_bounds(request.args.to_dict(flat=True), mode=view_mode)
 
     context = {
         "path": model_root,

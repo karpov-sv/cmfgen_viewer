@@ -5,7 +5,7 @@ import pytest
 
 from cmfgen_viewer.photometry_sampling import PreparedPhotometrySampler
 from cmfgen_viewer import grid_fitting, spectrum_fitting
-from cmfgen_viewer.spectrum_fitting import _sample_model_on_observed_grid
+from cmfgen_viewer.spectrum_fitting import sample_model_on_observed_grid
 from cmfgen_viewer.spectrum_transforms import PreparedSpectrumTransform
 from cmfgen_viewer import spectrum_transforms
 
@@ -25,7 +25,7 @@ def test_compact_bands_preserve_native_flux_with_lines_and_extinction(redshift, 
 
     actual = sampler.sample(transform, redshift=redshift, ebv=ebv, distance_kpc=2)
     transformed = transform(redshift=redshift, broadening_km_s=0, ebv=ebv, distance_kpc=2)
-    expected = _sample_model_on_observed_grid(*transformed, centers, widths)
+    expected = sample_model_on_observed_grid(*transformed, centers, widths)
 
     np.testing.assert_allclose(actual, expected, rtol=1.1e-4, atol=0)
     if redshift == 0 and ebv == 0:
@@ -42,7 +42,7 @@ def test_signed_flux_uses_native_weights_and_missing_band_returns_nan():
     sampler = PreparedPhotometrySampler(x, y, centers, widths)
 
     actual = sampler.sample(transform, redshift=0, ebv=1.3, distance_kpc=1)
-    expected = _sample_model_on_observed_grid(
+    expected = sample_model_on_observed_grid(
         *transform(redshift=0, broadening_km_s=0, ebv=1.3, distance_kpc=1), centers, widths,
     )
 
@@ -58,7 +58,7 @@ def test_sampler_preserves_partial_band_edge_interpolation_and_cache_bound():
     transform = PreparedSpectrumTransform(x, y, "both")
     for redshift in np.linspace(-0.02, 0.02, 8):
         actual = sampler.sample(transform, redshift=redshift, ebv=2.1, distance_kpc=1)
-        expected = _sample_model_on_observed_grid(
+        expected = sample_model_on_observed_grid(
             *transform(redshift=redshift, broadening_km_s=0, ebv=2.1, distance_kpc=1), centers, widths,
         )
         np.testing.assert_allclose(actual, expected, rtol=1e-13)
@@ -78,13 +78,13 @@ def test_absolute_model_preparation_needs_no_continuum_and_preserves_conversion(
     x = [6000., 4000., -1., 5000., np.nan, 4000.]
     y = [1., 3., 1., 2., 1., 99.]
     clean_x, clean_y = spectrum_transforms._clean_xy_arrays(x, y)
-    expected = spectrum_transforms._jy_to_cgs_per_angstrom(clean_x.tolist(), clean_y.tolist())
-    actual = spectrum_transforms._build_model_series_for_fit(
+    expected = spectrum_transforms.jy_to_cgs_per_angstrom(clean_x.tolist(), clean_y.tolist())
+    actual = spectrum_transforms.build_model_series_for_fit(
         {}, {"wavelength": x, "flux": y}, mode="both",
     )
     np.testing.assert_array_equal(actual[0], expected[0])
     np.testing.assert_allclose(actual[1], expected[1], rtol=1e-15)
-    assert spectrum_transforms._build_model_series_for_fit(
+    assert spectrum_transforms.build_model_series_for_fit(
         {}, {"wavelength": x, "flux": y}, mode="normalized",
     ) is None
 
@@ -98,7 +98,7 @@ def test_compact_bands_respect_custom_extinction_bounds():
     sampler = PreparedPhotometrySampler(x, y, centers, widths, ebv_bounds=(-2, 8))
     for ebv in (-2, 5.3, 8):
         actual = sampler.sample(transform, redshift=0, ebv=ebv, distance_kpc=1)
-        expected = _sample_model_on_observed_grid(
+        expected = sample_model_on_observed_grid(
             *transform(redshift=0, broadening_km_s=0, ebv=ebv, distance_kpc=1), centers, widths,
         )
         np.testing.assert_allclose(actual, expected, rtol=1.1e-4, atol=0)
@@ -110,7 +110,7 @@ def test_photometry_fit_recovers_extinction_distance_and_reports_native_score(mo
     centers = np.geomspace(4000, 220000, 16)
     widths = centers * 0.2
     transform = PreparedSpectrumTransform(x, y, "both")
-    obs_flux = _sample_model_on_observed_grid(
+    obs_flux = sample_model_on_observed_grid(
         *transform(redshift=0, broadening_km_s=0, ebv=1.2, distance_kpc=2), centers, widths,
     )
     sigma = obs_flux * 0.02
@@ -136,7 +136,7 @@ def test_photometry_fit_recovers_extinction_distance_and_reports_native_score(mo
     assert params["distance_kpc"] == pytest.approx(2, rel=1e-4)
     assert len(calls) == 1  # No redundant extinction/distance pre-fit.
     assert "stage1_nfev" not in metrics
-    native = _sample_model_on_observed_grid(
+    native = sample_model_on_observed_grid(
         *transform(redshift=params["redshift"], broadening_km_s=params["broadening_km_s"],
                    ebv=params["ebv"], distance_kpc=params["distance_kpc"]), centers, widths,
     )
@@ -151,7 +151,7 @@ def test_broadened_residuals_use_native_spectrum(monkeypatch):
     centers = np.array([4500., 5000., 6500.])
     widths = np.array([100., 100., 100.])
     transform = PreparedSpectrumTransform(x, y, "both")
-    expected = _sample_model_on_observed_grid(
+    expected = sample_model_on_observed_grid(
         *transform(redshift=0.01, broadening_km_s=400, ebv=0.5, distance_kpc=2), centers, widths,
     )
     residuals = spectrum_fitting.FitResiduals(

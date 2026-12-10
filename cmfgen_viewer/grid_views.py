@@ -34,18 +34,18 @@ from .observed_spectrum import (
 )
 from .spectrum_io import discover_final_spectrum_files, load_obs_spectrum
 from .spectrum_options import (
-    _normalize_fit_bounds,
-    _normalize_fit_wavelength_range,
-    _normalize_spectrum_mode,
-    _normalize_transform_params,
-    _spectrum_lambda_bounds,
+    normalize_fit_bounds,
+    normalize_fit_wavelength_range,
+    normalize_spectrum_mode,
+    normalize_transform_params,
+    spectrum_lambda_bounds,
 )
 from .spectrum_plots import build_final_model_series, build_uploaded_spectrum_plot
 from .spectrum_transforms import apply_spectrum_transform
 from .upload_views import (
-    _checkbox_enabled,
-    _upload_entry_for_display,
-    _upload_spectrum_summary_rows,
+    checkbox_enabled,
+    upload_entry_for_display,
+    upload_spectrum_summary_rows,
 )
 from .view_common import (
     format_query_float,
@@ -67,7 +67,7 @@ from .vizier_photometry import (
 
 def _vizier_form_context() -> dict[str, object]:
     selected_catalogs = normalize_catalog_keys(request.args.getlist("vizier_catalog"))
-    has_preserved_state = _checkbox_enabled(request.args.get("vizier_state"))
+    has_preserved_state = checkbox_enabled(request.args.get("vizier_state"))
     if not selected_catalogs and not has_preserved_state:
         selected_catalogs = list(DEFAULT_VIZIER_CATALOG_KEYS)
     return {
@@ -78,7 +78,7 @@ def _vizier_form_context() -> dict[str, object]:
         "vizier_table_ids": str(request.args.get("vizier_table_ids", "")).strip(),
         "vizier_catalog_options": vizier_catalog_options_payload(),
         "vizier_selected_catalogs": selected_catalogs,
-        "vizier_all_catalogs": _checkbox_enabled(request.args.get("vizier_all_catalogs")),
+        "vizier_all_catalogs": checkbox_enabled(request.args.get("vizier_all_catalogs")),
         "vizier_state": has_preserved_state,
     }
 
@@ -91,7 +91,7 @@ def uploads():
 
     upload_items: list[dict[str, object]] = []
     for entry in uploads_all:
-        display = _upload_entry_for_display(entry)
+        display = upload_entry_for_display(entry)
         upload_items.append(display)
 
     return render_template(
@@ -110,7 +110,7 @@ def upload_view(token: str):
 
     config = viewer_config()
     upload_root = upload_root_path(config)
-    lambda_min, lambda_max = _spectrum_lambda_bounds(config)
+    lambda_min, lambda_max = spectrum_lambda_bounds(config)
 
     entries = {
         str(item.get("token", "")): item for item in list_upload_manifests(upload_root)
@@ -124,7 +124,7 @@ def upload_view(token: str):
             )
         )
 
-    display_entry = _upload_entry_for_display(entry)
+    display_entry = upload_entry_for_display(entry)
     filename = str(display_entry.get("filename", token))
     stored_name = str(entry.get("stored_name", ""))
     source_path = upload_root / token / stored_name if stored_name else None
@@ -203,7 +203,7 @@ def upload_view(token: str):
         if str(parsed.get("flux_mode", "")).strip().lower() == "absolute"
         else "normalized"
     )
-    transform_params = _normalize_transform_params(request.args.to_dict(flat=True))
+    transform_params = normalize_transform_params(request.args.to_dict(flat=True))
     fit_wavelength_inputs = {
         "min": str(request.args.get("fit_lambda_min", "")).strip(),
         "max": str(request.args.get("fit_lambda_max", "")).strip(),
@@ -222,7 +222,7 @@ def upload_view(token: str):
         fit_source = _normalize_grid_fit_source(
             active_job.get("fit_source", fit_source)
         )
-    fit_bounds = _normalize_fit_bounds(
+    fit_bounds = normalize_fit_bounds(
         request.args.to_dict(flat=True),
         mode=spectrum_mode,
         fit_source=fit_source,
@@ -287,7 +287,7 @@ def upload_view(token: str):
         grid_resolution_notes={source: _imported_grid_resolution_note(config, source)
                                for source in ("tlusty", "bosz", "phoenix", "powr")},
         upload=display_entry,
-        upload_summary_rows=_upload_spectrum_summary_rows(
+        upload_summary_rows=upload_spectrum_summary_rows(
             entry,
             parsed,
             lambda_min=lambda_min,
@@ -323,8 +323,8 @@ def upload_fit_grid(token: str):
         fit_pool_size = 0
     fit_pool_size = max(0, fit_pool_size)
     upload_root = upload_root_path(config)
-    lambda_min, lambda_max = _spectrum_lambda_bounds(config)
-    fit_wavelength_range, fit_wavelength_error = _normalize_fit_wavelength_range(
+    lambda_min, lambda_max = spectrum_lambda_bounds(config)
+    fit_wavelength_range, fit_wavelength_error = normalize_fit_wavelength_range(
         request.form.to_dict(flat=True),
         configured_min=lambda_min,
         configured_max=lambda_max,
@@ -391,7 +391,7 @@ def upload_fit_grid(token: str):
     )
     model_name_pattern = str(request.form.get("model_name_pattern", "")).strip()
     fit_source = _normalize_grid_fit_source(request.form.get("fit_source"))
-    fit_bounds = _normalize_fit_bounds(
+    fit_bounds = normalize_fit_bounds(
         request.form.to_dict(flat=True),
         mode=mode,
         fit_source=fit_source,
@@ -706,7 +706,7 @@ def _build_upload_grid_overlay_trace(
     if source_path is None or not source_path.is_file():
         return None, "Uploaded spectrum file is missing."
 
-    lambda_min, lambda_max = _spectrum_lambda_bounds(config)
+    lambda_min, lambda_max = spectrum_lambda_bounds(config)
     upload_flux_mode = str(entry.get("requested_flux_mode", "auto")).strip().lower() or "auto"
     try:
         observed = parse_uploaded_spectrum(
@@ -730,7 +730,7 @@ def _build_upload_grid_overlay_trace(
     fit_params_raw = model_entry.get("fit_params")
     if not isinstance(fit_params_raw, dict):
         return None, "Best-fit model is missing fit parameters."
-    fit_params = _normalize_transform_params(fit_params_raw)
+    fit_params = normalize_transform_params(fit_params_raw)
 
     fit_source = _normalize_grid_fit_source(model_entry.get("fit_source", GRID_FIT_SOURCE_CMFGEN))
     if fit_source in NPZ_GRID_FIT_SOURCES:
@@ -992,10 +992,10 @@ def upload_fit_grid_match_count(token: str):
         return jsonify({"ok": False, "error": "Uploaded spectrum token is not available.", "total_models": 0}), 404
 
     fit_source = _normalize_grid_fit_source(request.args.get("fit_source"))
-    mode = _normalize_spectrum_mode(request.args.get("mode"))
+    mode = normalize_spectrum_mode(request.args.get("mode"))
     model_name_pattern = str(request.args.get("model_name_pattern", "")).strip()
     observed: dict[str, object] | None = None
-    fit_bounds = _normalize_fit_bounds(
+    fit_bounds = normalize_fit_bounds(
         request.args.to_dict(flat=True),
         mode=mode,
         fit_source=fit_source,
@@ -1005,8 +1005,8 @@ def upload_fit_grid_match_count(token: str):
         source_path = upload_root / token / stored_name if stored_name else None
         if source_path is None or not source_path.is_file():
             return jsonify({"ok": False, "error": "Uploaded spectrum file is missing.", "total_models": 0}), 404
-        lambda_min, lambda_max = _spectrum_lambda_bounds(config)
-        fit_wavelength_range, fit_wavelength_error = _normalize_fit_wavelength_range(
+        lambda_min, lambda_max = spectrum_lambda_bounds(config)
+        fit_wavelength_range, fit_wavelength_error = normalize_fit_wavelength_range(
             request.args.to_dict(flat=True),
             configured_min=lambda_min,
             configured_max=lambda_max,

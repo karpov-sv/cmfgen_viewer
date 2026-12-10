@@ -21,8 +21,8 @@ def test_markdown_and_basic_normalizers() -> None:
     assert "1. first" in normalized
     assert "\n\n1. first" in normalized
 
-    assert spectrum_options._normalize_spectrum_mode("normalized") == "normalized"
-    assert spectrum_options._normalize_spectrum_mode("bad") == "both"
+    assert spectrum_options.normalize_spectrum_mode("normalized") == "normalized"
+    assert spectrum_options.normalize_spectrum_mode("bad") == "both"
     assert grid_config._normalize_grid_fit_source("TLUSTY") == "tlusty"
     assert grid_config._grid_fit_source_label("tlusty") == "TLUSTY Grid"
     assert grid_config._grid_fit_source_label("other") == "Cached CMFGEN Models"
@@ -37,14 +37,14 @@ def test_collection_and_summary_parsing_helpers() -> None:
     rel_paths = view_common.collect_rel_paths(["/a/b/", "a/b", "x/y"])
     assert rel_paths == ["a/b", "x/y"]
 
-    assert model_summary._parse_summary_float("3.2D+01") == 32.0
-    assert model_summary._parse_summary_float("3.2-02") == 0.032
-    assert model_summary._parse_summary_float("x") is None
+    assert model_summary.parse_summary_float("3.2D+01") == 32.0
+    assert model_summary.parse_summary_float("3.2-02") == 0.032
+    assert model_summary.parse_summary_float("x") is None
     assert model_summary._format_summary_value("1.0e5") == "1.0000e+05"
 
 
 def test_transform_fit_and_wavelength_helpers() -> None:
-    params = spectrum_options._normalize_transform_params(
+    params = spectrum_options.normalize_transform_params(
         {
             "z": "0.001",
             "sigma": "15",
@@ -57,7 +57,7 @@ def test_transform_fit_and_wavelength_helpers() -> None:
     assert params["ebv"] == 0.2
     assert params["distance_kpc"] == 2.5
 
-    bounds = spectrum_options._normalize_fit_bounds(
+    bounds = spectrum_options.normalize_fit_bounds(
         {
             "fit_redshift_min": "0.01",
             "fit_redshift_max": "-0.01",
@@ -69,7 +69,7 @@ def test_transform_fit_and_wavelength_helpers() -> None:
     assert bounds["redshift"] == (-0.01, 0.01)
     assert bounds["distance_kpc"][0] > 0.0
 
-    frozen_bounds = spectrum_options._normalize_fit_bounds(
+    frozen_bounds = spectrum_options.normalize_fit_bounds(
         {
             "fit_redshift_min": "0",
             "fit_redshift_max": "0",
@@ -81,7 +81,7 @@ def test_transform_fit_and_wavelength_helpers() -> None:
     assert frozen_bounds["redshift"] == (0.0, 0.0)
     assert frozen_bounds["broadening_km_s"] == (0.0, 0.0)
 
-    tlusty_bounds = spectrum_options._normalize_fit_bounds(
+    tlusty_bounds = spectrum_options.normalize_fit_bounds(
         {
             "fit_redshift_min": "0.01",
             "fit_redshift_max": "-0.01",
@@ -94,7 +94,7 @@ def test_transform_fit_and_wavelength_helpers() -> None:
     assert tlusty_bounds["redshift"] == (-0.01, 0.01)
     assert "distance_kpc" not in tlusty_bounds
 
-    fit_range, error = spectrum_options._normalize_fit_wavelength_range(
+    fit_range, error = spectrum_options.normalize_fit_wavelength_range(
         {"fit_lambda_min": "1200", "fit_lambda_max": "5000"},
         configured_min=1000,
         configured_max=10000,
@@ -102,7 +102,7 @@ def test_transform_fit_and_wavelength_helpers() -> None:
     assert error is None
     assert fit_range == (1200.0, 5000.0)
 
-    fit_range_none, error_text = spectrum_options._normalize_fit_wavelength_range(
+    fit_range_none, error_text = spectrum_options.normalize_fit_wavelength_range(
         {"fit_lambda_min": "bad"},
         configured_min=1000,
         configured_max=10000,
@@ -168,7 +168,7 @@ def test_view_url_helpers_and_selection_resolution(tmp_path: Path) -> None:
 
 
 def test_spectrum_lambda_bounds_and_summary_row() -> None:
-    assert spectrum_options._spectrum_lambda_bounds({"lambda_min_angstrom": "900", "lambda_max_angstrom": "700"}) == (700.0, 900.0)
+    assert spectrum_options.spectrum_lambda_bounds({"lambda_min_angstrom": "900", "lambda_max_angstrom": "700"}) == (700.0, 900.0)
 
     model = {
         "name": "model_x",

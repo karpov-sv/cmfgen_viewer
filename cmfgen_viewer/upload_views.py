@@ -20,7 +20,7 @@ from .observed_spectrum import (
     write_upload_manifest,
 )
 from .parsers.common import format_number, parse_float_token
-from .spectrum_options import _spectrum_lambda_bounds
+from .spectrum_options import spectrum_lambda_bounds
 from .upload_service import create_photometry_bundle as _create_photometry_bundle
 from .upload_service import create_upload_bundle
 from .view_common import grid_jobs, notification_url, upload_root_path, viewer_config, bp
@@ -45,7 +45,7 @@ def _format_upload_time(timestamp: object) -> str:
     return time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(value))
 
 
-def _upload_entry_for_display(entry: dict[str, object]) -> dict[str, object]:
+def upload_entry_for_display(entry: dict[str, object]) -> dict[str, object]:
     return {
         "token": str(entry.get("token", "")),
         "filename": str(entry.get("filename", "")),
@@ -94,7 +94,7 @@ def _upload_format_description(format_name: str) -> str:
     return descriptions.get(key, "Custom/unknown FITS layout.")
 
 
-def _upload_spectrum_summary_rows(
+def upload_spectrum_summary_rows(
     entry: dict[str, object],
     parsed: dict[str, object],
     *,
@@ -241,7 +241,7 @@ def _is_photometry_enabled_token(raw_token: object) -> bool:
     return math.isfinite(value) and (math.isclose(value, 0.0) or math.isclose(value, 1.0))
 
 
-def _checkbox_enabled(raw_value: object) -> bool:
+def checkbox_enabled(raw_value: object) -> bool:
     value = str(raw_value or "").strip().lower()
     return value in {"1", "true", "yes", "on", "y"}
 
@@ -278,7 +278,7 @@ def _vizier_state_query_from_form() -> dict[str, object]:
     if selected_catalogs:
         query["vizier_catalog"] = selected_catalogs
 
-    if _checkbox_enabled(request.form.get("vizier_all_catalogs")):
+    if checkbox_enabled(request.form.get("vizier_all_catalogs")):
         query["vizier_all_catalogs"] = "1"
     return query
 
@@ -294,7 +294,7 @@ def _query_vizier_photometry_rows_from_form(wavelength_medium: str = "vacuum") -
     except ValueError as exc:
         raise ValueError(f"Invalid VizieR radius: {exc}") from exc
 
-    include_all_catalogs = _checkbox_enabled(request.form.get("vizier_all_catalogs"))
+    include_all_catalogs = checkbox_enabled(request.form.get("vizier_all_catalogs"))
     selected_catalog_keys = normalize_catalog_keys(request.form.getlist("vizier_catalog"))
     selected_source_ids = parse_source_ids_text(request.form.get("vizier_table_ids"))
     if not include_all_catalogs and not selected_catalog_keys and not selected_source_ids:
@@ -353,7 +353,7 @@ def _upload_view_redirect_with_vizier_state(
 def uploads_upload():
     config = viewer_config()
     upload_root = upload_root_path(config)
-    lambda_min, lambda_max = _spectrum_lambda_bounds(config)
+    lambda_min, lambda_max = spectrum_lambda_bounds(config)
 
     uploaded = request.files.get("observed_file")
     if uploaded is None or not uploaded.filename:
@@ -400,7 +400,7 @@ def uploads_update_wavelengths(token: str):
 def uploads_upload_photometry():
     config = viewer_config()
     upload_root = upload_root_path(config)
-    lambda_min, lambda_max = _spectrum_lambda_bounds(config)
+    lambda_min, lambda_max = spectrum_lambda_bounds(config)
 
     photometry_table = str(request.form.get("photometry_table", ""))
     safe_name = _photometry_filename_from_form()
@@ -423,7 +423,7 @@ def uploads_upload_photometry():
 def uploads_create_vizier_photometry():
     config = viewer_config()
     upload_root = upload_root_path(config)
-    lambda_min, lambda_max = _spectrum_lambda_bounds(config)
+    lambda_min, lambda_max = spectrum_lambda_bounds(config)
 
     try:
         rows_text = _query_vizier_photometry_rows_from_form()
@@ -460,7 +460,7 @@ def uploads_update_photometry(token: str):
 
     config = viewer_config()
     upload_root = upload_root_path(config)
-    lambda_min, lambda_max = _spectrum_lambda_bounds(config)
+    lambda_min, lambda_max = spectrum_lambda_bounds(config)
 
     entries = {str(item.get("token", "")): item for item in list_upload_manifests(upload_root)}
     entry = entries.get(token)
@@ -548,7 +548,7 @@ def uploads_append_vizier_photometry(token: str):
 
     config = viewer_config()
     upload_root = upload_root_path(config)
-    lambda_min, lambda_max = _spectrum_lambda_bounds(config)
+    lambda_min, lambda_max = spectrum_lambda_bounds(config)
 
     entries = {str(item.get("token", "")): item for item in list_upload_manifests(upload_root)}
     entry = entries.get(token)

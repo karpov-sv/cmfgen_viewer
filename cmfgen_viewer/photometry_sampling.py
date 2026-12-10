@@ -8,7 +8,7 @@ try:
 except ModuleNotFoundError:  # pragma: no cover - optional runtime dependency
     np = None
 
-from .spectrum_transforms import _attenuation_from_exponent, _reddening_exponent
+from .spectrum_transforms import attenuation_from_exponent, reddening_exponent
 
 
 class PreparedPhotometrySampler:
@@ -33,7 +33,7 @@ class PreparedPhotometrySampler:
 
     def _prepare(self, redshift):
         shifted = self.wavelength * (1.0 + redshift)
-        exponents = _reddening_exponent(shifted)
+        exponents = reddening_exponent(shifted)
         all_exponents, all_mass, all_bands = [], [], []
         denominators = np.ones(self.centers.size)
         valid_bands = np.zeros(self.centers.size, dtype=bool)
@@ -118,7 +118,7 @@ class PreparedPhotometrySampler:
         exponent, mass, bands, denominators, valid = self.cache[redshift]
         sampled = np.full(self.centers.size, np.nan)
         if mass.size:
-            integrals = np.bincount(bands, weights=mass * _attenuation_from_exponent(exponent, ebv), minlength=self.centers.size)
+            integrals = np.bincount(bands, weights=mass * attenuation_from_exponent(exponent, ebv), minlength=self.centers.size)
             sampled[valid] = integrals[valid] / denominators[valid] / distance_kpc ** 2
         points = self.widths <= 0
         if np.any(points):

@@ -29,7 +29,7 @@ except ModuleNotFoundError:  # pragma: no cover
     np = None
 
 
-def _interp_linear(x_src: list[float], y_src: list[float], x: float) -> float | None:
+def interp_linear(x_src: list[float], y_src: list[float], x: float) -> float | None:
     if len(x_src) < 2:
         return None
     if x < x_src[0] or x > x_src[-1]:
@@ -52,7 +52,7 @@ def _interp_linear(x_src: list[float], y_src: list[float], x: float) -> float | 
     return y0 + (y1 - y0) * weight
 
 
-def _jy_to_cgs_per_angstrom(
+def jy_to_cgs_per_angstrom(
     wavelength: list[float], flux_jy: list[float]
 ) -> tuple[list[float], list[float]]:
     converted_x: list[float] = []
@@ -110,7 +110,7 @@ def _clean_xy_arrays(
     return x, y
 
 
-def _clean_xy_with_band_width(
+def clean_xy_with_band_width(
     x_values: list[float],
     y_values: list[float],
     band_width_values: list[float] | None,
@@ -225,7 +225,7 @@ def _fm_curve_spline(r_v: float) -> Any | None:
     return CubicSpline(xs_spline, ys_spline, bc_type="natural")
 
 
-def _reddening_exponent(wavelength_angstrom: Any, *, r_v: float = 3.1) -> Any:
+def reddening_exponent(wavelength_angstrom: Any, *, r_v: float = 3.1) -> Any:
     """Base-10 attenuation exponent per unit E(B-V), independent of E(B-V)."""
     if np is None:
         return None
@@ -268,7 +268,7 @@ def _reddening_exponent(wavelength_angstrom: Any, *, r_v: float = 3.1) -> Any:
     return out
 
 
-def _attenuation_from_exponent(exponent: Any, ebv: float) -> Any:
+def attenuation_from_exponent(exponent: Any, ebv: float) -> Any:
     with np.errstate(over="ignore", under="ignore", invalid="ignore"):
         factor = np.power(10.0, ebv * exponent)
     factor[~np.isfinite(factor)] = 1.0
@@ -276,12 +276,12 @@ def _attenuation_from_exponent(exponent: Any, ebv: float) -> Any:
     return factor
 
 
-def _reddening_scale(wavelength_angstrom: Any, ebv: float, *, r_v: float = 3.1) -> Any:
+def reddening_scale(wavelength_angstrom: Any, ebv: float, *, r_v: float = 3.1) -> Any:
     if np is None:
         return None
     if not math.isfinite(ebv) or ebv == 0:
         return np.ones_like(wavelength_angstrom, dtype=np.float64)
-    return _attenuation_from_exponent(_reddening_exponent(wavelength_angstrom, r_v=r_v), ebv)
+    return attenuation_from_exponent(reddening_exponent(wavelength_angstrom, r_v=r_v), ebv)
 
 
 def _gaussian_broaden_ascending(wavelength: Any, flux: Any, sigma_km_s: float) -> Any:
@@ -485,9 +485,9 @@ class PreparedSpectrumTransform:
             values = values * (normalization / distance_kpc ** 2)
             if ebv != 0:
                 if exponent is None:
-                    exponent = _reddening_exponent(shifted)
+                    exponent = reddening_exponent(shifted)
                     self.shift_cache[redshift] = shifted, exponent
-                values = values * _attenuation_from_exponent(exponent, ebv)
+                values = values * attenuation_from_exponent(exponent, ebv)
         if self.output_slice is not None:
             if not self.is_unbroadened(broadening_km_s):
                 edges = self.wavelength[[0, -1]] * (1 + redshift)
@@ -520,7 +520,7 @@ class PreparedSpectrumTransform:
         return shifted, values
 
 
-def _crop_model_for_fit(wavelength: Any, flux: Any, observed_x: Any,
+def crop_model_for_fit(wavelength: Any, flux: Any, observed_x: Any,
                         band_width: Any, bounds: dict) -> tuple[Any, Any]:
     """Crop only uniform log grids: preserve sampling and all convolution support.
 
@@ -630,7 +630,7 @@ def _apply_transform_arrays(
     if mode == "both":
         transformed_y = transformed_y * normalization
         transformed_y = transformed_y / (distance_kpc * distance_kpc)
-        transformed_y = transformed_y * _reddening_scale(transformed_x, ebv)
+        transformed_y = transformed_y * reddening_scale(transformed_x, ebv)
 
     if broadening_km_s > 0:
         transformed_y = _gaussian_broaden_by_velocity(
@@ -640,7 +640,7 @@ def _apply_transform_arrays(
     return to_upload_medium(transformed_x, transformed_y, medium=wavelength_medium, absolute=mode == "both")
 
 
-def _build_model_series_for_fit(
+def build_model_series_for_fit(
     continuum: dict[str, object],
     final: dict[str, object],
     *,

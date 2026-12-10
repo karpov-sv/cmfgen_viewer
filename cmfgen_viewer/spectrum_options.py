@@ -5,7 +5,7 @@ from __future__ import annotations
 import math
 
 from .grid_config import NPZ_GRID_FIT_SOURCES, _normalize_grid_fit_source
-from .model_summary import _parse_summary_float
+from .model_summary import parse_summary_float
 from .parsers.common import format_number
 from .spectrum_constants import (
     ABSOLUTE_FIT_BOUNDS,
@@ -16,7 +16,7 @@ from .spectrum_constants import (
 )
 
 
-def _spectrum_lambda_bounds(config: dict[str, object]) -> tuple[float, float]:
+def spectrum_lambda_bounds(config: dict[str, object]) -> tuple[float, float]:
     default_min = 800.0
     default_max = DEFAULT_SPECTRUM_LAMBDA_MAX_ANGSTROM
     try:
@@ -37,14 +37,14 @@ def _spectrum_lambda_bounds(config: dict[str, object]) -> tuple[float, float]:
     return lambda_min, lambda_max
 
 
-def _normalize_spectrum_mode(raw_mode: str | None) -> str:
+def normalize_spectrum_mode(raw_mode: str | None) -> str:
     mode = (raw_mode or "both").strip().lower()
     if mode not in {"both", "normalized"}:
         return "both"
     return mode
 
 
-def _normalize_transform_params(
+def normalize_transform_params(
     params: dict[str, object] | None = None,
 ) -> dict[str, float]:
     redshift = SPECTRUM_TRANSFORM_DEFAULTS["redshift"]
@@ -54,31 +54,31 @@ def _normalize_transform_params(
     normalization = SPECTRUM_TRANSFORM_DEFAULTS["normalization"]
     values = params or {}
 
-    redshift_raw = _parse_summary_float(values.get("redshift"))
+    redshift_raw = parse_summary_float(values.get("redshift"))
     if redshift_raw is None:
-        redshift_raw = _parse_summary_float(values.get("z"))
+        redshift_raw = parse_summary_float(values.get("z"))
     if redshift_raw is not None and math.isfinite(redshift_raw):
         redshift = max(redshift_raw, -0.999999)
 
-    broadening_raw = _parse_summary_float(values.get("broadening_km_s"))
+    broadening_raw = parse_summary_float(values.get("broadening_km_s"))
     if broadening_raw is None:
-        broadening_raw = _parse_summary_float(values.get("broadening"))
+        broadening_raw = parse_summary_float(values.get("broadening"))
     if broadening_raw is None:
-        broadening_raw = _parse_summary_float(values.get("sigma"))
+        broadening_raw = parse_summary_float(values.get("sigma"))
     if broadening_raw is not None and math.isfinite(broadening_raw):
         broadening = max(0.0, broadening_raw)
 
-    ebv_raw = _parse_summary_float(values.get("ebv"))
+    ebv_raw = parse_summary_float(values.get("ebv"))
     if ebv_raw is not None and math.isfinite(ebv_raw):
         ebv = ebv_raw
 
-    distance_raw = _parse_summary_float(values.get("distance_kpc"))
+    distance_raw = parse_summary_float(values.get("distance_kpc"))
     if distance_raw is None:
-        distance_raw = _parse_summary_float(values.get("distance"))
+        distance_raw = parse_summary_float(values.get("distance"))
     if distance_raw is not None and math.isfinite(distance_raw) and distance_raw > 0:
         distance = distance_raw
 
-    normalization_raw = _parse_summary_float(values.get("normalization"))
+    normalization_raw = parse_summary_float(values.get("normalization"))
     if (
         normalization_raw is not None
         and math.isfinite(normalization_raw)
@@ -96,7 +96,7 @@ def _normalize_transform_params(
     }
 
 
-def _normalize_fit_bounds(
+def normalize_fit_bounds(
     params: dict[str, object] | None = None,
     *,
     mode: str,
@@ -111,8 +111,8 @@ def _normalize_fit_bounds(
     values = params or {}
     normalized: dict[str, tuple[float, float]] = {}
     for name, (default_min, default_max) in defaults.items():
-        min_raw = _parse_summary_float(values.get(f"fit_{name}_min"))
-        max_raw = _parse_summary_float(values.get(f"fit_{name}_max"))
+        min_raw = parse_summary_float(values.get(f"fit_{name}_min"))
+        max_raw = parse_summary_float(values.get(f"fit_{name}_max"))
 
         min_value = (
             float(min_raw)
@@ -138,7 +138,7 @@ def _normalize_fit_bounds(
     return normalized
 
 
-def _normalize_fit_wavelength_range(
+def normalize_fit_wavelength_range(
     params: dict[str, object] | None = None,
     *,
     configured_min: float,
@@ -152,13 +152,13 @@ def _normalize_fit_wavelength_range(
     max_value: float | None = None
 
     if min_text:
-        min_raw = _parse_summary_float(min_text)
+        min_raw = parse_summary_float(min_text)
         if min_raw is None or not math.isfinite(min_raw) or min_raw <= 0:
             return None, "Fit wavelength minimum must be a positive number."
         min_value = float(min_raw)
 
     if max_text:
-        max_raw = _parse_summary_float(max_text)
+        max_raw = parse_summary_float(max_text)
         if max_raw is None or not math.isfinite(max_raw) or max_raw <= 0:
             return None, "Fit wavelength maximum must be a positive number."
         max_value = float(max_raw)

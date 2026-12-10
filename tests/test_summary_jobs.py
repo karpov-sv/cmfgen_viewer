@@ -85,7 +85,7 @@ def test_cancel_before_work_does_not_open_database(tmp_path, monkeypatch):
     def unexpected(*args):
         raise AssertionError("Canceled job should not access SQLite")
 
-    monkeypatch.setattr(summary_jobs, "_connect", unexpected)
+    monkeypatch.setattr(summary_jobs, "connect_summary_db", unexpected)
     summary_jobs.run_summary_job(store, job, summary_cache_db="unused")
     assert store.snapshot(job)["status"] == "canceled"
     assert store.snapshot(job)["processed"] == 0
@@ -96,14 +96,14 @@ def test_database_failure_stops_job_and_keeps_previously_committed_rows(tmp_path
         make_model(tmp_path, name)
     store, db = JobStore(max_jobs=16), str(tmp_path / "summary.sqlite")
     job = start(store, tmp_path, ["first", "second", "third"])
-    original = summary_jobs._upsert_model_summary
+    original = summary_jobs.upsert_model_summary_row
 
     def write(connection, **kwargs):
         if kwargs["relpath"] == "second":
             raise sqlite3.OperationalError("disk full")
         original(connection, **kwargs)
 
-    monkeypatch.setattr(summary_jobs, "_upsert_model_summary", write)
+    monkeypatch.setattr(summary_jobs, "upsert_model_summary_row", write)
     summary_jobs.run_summary_job(store, job, summary_cache_db=db)
     snapshot = store.snapshot(job)
     assert snapshot["status"] == "failed"
@@ -203,13 +203,13 @@ def test_one_sqlite_connection_is_reused_for_the_whole_job(tmp_path, monkeypatch
     store = JobStore(max_jobs=16)
     job = start(store, tmp_path, ["first", "second", "third"])
     connections = []
-    original = summary_jobs._connect
+    original = summary_jobs.connect_summary_db
 
     def connect(db):
         connections.append(db)
         return original(db)
 
-    monkeypatch.setattr(summary_jobs, "_connect", connect)
+    monkeypatch.setattr(summary_jobs, "connect_summary_db", connect)
     summary_jobs.run_summary_job(store, job, summary_cache_db=str(tmp_path / "db.sqlite"))
     assert len(connections) == 1
     assert store.snapshot(job)["successful"] == 3

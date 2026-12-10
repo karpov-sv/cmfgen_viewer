@@ -9,14 +9,14 @@ import time
 from flask import abort, jsonify, redirect, render_template, request, url_for
 
 from .browser import is_model_context_path, make_breadcrumb, resolve_path
-from .hr_diagram import _load_mamajek_hr_overlay
+from .hr_diagram import load_mamajek_hr_overlay
 from .model_summary import SUMMARY_COLUMNS, summary_table_row
 from .observed_spectrum import (
     list_upload_manifests,
     parse_uploaded_spectrum,
 )
 from .spectrum_io import discover_final_spectrum_files, load_obs_spectrum
-from .spectrum_options import _normalize_spectrum_mode, _spectrum_lambda_bounds
+from .spectrum_options import normalize_spectrum_mode, spectrum_lambda_bounds
 from .spectrum_plots import (
     build_both_plot,
     build_normalized_plot,
@@ -28,7 +28,7 @@ from .summary_jobs import (
     summary_job_progress, summary_job_retry_paths,
 )
 from .upload_service import create_upload_bundle
-from .upload_views import _upload_entry_for_display
+from .upload_views import upload_entry_for_display
 from .view_common import (
     bulk_spectra_redirect,
     bulk_spectra_url,
@@ -141,7 +141,7 @@ def bulk_summary_job(job_id: str):
         summary_job=summary_job_progress(snapshot),
         retry_count=len(summary_job_retry_paths(snapshot)) if snapshot["status"] != "running" else 0,
         cache_notice="",
-        hr_overlay=_load_mamajek_hr_overlay(),
+        hr_overlay=load_mamajek_hr_overlay(),
         **context,
     )
     return response, 200, {"Cache-Control": "no-store"}
@@ -224,7 +224,7 @@ def global_models_summary():
         summary_history=[summary_job_progress(snapshot) for snapshot in cache_jobs().snapshots(
             kind=SUMMARY_JOB_KIND, basepath=basepath, exclude=SUMMARY_JOB_DETAILS)],
         cache_notice=cache_notice,
-        hr_overlay=_load_mamajek_hr_overlay(),
+        hr_overlay=load_mamajek_hr_overlay(),
         **context,
     )
 
@@ -234,7 +234,7 @@ def global_models_summary():
 def bulk_spectra(path: str):
     config = viewer_config()
     basepath = str(config.get("basepath", "."))
-    lambda_min, lambda_max = _spectrum_lambda_bounds(config)
+    lambda_min, lambda_max = spectrum_lambda_bounds(config)
 
     try:
         directory = resolve_path(basepath, path)
@@ -250,7 +250,7 @@ def bulk_spectra(path: str):
     if not selected_paths:
         return redirect(url_for("viewer.view", path=path))
 
-    view_mode = _normalize_spectrum_mode(request.values.get("mode"))
+    view_mode = normalize_spectrum_mode(request.values.get("mode"))
     selected_obs_tokens = collect_obs_tokens(request.values.getlist("obs"))
 
     warnings: list[str] = []
@@ -399,7 +399,7 @@ def bulk_spectra(path: str):
             warnings.append("Observed overlays must share a wavelength convention. Update the Air/Vacuum property on their upload pages or view them separately.")
             continue
         selected_parsed.append(parsed)
-        selected_observed_uploads.append(_upload_entry_for_display(entry))
+        selected_observed_uploads.append(upload_entry_for_display(entry))
         for warning in parsed.get("warnings", []):
             warnings.append(f"Uploaded {entry.get('filename', source_path.name)}: {warning}")
 
@@ -425,7 +425,7 @@ def bulk_spectra(path: str):
     selected_lookup = set(selected_obs_tokens)
     available_uploads = []
     for entry in upload_entries:
-        display = _upload_entry_for_display(entry)
+        display = upload_entry_for_display(entry)
         token = str(display.get("token", ""))
         label = str(display.get("filename", token))
         mode_label = str(display.get("flux_mode", "")) + ", " + str(display.get("wavelength_medium", "air"))
@@ -483,7 +483,7 @@ def bulk_spectra(path: str):
 def bulk_spectrum_upload(path: str):
     config = viewer_config()
     basepath = str(config.get("basepath", "."))
-    lambda_min, lambda_max = _spectrum_lambda_bounds(config)
+    lambda_min, lambda_max = spectrum_lambda_bounds(config)
 
     try:
         directory = resolve_path(basepath, path)
@@ -498,7 +498,7 @@ def bulk_spectrum_upload(path: str):
     if not selected_paths:
         return redirect(url_for("viewer.view", path=path))
 
-    view_mode = _normalize_spectrum_mode(request.form.get("mode"))
+    view_mode = normalize_spectrum_mode(request.form.get("mode"))
     current_obs_tokens = collect_obs_tokens(request.form.getlist("obs"))
 
     uploaded = request.files.get("observed_file")

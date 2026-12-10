@@ -26,7 +26,7 @@ from .cache_jobs import (
 )
 from .grid_catalog import _imported_grid_inventory
 from .observed_spectrum import list_upload_manifests
-from .spectrum_options import _spectrum_lambda_bounds
+from .spectrum_options import spectrum_lambda_bounds
 from .summary_jobs import SUMMARY_JOB_DETAILS, SUMMARY_JOB_KIND
 from .summary_cache import (
     delete_model_summary_namespace,
@@ -98,7 +98,7 @@ def system_status():
 
     uploads = list_upload_manifests(upload_root)
     upload_bytes = sum(int(item.get("size", 0) or 0) for item in uploads)
-    lambda_min, lambda_max = _spectrum_lambda_bounds(config)
+    lambda_min, lambda_max = spectrum_lambda_bounds(config)
     cache_path = Path(summary_cache_db).expanduser()
     cache_size = cache_path.stat().st_size if cache_path.is_file() else 0
     active_grid_jobs = len(grid_jobs().snapshots(status="running"))

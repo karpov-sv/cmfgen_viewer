@@ -30,7 +30,7 @@ from .grid_config import (
     _normalize_grid_fit_source,
     _tlusty_root,
 )
-from .model_summary import ModelSummary, _parse_summary_float
+from .model_summary import ModelSummary, parse_summary_float
 from .summary_cache import list_model_summaries
 from .wavelengths import imported_model_wavelength_medium
 
@@ -133,7 +133,7 @@ def _parse_json_string_list(value: object) -> list[str]:
 
 
 def _parse_float_or_none(value: object) -> float | None:
-    parsed = _parse_summary_float(value)
+    parsed = parse_summary_float(value)
     if parsed is None or not math.isfinite(parsed):
         return None
     return float(parsed)

@@ -18,9 +18,9 @@ from .spectrum_constants import (
 from .spectrum_options import spectrum_fit_bounds
 from .photometry_sampling import PreparedPhotometrySampler
 from .spectrum_transforms import (
-    _build_model_series_for_fit,
-    _clean_xy_with_band_width,
-    _crop_model_for_fit,
+    build_model_series_for_fit,
+    clean_xy_with_band_width,
+    crop_model_for_fit,
     PreparedSpectrumTransform,
 )
 
@@ -137,7 +137,7 @@ def _build_observed_series_for_fit(
     if mode == "normalized" and flux_mode != "normalized":
         return None, "Observed upload is not continuum-normalized data."
 
-    cleaned = _clean_xy_with_band_width(
+    cleaned = clean_xy_with_band_width(
         wavelength,
         flux,
         band_width if isinstance(band_width, list) else None,
@@ -148,7 +148,7 @@ def _build_observed_series_for_fit(
     return cleaned, None
 
 
-def _sample_model_on_observed_grid(
+def sample_model_on_observed_grid(
     model_x: Any,
     model_y: Any,
     observed_x: Any,
@@ -383,7 +383,7 @@ class FitResiduals:
                 ebv=ebv, distance_kpc=distance_kpc, normalization=1.0,
             )
             model_on_obs = (
-                _sample_model_on_observed_grid(*transformed, self.observed_x, self.observed_band_width)
+                sample_model_on_observed_grid(*transformed, self.observed_x, self.observed_band_width)
                 if transformed is not None else None
             )
         if model_on_obs is None:
@@ -459,7 +459,7 @@ def fit_model_to_observed(
     )
     # Internal NPZ callers already supply clean arrays in F-lambda (absolute)
     # or normalized flux, avoiding the legacy list/Jy preparation round-trip.
-    model_series = prepared_model if prepared_model is not None else _build_model_series_for_fit(
+    model_series = prepared_model if prepared_model is not None else build_model_series_for_fit(
         continuum, final, mode=normalized_mode,
     )
     if model_series is None:
@@ -598,7 +598,7 @@ def fit_model_to_observed(
     crop_width = observed_band_width
     if wavelength_medium == "air" and crop_width is not None:
         crop_width = air_to_vacuum(observed_x + crop_width / 2) - air_to_vacuum(observed_x - crop_width / 2)
-    model_x, model_y = _crop_model_for_fit(model_x, model_y, observed_vacuum, crop_width, bounds)
+    model_x, model_y = crop_model_for_fit(model_x, model_y, observed_vacuum, crop_width, bounds)
     fixed_params = {name: float(lo) for name, (lo, hi) in bounds.items() if lo == hi}
     names = [name for name, (lo, hi) in bounds.items() if lo != hi]
     lower = np.array([bounds[name][0] for name in names], dtype=np.float64)
@@ -616,7 +616,7 @@ def fit_model_to_observed(
         and not use_free_normalization
         and not initial_distance_ok
     ):
-        model_on_obs = _sample_model_on_observed_grid(
+        model_on_obs = sample_model_on_observed_grid(
             *to_upload_medium(model_x, model_y, medium=wavelength_medium, absolute=True), observed_x, observed_band_width
         )
         valid_scale = (

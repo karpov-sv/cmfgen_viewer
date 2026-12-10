@@ -5,7 +5,7 @@ import pytest
 from scipy.ndimage import gaussian_filter1d
 
 from cmfgen_viewer import spectrum_transforms as transforms
-from cmfgen_viewer.spectrum_fitting import fit_model_to_observed, _sample_model_on_observed_grid
+from cmfgen_viewer.spectrum_fitting import fit_model_to_observed, sample_model_on_observed_grid
 
 
 @pytest.mark.parametrize("sigma", [0.4, 16, 17, 100, 267])
@@ -91,14 +91,14 @@ def test_zero_width_trials_do_not_prepare_broadening_geometry():
 
 def test_reddening_basis_cache_is_bounded_and_reused(monkeypatch):
     wave = np.geomspace(3000, 25000, 10000)
-    original = transforms._reddening_exponent
+    original = transforms.reddening_exponent
     calls = []
 
     def tracked(*args, **kwargs):
         calls.append(1)
         return original(*args, **kwargs)
 
-    monkeypatch.setattr(transforms, "_reddening_exponent", tracked)
+    monkeypatch.setattr(transforms, "reddening_exponent", tracked)
     prepared = transforms.PreparedSpectrumTransform(wave, np.ones_like(wave), "both")
     for ebv in (0, 0.1, 0.2, 1):
         prepared(redshift=0, broadening_km_s=0, ebv=ebv, distance_kpc=1)
@@ -134,24 +134,24 @@ def test_cropping_preserves_observations_at_extreme_bounds(photometry, shift):
     observed = np.linspace(3360, 10200, 343)
     widths = np.linspace(100, 500, 343) if photometry else None
     bounds = {"redshift": (-0.02, 0.02), "broadening_km_s": (0, 800)}
-    x, y = transforms._crop_model_for_fit(wave, flux, observed, widths, bounds)
+    x, y = transforms.crop_model_for_fit(wave, flux, observed, widths, bounds)
     assert len(x) < 0.65 * len(wave)
     assert np.all(np.isin(x, wave))  # No new samples or downsampling.
     args = dict(redshift=shift, broadening_km_s=800, ebv=0.3, distance_kpc=1)
     full = transforms.PreparedSpectrumTransform(wave, flux, "both")(**args)
     cropped = transforms.PreparedSpectrumTransform(x, y, "both")(**args)
-    expected = _sample_model_on_observed_grid(*full, observed, widths)
-    actual = _sample_model_on_observed_grid(*cropped, observed, widths)
+    expected = sample_model_on_observed_grid(*full, observed, widths)
+    actual = sample_model_on_observed_grid(*cropped, observed, widths)
     np.testing.assert_allclose(actual, expected, rtol=2e-11, atol=1e-14)
 
 
 def test_crop_keeps_nonuniform_grids_and_true_model_edges():
     wave = np.linspace(4000, 6000, 1000)
     flux = np.ones_like(wave)
-    x, y = transforms._crop_model_for_fit(wave, flux, np.array([4500, 5000]), None, {})
+    x, y = transforms.crop_model_for_fit(wave, flux, np.array([4500, 5000]), None, {})
     assert x is wave and y is flux
     wave = np.geomspace(4000, 6000, 1000)
-    x, _ = transforms._crop_model_for_fit(wave, flux, np.array([3000, 7000]), None, {})
+    x, _ = transforms.crop_model_for_fit(wave, flux, np.array([3000, 7000]), None, {})
     np.testing.assert_array_equal(x, wave)
 
 
@@ -170,9 +170,9 @@ def test_normalized_fit_limits_nonuniform_work_without_changing_lattice(medium, 
         wave, flux, "normalized", medium, observed_range=tuple(limits), fit_bounds=bounds,
     )
     args = dict(redshift=shift, broadening_km_s=sigma, ebv=0, distance_kpc=1)
-    expected = _sample_model_on_observed_grid(*full(**args), observed)
+    expected = sample_model_on_observed_grid(*full(**args), observed)
     result = limited(**args)
-    actual = _sample_model_on_observed_grid(*result, observed)
+    actual = sample_model_on_observed_grid(*result, observed)
     np.testing.assert_allclose(actual, expected, rtol=2e-12, atol=2e-13)
     assert result[0].size < wave.size / 10
     assert limited.broadening_geometry.to_log.left.size < wave.size / 10
@@ -192,8 +192,8 @@ def test_limited_nonuniform_broadening_keeps_true_edges_and_missing_coverage(lim
     limited = transforms.PreparedSpectrumTransform(
         wave, flux, "normalized", observed_range=limits, fit_bounds=bounds,
     )(**args)
-    expected = _sample_model_on_observed_grid(*full, observed)
-    actual = _sample_model_on_observed_grid(*limited, observed)
+    expected = sample_model_on_observed_grid(*full, observed)
+    actual = sample_model_on_observed_grid(*limited, observed)
     np.testing.assert_allclose(actual, expected, rtol=2e-12, atol=2e-13, equal_nan=True)
 
 

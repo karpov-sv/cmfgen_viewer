@@ -13,9 +13,9 @@ from .spectrum_constants import (
     OBSERVED_ERROR_BAR_THICKNESS,
 )
 from .spectrum_transforms import (
-    _build_model_series_for_fit,
-    _interp_linear,
-    _jy_to_cgs_per_angstrom,
+    build_model_series_for_fit,
+    interp_linear,
+    jy_to_cgs_per_angstrom,
 )
 
 
@@ -492,7 +492,7 @@ def build_final_model_series(
     Native samples are retained by default, so display transforms precede reduction.
     """
     normalized_mode = "both" if mode == "both" else "normalized"
-    prepared = _build_model_series_for_fit(continuum, final, mode=normalized_mode)
+    prepared = build_model_series_for_fit(continuum, final, mode=normalized_mode)
     if prepared is None:
         return None
 
@@ -528,8 +528,8 @@ def build_both_plot(
     if len(cont_x) < 2 or len(fin_x) < 2:
         return None
 
-    cont_x_cgs, cont_y_cgs = _jy_to_cgs_per_angstrom(cont_x, cont_y)
-    fin_x_cgs, fin_y_cgs = _jy_to_cgs_per_angstrom(fin_x, fin_y)
+    cont_x_cgs, cont_y_cgs = jy_to_cgs_per_angstrom(cont_x, cont_y)
+    fin_x_cgs, fin_y_cgs = jy_to_cgs_per_angstrom(fin_x, fin_y)
     if len(cont_x_cgs) < 2 or len(fin_x_cgs) < 2:
         return None
 
@@ -591,7 +591,7 @@ def build_normalized_plot(
     ratio_x: list[float] = []
     ratio_y: list[float] = []
     for wavelength, flux in zip(fin_x, fin_y):
-        interp = _interp_linear(cont_x, cont_y, wavelength)
+        interp = interp_linear(cont_x, cont_y, wavelength)
         if (
             interp is None
             or interp == 0

@@ -183,7 +183,7 @@ def build_summary_row(
     return summary_table_row(summary_from_model(model), mod_sum_mtime=mod_sum_mtime)
 
 
-def _parse_summary_float(value: object) -> float | None:
+def parse_summary_float(value: object) -> float | None:
     if value is None:
         return None
     if isinstance(value, int | float):
@@ -212,7 +212,7 @@ def _parse_summary_float(value: object) -> float | None:
 def _format_summary_value(value: object, *, default: str = "") -> str:
     if value in (None, ""):
         return default
-    numeric = _parse_summary_float(value)
+    numeric = parse_summary_float(value)
     if numeric is not None:
         return format_number(numeric)
     text = str(value).strip()

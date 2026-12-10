@@ -53,10 +53,10 @@ Observed intensity (Janskys)
 
 
 def test_numeric_helpers_interpolation_conversion_and_bounds() -> None:
-    assert spectrum_transforms._interp_linear([1.0, 2.0, 3.0], [10.0, 20.0, 30.0], 2.5) == 25.0
-    assert spectrum_transforms._interp_linear([1.0], [10.0], 1.0) is None
+    assert spectrum_transforms.interp_linear([1.0, 2.0, 3.0], [10.0, 20.0, 30.0], 2.5) == 25.0
+    assert spectrum_transforms.interp_linear([1.0], [10.0], 1.0) is None
 
-    x, y = spectrum_transforms._jy_to_cgs_per_angstrom([5000.0, -1.0], [1.0, 1.0])
+    x, y = spectrum_transforms.jy_to_cgs_per_angstrom([5000.0, -1.0], [1.0, 1.0])
     assert x == [5000.0]
     assert len(y) == 1 and y[0] > 0
 

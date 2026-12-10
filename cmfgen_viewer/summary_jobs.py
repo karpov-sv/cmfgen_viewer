@@ -12,7 +12,7 @@ from .browser import resolve_path
 from .job_store import JobStore
 from .model_metadata import read_model
 from .model_summary import summary_from_model, summary_from_payload, summary_table_row
-from .summary_cache import _connect, _upsert_model_summary
+from .summary_cache import connect_summary_db, upsert_model_summary_row
 
 SUMMARY_JOB_KIND = "bulk-summary"
 SUMMARY_JOB_DETAILS = ("rows", "skipped", "failures", "selected_paths")
@@ -76,7 +76,7 @@ def run_summary_job(store: JobStore, job_id: str, *, summary_cache_db: str) -> N
             return
         directory = resolve_path(basepath, path)
         store.update(job_id, phase="Opening summary cache", updated_at=time.time())
-        with _connect(summary_cache_db) as connection:
+        with connect_summary_db(summary_cache_db) as connection:
             for index, rel in enumerate(snapshot["selected_paths"]):
                 if store.cancel_requested(job_id):
                     finish("canceled")
@@ -137,7 +137,7 @@ def run_summary_job(store: JobStore, job_id: str, *, summary_cache_db: str) -> N
                         values = summary_table_row(summary, mod_sum_mtime=mstat.st_mtime)
                         stage = "cache-write"
                         store.update(job_id, phase="Saving summary", updated_at=time.time())
-                        _upsert_model_summary(
+                        upsert_model_summary_row(
                             connection, basepath=basepath, relpath=rel, model_dir=target,
                             model_name=str(model.get("name", target.name)), summary=summary,
                             vadat_mtime=vstat.st_mtime, mod_sum_mtime=mstat.st_mtime,

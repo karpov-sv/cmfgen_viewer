@@ -15,7 +15,7 @@ MAMAJEK_TABLE_PATH = HR_AUX_DIR / "EEM_dwarf_UBVIJHK_colors_Teff.txt"
 
 
 @lru_cache(maxsize=1)
-def _load_mamajek_hr_overlay() -> dict[str, object] | None:
+def load_mamajek_hr_overlay() -> dict[str, object] | None:
     """
     Load Mamajek dwarf sequence points as Teff-L pairs for HR overlay plotting.
 

@@ -13,7 +13,7 @@ from .model_summary import ModelSummary, summary_from_payload, summary_payload
 
 
 @contextmanager
-def _connect(db_path: str):
+def connect_summary_db(db_path: str):
     path = Path(db_path).expanduser()
     connection = sqlite3.connect(str(path))
     connection.row_factory = sqlite3.Row
@@ -130,15 +130,15 @@ def upsert_model_summary(
     vadat_mtime: float,
     mod_sum_mtime: float,
 ) -> None:
-    with _connect(db_path) as connection:
-        _upsert_model_summary(
+    with connect_summary_db(db_path) as connection:
+        upsert_model_summary_row(
             connection, basepath=basepath, relpath=relpath, model_dir=model_dir,
             model_name=model_name, summary=summary, vadat_mtime=vadat_mtime,
             mod_sum_mtime=mod_sum_mtime,
         )
 
 
-def _upsert_model_summary(
+def upsert_model_summary_row(
     connection: sqlite3.Connection,
     *,
     basepath: str,
@@ -194,7 +194,7 @@ def list_model_summaries(
     *,
     basepath: str,
 ) -> list[dict[str, object]]:
-    with _connect(db_path) as connection:
+    with connect_summary_db(db_path) as connection:
         rows = connection.execute(
             """
             SELECT model_key, relpath, model_name, summary_json, mod_sum_mtime, summarized_at
@@ -240,7 +240,7 @@ def inspect_model_summary_entry(
 ) -> dict[str, object]:
     """Inspect one cached model without scanning the full cache namespace."""
     normalized_relpath = str(relpath).strip().strip("/") or "."
-    with _connect(db_path) as connection:
+    with connect_summary_db(db_path) as connection:
         row = connection.execute(
             """
             SELECT
@@ -268,7 +268,7 @@ def inspect_model_summary_entry(
 
 
 def list_model_summary_namespaces(db_path: str) -> list[dict[str, object]]:
-    with _connect(db_path) as connection:
+    with connect_summary_db(db_path) as connection:
         rows = connection.execute(
             """
             SELECT basepath, COUNT(*) AS entry_count, MAX(summarized_at) AS last_summarized_at
@@ -293,7 +293,7 @@ def inspect_model_summary_cache(
     basepath: str,
     progress_callback: Callable[[int, int, str], None] | None = None,
 ) -> dict[str, object]:
-    with _connect(db_path) as connection:
+    with connect_summary_db(db_path) as connection:
         rows = connection.execute(
             """
             SELECT
@@ -409,7 +409,7 @@ def delete_model_summary_entries(db_path: str, *, basepath: str, relpaths: list[
     normalized = sorted({str(item).strip().strip("/") for item in relpaths if str(item).strip().strip("/")})
     if not normalized:
         return 0
-    with _connect(db_path) as connection:
+    with connect_summary_db(db_path) as connection:
         before = connection.total_changes
         connection.executemany(
             "DELETE FROM model_summary_cache WHERE basepath = ? AND relpath = ?",
@@ -435,7 +435,7 @@ def relocate_model_summary_entry(
     if not source_relpath or not destination_relpath:
         raise ValueError("Source and destination cache paths are required.")
 
-    with _connect(db_path) as connection:
+    with connect_summary_db(db_path) as connection:
         source = connection.execute(
             """
             SELECT summary_json
@@ -488,14 +488,14 @@ def relocate_model_summary_entry(
 
 
 def delete_model_summary_namespace(db_path: str, *, basepath: str) -> int:
-    with _connect(db_path) as connection:
+    with connect_summary_db(db_path) as connection:
         cursor = connection.execute("DELETE FROM model_summary_cache WHERE basepath = ?", (str(basepath),))
         connection.commit()
         return max(0, int(cursor.rowcount or 0))
 
 
 def delete_model_summary_namespaces_except(db_path: str, *, basepath: str) -> int:
-    with _connect(db_path) as connection:
+    with connect_summary_db(db_path) as connection:
         cursor = connection.execute("DELETE FROM model_summary_cache WHERE basepath != ?", (str(basepath),))
         connection.commit()
         return max(0, int(cursor.rowcount or 0))

@@ -9,8 +9,8 @@ from cmfgen_viewer.app import create_app
 from cmfgen_viewer.grid_catalog import _discover_grid_fit_candidates
 from cmfgen_viewer.grid_config import _grid_fit_source_label
 from cmfgen_viewer.grid_fitting import _fit_single_grid_candidate
-from cmfgen_viewer.spectrum_options import _normalize_fit_bounds
-from cmfgen_viewer.spectrum_fitting import _sample_model_on_observed_grid
+from cmfgen_viewer.spectrum_options import normalize_fit_bounds
+from cmfgen_viewer.spectrum_fitting import sample_model_on_observed_grid
 from cmfgen_viewer.upload_service import create_upload_bundle
 from cmfgen_viewer.wavelengths import air_to_vacuum, vacuum_to_air
 from scripts.import_bosz_spectra import import_grid
@@ -215,7 +215,7 @@ def test_bosz_fit_and_overlay_api(bosz_case, tmp_path, monkeypatch, mode, diagno
 def test_bosz_bounds_and_cancel(bosz_case):
     root, wave, _, norm = bosz_case
     assert _grid_fit_source_label("bosz") == "BOSZ Grid"
-    bounds = _normalize_fit_bounds({}, mode="both", fit_source="bosz")
+    bounds = normalize_fit_bounds({}, mode="both", fit_source="bosz")
     assert "distance_kpc" not in bounds
     candidate = discover(root)[0][0]
     fit = _fit_single_grid_candidate(
@@ -246,7 +246,7 @@ def test_bosz_absolute_photometry(bosz_case):
     root, wave, continuum, norm = bosz_case
     centers = np.array([4200, 4500, 5000, 6000, 6600], dtype=float)
     widths = np.full(5, 100.0)
-    flux = _sample_model_on_observed_grid(wave, continuum * norm, centers, widths) * 2e-20
+    flux = sample_model_on_observed_grid(wave, continuum * norm, centers, widths) * 2e-20
     observed = {
         "wavelength": centers.tolist(), "flux": flux.tolist(), "band_width": widths.tolist(),
         "flux_mode": "absolute", "observation_type": "photometry",

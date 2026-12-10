@@ -14,8 +14,8 @@ from .observed_spectrum import (
     is_valid_upload_token,
 )
 from .spectrum_io import discover_final_spectrum_files
-from .spectrum_options import _normalize_spectrum_mode as _normalize_spectrum_mode
-from .spectrum_options import _normalize_transform_params as _normalize_transform_params
+from .spectrum_options import normalize_spectrum_mode as _normalize_spectrum_mode
+from .spectrum_options import normalize_transform_params as _normalize_transform_params
 
 bp = Blueprint("viewer", __name__)
 QUICK_LINK_FILES = (

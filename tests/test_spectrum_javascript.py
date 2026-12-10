@@ -10,7 +10,7 @@ import pytest
 
 from cmfgen_viewer.spectrum_transforms import (
     _gaussian_broaden_by_velocity,
-    _reddening_scale,
+    reddening_scale,
     apply_spectrum_transform,
 )
 
@@ -50,7 +50,7 @@ def test_browser_reddening_matches_fitting(ebv):
         [900, 1500, 2600, 2700, 4000, 5500, 12000, 240000], dtype=float
     )
     actual = browser_calculate("reddening", x=wavelength.tolist(), ebv=ebv)
-    np.testing.assert_allclose(actual, _reddening_scale(wavelength, ebv), rtol=1e-12)
+    np.testing.assert_allclose(actual, reddening_scale(wavelength, ebv), rtol=1e-12)
 
 
 @pytest.mark.parametrize("descending", [False, True])

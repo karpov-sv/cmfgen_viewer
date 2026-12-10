@@ -11,8 +11,8 @@ from cmfgen_viewer.grid_storage import load_spectrum
 from cmfgen_viewer.grid_catalog import _discover_grid_fit_candidates
 from cmfgen_viewer.grid_config import _grid_fit_source_label
 from cmfgen_viewer.grid_fitting import _fit_single_grid_candidate
-from cmfgen_viewer.spectrum_fitting import _sample_model_on_observed_grid
-from cmfgen_viewer.spectrum_options import _normalize_fit_bounds
+from cmfgen_viewer.spectrum_fitting import sample_model_on_observed_grid
+from cmfgen_viewer.spectrum_options import normalize_fit_bounds
 from cmfgen_viewer.upload_service import create_upload_bundle
 from scripts.import_phoenix_spectra import FLUX_FACTOR, PRODUCT, import_grid, read_spectrum
 
@@ -144,7 +144,7 @@ def test_discovery_quality_modes_and_coverage(phoenix_case):
     observed["wavelength"][-1] = 26000
     assert not discover(root, observed=observed)[0]
     assert _grid_fit_source_label("phoenix") == "PHOENIX Grid"
-    assert "distance_kpc" not in _normalize_fit_bounds({}, mode="both", fit_source="phoenix")
+    assert "distance_kpc" not in normalize_fit_bounds({}, mode="both", fit_source="phoenix")
 
 
 def test_worker_keeps_native_sampling_and_rejects_normalized(phoenix_case, monkeypatch):
@@ -170,7 +170,7 @@ def test_photometry_fit_and_cancel(phoenix_case):
     widths = np.full(5, 100.0)
     observed = {
         "wavelength": centers.tolist(), "band_width": widths.tolist(),
-        "flux": (_sample_model_on_observed_grid(wave, flux, centers, widths) * 2e-20).tolist(),
+        "flux": (sample_model_on_observed_grid(wave, flux, centers, widths) * 2e-20).tolist(),
         "flux_mode": "absolute", "observation_type": "photometry",
     }
     candidates = discover(root, observed=observed)[0]
