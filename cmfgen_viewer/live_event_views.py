@@ -7,7 +7,7 @@ from flask import Response, abort, current_app, request, stream_with_context
 
 from .model_runtime import inspect_workflow_runtime
 from .model_runtime_views import resolve_runtime_target
-from .process_monitor import snapshot_native_processes
+from .model.process_monitor import snapshot_native_processes
 from .task_views import background_tasks_payload
 from .view_common import bp
 

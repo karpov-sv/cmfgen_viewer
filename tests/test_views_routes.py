@@ -8,7 +8,7 @@ from urllib.parse import parse_qs, urlparse
 import pytest
 
 from cmfgen_viewer.app import create_app
-from cmfgen_viewer.model_summary import SUMMARY_COLUMNS, summary_from_payload
+from cmfgen_viewer.model.summary import SUMMARY_COLUMNS, summary_from_payload
 from cmfgen_viewer.observed_spectrum import (
     list_upload_manifests,
     read_upload_manifest,

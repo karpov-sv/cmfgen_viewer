@@ -4,7 +4,7 @@ from pathlib import Path
 import pytest
 
 from cmfgen_viewer import model_workflow
-from cmfgen_viewer.recovery_files import RECOVERY_FILE_LIMIT, compact_recovery, copy_recovery, retire_recovery
+from cmfgen_viewer.model.recovery_files import RECOVERY_FILE_LIMIT, compact_recovery, copy_recovery, retire_recovery
 from cmfgen_viewer.model_workflow import cleanup_lte_workspace, promote_lte_hydro_results, ModelWorkflowError
 from cmfgen_viewer.runner import run_plan
 from test_runner import workspace, SUCCESS

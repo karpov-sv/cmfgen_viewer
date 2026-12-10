@@ -4,10 +4,11 @@ from pathlib import Path
 
 import pytest
 
-from cmfgen_viewer import model_activity, model_full_cleanup
+from cmfgen_viewer.model import activity as model_activity
+from cmfgen_viewer import model_full_cleanup
 from cmfgen_viewer.model_cli import main
 from cmfgen_viewer.model_full_cleanup import build_full_cleanup_plan, run_full_cleanup, FullCleanupError
-from cmfgen_viewer.model_editor import MODEL_INPUT_MODIFIED_MARKER
+from cmfgen_viewer.model.editor import MODEL_INPUT_MODIFIED_MARKER
 from cmfgen_viewer.detached_jobs import JOB_DIR
 from test_model_cli import solution, isolated_config
 

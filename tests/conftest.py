@@ -29,5 +29,5 @@ def _stub_host_process_scan(request, monkeypatch):
     so a runner that ever blocks on its own child process is still caught.
     """
     if request.node.get_closest_marker("stub_process_scan") and not request.node.get_closest_marker("real_process_scan"):
-        from cmfgen_viewer import model_activity
+        from cmfgen_viewer.model import activity as model_activity
         monkeypatch.setattr(model_activity, "scan_model_processes", lambda *args, **kwargs: ([], []))

@@ -1,7 +1,7 @@
 import json
 
-from cmfgen_viewer.correction_history import correction_history
-from cmfgen_viewer.model_convergence import inspect_model_convergence, parse_iteration_records
+from cmfgen_viewer.model.correction_history import correction_history
+from cmfgen_viewer.model.convergence import inspect_model_convergence, parse_iteration_records
 
 
 def run(day, rows):
@@ -78,7 +78,7 @@ def test_symlinks_and_malformed_records_are_not_followed(tmp_path):
 
 
 def test_history_is_bounded_and_optional(tmp_path,monkeypatch):
-    import cmfgen_viewer.correction_history as module
+    import cmfgen_viewer.model.correction_history as module
     assert correction_history(tmp_path)['data']==[]
     archive(tmp_path,'20260101T000000Z-aaaaaaaa',run(1,[(1,20),(2,10)]))
     monkeypatch.setattr(module,'MAX_BYTES',10)

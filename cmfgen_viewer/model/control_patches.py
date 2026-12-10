@@ -3,7 +3,7 @@
 import os
 
 from .control_files import control_occurrences
-from .core.errors import RunnerError
+from ..core.errors import RunnerError
 
 
 def _value(rows, key):

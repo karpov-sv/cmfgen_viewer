@@ -2,8 +2,8 @@ from types import SimpleNamespace
 
 import pytest
 
-from cmfgen_viewer import process_monitor as monitor
-from cmfgen_viewer.model_activity import inspect_model_activity, model_mutation_guard
+from cmfgen_viewer.model import process_monitor as monitor
+from cmfgen_viewer.model.activity import inspect_model_activity, model_mutation_guard
 from cmfgen_viewer.model_runtime import inspect_workflow_runtime
 
 

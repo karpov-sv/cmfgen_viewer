@@ -2,7 +2,7 @@ import os
 
 import pytest
 
-from cmfgen_viewer.runner_restart import inspect_restart, read_pointer
+from cmfgen_viewer.model.checkpoint_state import inspect_restart, read_pointer
 
 
 RVTJ_CORE = "ND: 2\nRadius\n2 1\nVelocity\n20 10\nTemperature\n1 2\nElectron density\n1e10 2e10\n"

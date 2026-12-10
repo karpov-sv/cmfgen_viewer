@@ -7,7 +7,7 @@ import pytest
 
 from test_runner_auto import auto_workspace
 from test_main_recommendations import ordinary
-from cmfgen_viewer.pop_initialization import POP_MARKER, _source_grid, supports_pop
+from cmfgen_viewer.model.pop_initialization import POP_MARKER, _source_grid, supports_pop
 from cmfgen_viewer.runner import run_plan
 from cmfgen_viewer.runner_output import TerminalOutput
 from cmfgen_viewer.runner_recipe import build_run_plan
@@ -153,7 +153,7 @@ def test_pop_does_not_replace_existing_continuation(pop_workspace):
     assert [a['kind'] for a in result['actions']]==['fresh_jacobian']
     for name, content in saved.items():
         if name=='VADAT':
-            from cmfgen_viewer.runner_controls import patch_control_text
+            from cmfgen_viewer.model.control_patches import patch_control_text
             content=patch_control_text(content.decode(),{'COMP_BA':'T','N_FIX_BA':'0','FIX_BA':'0.0'}).encode()
         assert (model/name).read_bytes()==content
     assert 'fresh startup' in result['reason']
@@ -191,7 +191,7 @@ def test_pop_timeout_restores_controls_and_checkpoint(pop_workspace):
 
 
 def test_pop_validation_cannot_accept_generated_or_changed_source_files(pop_workspace):
-    from cmfgen_viewer.pop_initialization import pop_source_evidence
+    from cmfgen_viewer.model.pop_initialization import pop_source_evidence
     model, make=pop_workspace
     plan=ordinary(make('pop_good'))
     (model/'He2_IN').write_text(SOURCE+'\n')
@@ -219,7 +219,7 @@ def test_pop_temporary_plan_refuses_continuation_and_conflicting_methods(pop_wor
 
 
 def test_pop_accepts_different_source_and_target_depth_counts(pop_workspace):
-    from cmfgen_viewer.pop_initialization import pop_source_evidence
+    from cmfgen_viewer.model.pop_initialization import pop_source_evidence
     model, make=pop_workspace
     (model/'MODEL_SPEC').write_text((model/'MODEL_SPEC').read_text().replace('2 [ND]','4 [ND]').replace('3 [NP]','5 [NP]'))
     evidence=pop_source_evidence(model,ordinary(make('pop_good')))

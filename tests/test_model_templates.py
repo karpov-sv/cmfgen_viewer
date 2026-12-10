@@ -3,8 +3,8 @@ import shutil
 import pytest
 
 from cmfgen_viewer.app import create_app
-from cmfgen_viewer.model_staging import create_model_from_solution, plan_model_from_solution
-from cmfgen_viewer.model_templates import resolve_model_template
+from cmfgen_viewer.model.staging import create_model_from_solution, plan_model_from_solution
+from cmfgen_viewer.model.templates import resolve_model_template
 from cmfgen_viewer.runner_preparation import build_preparation_plan
 from cmfgen_viewer.runner import run_plan
 from test_model_staging import _write_solution

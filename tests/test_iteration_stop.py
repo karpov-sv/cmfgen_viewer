@@ -4,7 +4,7 @@ from pathlib import Path
 import pytest
 
 from cmfgen_viewer.runner import run_plan
-from cmfgen_viewer.runner_restart import read_pointer
+from cmfgen_viewer.model.checkpoint_state import read_pointer
 from cmfgen_viewer.detached_jobs import launch_job, snapshot_job, fingerprint, stop_after_iteration_job, cancel_job
 from cmfgen_viewer.app import create_app
 from test_runner_auto import auto_workspace

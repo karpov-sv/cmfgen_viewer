@@ -7,20 +7,24 @@ import os
 import sys
 from pathlib import Path
 
-from .model_activity import inspect_model_activity
-from .model_editor import ModelEditorError, resolve_model, load_model_parameter_file
-from .control_files import control_occurrences
-from .model_quick_editor import (QUICK_PARAMETER_FILES, load_quick_model_parameter_cards,
-    review_quick_model_parameter_edit, save_quick_model_parameter_edit)
-from .model_staging import ModelStagingError, plan_model_from_solution, create_model_from_solution
+from .model.activity import inspect_model_activity
+from .model.editor import ModelEditorError, resolve_model, load_model_parameter_file
+from .model.control_files import control_occurrences
+from .model.quick_editor import (
+    QUICK_PARAMETER_FILES,
+    load_quick_model_parameter_cards,
+    review_quick_model_parameter_edit,
+    save_quick_model_parameter_edit,
+)
+from .model.staging import ModelStagingError, plan_model_from_solution, create_model_from_solution
 from .model_workflow import ModelWorkflowError, cleanup_lte_workspace
-from .lte_cleanup import inspect_lte_cleanup
+from .model.lte_cleanup import inspect_lte_cleanup
 from .model_full_cleanup import build_full_cleanup_plan, run_full_cleanup
-from .model_reseed import build_reseed_plan, run_reseed_plan
+from .model.reseed import build_reseed_plan, run_reseed_plan
 from .runner import run_plan
 from .runner_cleanup import build_cleanup_plan
 from .runner_config import resolve_viewer_defaults
-from .structure_update import OPERATIONS, inspect_structure_update, build_structure_plan, apply_structure_plan
+from .model.structure_update import OPERATIONS, inspect_structure_update, build_structure_plan, apply_structure_plan
 
 
 class MaintenanceExecutionError(RuntimeError):

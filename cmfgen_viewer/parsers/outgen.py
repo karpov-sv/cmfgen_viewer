@@ -3,7 +3,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from ..formats.tokens import format_number
-from ..model_convergence import inspect_model_convergence
+from ..model.convergence import inspect_model_convergence
 
 
 def _record_value(record: dict[str, object], key: str, *, suffix: str = "") -> str:

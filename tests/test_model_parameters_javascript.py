@@ -100,7 +100,7 @@ assert.equal(fields.FIX_BA.value,'0.0');
 @pytest.mark.skipif(shutil.which('node') is None, reason='Node.js is required')
 def test_solver_notices_share_rules_and_update_without_changing_values():
     import json
-    from cmfgen_viewer.solver_notices import SOLVER_NOTICES
+    from cmfgen_viewer.model.solver_notices import SOLVER_NOTICES
     script=Path(__file__).resolve().parents[1]/'cmfgen_viewer/static/model_parameters.js'
     result=subprocess.run([shutil.which('node'),'-e',r'''
 const vm=require('node:vm'),fs=require('node:fs'),assert=require('node:assert/strict');

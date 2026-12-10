@@ -5,8 +5,8 @@ import math
 from pathlib import Path
 import re
 
-from .model_convergence import convergence_plots, parse_iteration_records, run_segments
-from .model_history import safe_path, HistoryError
+from .convergence import convergence_plots, parse_iteration_records, run_segments
+from .history import safe_path, HistoryError
 
 MAX_RUNS = 250
 MAX_BYTES = 64 * 1024 * 1024

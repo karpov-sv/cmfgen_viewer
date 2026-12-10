@@ -9,11 +9,11 @@ import shutil
 import tempfile
 from threading import Lock
 
-from .core.workflow_permissions import copy_readable, make_readable, mkdir_readable, readable_mode
-from .core.paths import resolve_path
-from .model_detection import is_model_directory
-from .model_activity import model_mutation_guard, model_read_guard
-from .model_templates import resolve_model_template
+from ..core.workflow_permissions import copy_readable, make_readable, mkdir_readable, readable_mode
+from ..core.paths import resolve_path
+from .detection import is_model_directory
+from .activity import model_mutation_guard, model_read_guard
+from .templates import resolve_model_template
 
 
 MODEL_CREATE_REQUIRED_FILES = ("IN_ITS", "VADAT", "MODEL_SPEC", "GAMMAS")

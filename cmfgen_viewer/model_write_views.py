@@ -10,12 +10,12 @@ from flask import abort, current_app, redirect, render_template, request
 from itsdangerous import BadSignature, URLSafeTimedSerializer
 
 from .model_full_cleanup import FullCleanupError, build_full_cleanup_plan, run_full_cleanup
-from .model_reseed import build_reseed_plan, run_reseed_plan
+from .model.reseed import build_reseed_plan, run_reseed_plan
 
 from .browser import make_breadcrumb
 from .core.paths import resolve_path
-from .model_detection import is_model_directory
-from .model_staging import (
+from .model.detection import is_model_directory
+from .model.staging import (
     ModelStagingError,
     cleanup_model_directory,
     create_model_from_solution,

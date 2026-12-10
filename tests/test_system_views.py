@@ -8,7 +8,7 @@ from cmfgen_viewer.cache_jobs import (
     cache_maintenance_job_create,
     run_cache_maintenance_job,
 )
-from cmfgen_viewer.model_summary import summary_from_payload
+from cmfgen_viewer.model.summary import summary_from_payload
 from cmfgen_viewer.summary_cache import (
     inspect_model_summary_cache,
     list_model_summary_namespaces,

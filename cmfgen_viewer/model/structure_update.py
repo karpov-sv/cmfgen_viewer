@@ -14,10 +14,10 @@ import termios
 import uuid
 
 from .control_files import control_occurrences
-from .formats.tokens import parse_float_token
-from .model_activity import model_mutation_guard
-from .model_staging import MODEL_WRITE_LOCK
-from .core.workflow_permissions import mkdir_readable, open_readable
+from ..formats.tokens import parse_float_token
+from .activity import model_mutation_guard
+from .staging import MODEL_WRITE_LOCK
+from ..core.workflow_permissions import mkdir_readable, open_readable
 
 STATE_FILE = '.cmfgen-structure-update.json'
 MODIFIED_FILE = '.cmfgen-viewer-input-modified.json'
@@ -89,7 +89,7 @@ def _read_state(model):
 
 
 def _write_state(model, state):
-    from .model_editor import atomic_replace
+    from .editor import atomic_replace
     atomic_replace(model / STATE_FILE, (json.dumps(state, indent=2) + '\n').encode(), mode=0o644)
 
 
@@ -438,7 +438,7 @@ def build_structure_plan(model, *, cmfgen_root=None, velocity_type=2, connection
 
 
 def apply_structure_plan(model, plan):
-    from .model_editor import atomic_replace, write_modified_marker
+    from .editor import atomic_replace, write_modified_marker
     model = Path(model)
     if (not isinstance(plan, dict) or plan.get('version') != 1 or
             not isinstance(plan.get('replacements'), dict) or

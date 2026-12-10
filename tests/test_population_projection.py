@@ -6,7 +6,7 @@ from dataclasses import replace
 import numpy as np
 import pytest
 
-from cmfgen_viewer.checkpoint_health import RECORD_BYTES, read_words
+from cmfgen_viewer.model.checkpoint_health import RECORD_BYTES, read_words
 from cmfgen_viewer.checkpoint_physics import checkpoint_physics, compare_physics
 from cmfgen_viewer.population_projection import apply_projection, propose_projection, projected_raw_requests
 from cmfgen_viewer.population_projection import localized_population_projection
@@ -108,7 +108,7 @@ def test_selected_state_inspection_streams_history_beyond_old_512mib_limit(proje
 
 
 def test_recovery_history_still_has_a_finite_size_bound(projection_model):
-    from cmfgen_viewer.checkpoint_health import MAX_RECOVERY_CHECKPOINT_BYTES
+    from cmfgen_viewer.model.checkpoint_health import MAX_RECOVERY_CHECKPOINT_BYTES
     with (projection_model/'SCRTEMP').open('r+b') as stream:
         stream.truncate(MAX_RECOVERY_CHECKPOINT_BYTES+RECORD_BYTES)
     with pytest.raises(RunnerError, match='2 GiB'):

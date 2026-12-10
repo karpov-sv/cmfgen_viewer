@@ -274,8 +274,8 @@ def population_guard(ctx):
     if ctx.native_plan.get('restart', {}).get('mode') != 'continuation':
         raise Declined('MAX_CHNG recovery never promotes a failed fresh initialization')
     from .checkpoint_physics import checkpoint_physics, compare_physics
-    from .runner_restart import inspect_restart
-    from .model_convergence import parse_iteration_records
+    from .model.checkpoint_state import inspect_restart
+    from .model.convergence import parse_iteration_records
     records = parse_iteration_records(ctx.log)
     start = ctx.native_plan['restart']['pointer']['iterations']
     end = inspect_restart(ctx.model).get('pointer') or {}
@@ -308,7 +308,7 @@ def ng_cadence(ctx):
         return None
     # This is specifically the native *first* Ng delay. Existing LAST_NG uses
     # an absolute interval and does not need this process-start workaround.
-    from .runner_restart import inspect_restart
+    from .model.checkpoint_state import inspect_restart
     pointer = inspect_restart(ctx.model).get('pointer') or {}
     if pointer.get('last_ng') != -1000:
         return None

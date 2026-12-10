@@ -9,7 +9,7 @@ import math
 from .auto_diagnostics import control_value, number, recent_population_cycle
 from .auto_hydro import guard_measurements, structure_fixed
 from .auto_recovery import repaired_runtime
-from .control_files import control_occurrences
+from .model.control_files import control_occurrences
 from .core.errors import RunnerError
 
 

@@ -12,7 +12,7 @@ from cmfgen_viewer import radiation_cache
 from cmfgen_viewer.auto_diagnostics import control_value
 from cmfgen_viewer.auto_hydro import capture_controls, native_updates
 from cmfgen_viewer.auto_policies import Context, choose
-from cmfgen_viewer.recovery_files import compact_recovery
+from cmfgen_viewer.model.recovery_files import compact_recovery
 from cmfgen_viewer.runner import run_plan
 from cmfgen_viewer.runner_auto import _action
 from cmfgen_viewer.core.errors import RunnerError

@@ -48,9 +48,9 @@ def opacity_lte_seed(ctx):
     from .auto_diagnostics import control_value
     from .auto_hydro import guard_measurements, structure_fixed
     from .auto_recovery import repaired_runtime, bootstrap_check, population_full_check
-    from .model_initialization import opacity_lte_seed_controls
-    from .pop_initialization import POP_MARKER
-    from .model_convergence import parse_iteration_records
+    from .model.initialization import opacity_lte_seed_controls
+    from .model.pop_initialization import POP_MARKER
+    from .model.convergence import parse_iteration_records
     codes = {f.get('code') for p in ctx.native_result.get('passes', [])
              for f in p.get('diagnostic_findings', []) if f.get('severity') == 'error'}
     repaired_floor = any(a.get('policy_id') == 'source_opacity' for a in ctx.actions)
@@ -89,7 +89,7 @@ def opacity_lte_seed(ctx):
     measured = guard_measurements(ctx.model, ctx.before, require_positive=False)
     if measured['luminosity_min'] >= 0:
         return None  # A moderate positive deficit belongs to startup hydro.
-    from .lte_structure_seed import lte_structure_source
+    from .model.lte_structure_seed import lte_structure_source
     structure = None
     if has_structure:
         try:

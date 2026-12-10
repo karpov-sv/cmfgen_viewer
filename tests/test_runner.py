@@ -908,7 +908,7 @@ def test_missing_scripts_use_packaged_atomic_data_declarations(workspace):
 
 @pytest.mark.parametrize("fallback_target", ["test.dat", "other.dat"])
 def test_legacy_atomicnew_link_takes_precedence_over_packaged_fallback(workspace, monkeypatch, fallback_target):
-    from cmfgen_viewer import model_templates
+    from cmfgen_viewer.model import templates as model_templates
 
     model, make_plan = workspace
     (model / "batch.sh").write_text(

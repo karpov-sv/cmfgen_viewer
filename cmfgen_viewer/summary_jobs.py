@@ -10,8 +10,8 @@ from dataclasses import replace
 
 from .core.paths import resolve_path
 from .core.job_store import JobStore
-from .model_metadata import read_model
-from .model_summary import summary_from_model, summary_from_payload, summary_table_row
+from .model.metadata import read_model
+from .model.summary import summary_from_model, summary_from_payload, summary_table_row
 from .summary_cache import connect_summary_db, upsert_model_summary_row
 
 SUMMARY_JOB_KIND = "bulk-summary"

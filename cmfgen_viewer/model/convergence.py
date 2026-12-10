@@ -7,7 +7,7 @@ import math
 from pathlib import Path
 import re
 
-from .formats.tokens import format_number, parse_float_token, parse_numeric_tokens
+from ..formats.tokens import format_number, parse_float_token, parse_numeric_tokens
 
 
 MAX_OUTGEN_BYTES = 32 * 1024 * 1024
@@ -673,7 +673,7 @@ def inspect_model_convergence(
     started_epoch = parse_run_started_epoch(started_at)
     requested = _requested_iterations(model_dir)
     correction = correction_summary(model_dir, started_epoch)
-    from .model_quality import inspect_quality
+    from .quality import inspect_quality
 
     quality = inspect_quality(model_dir, records, run_text, started_epoch, requested, correction)
     return {

@@ -10,7 +10,7 @@ import math
 from pathlib import Path
 import re
 
-from .control_files import control_occurrences
+from .model.control_files import control_occurrences
 from .formats.tokens import parse_float_token
 
 

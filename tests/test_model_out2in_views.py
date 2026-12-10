@@ -4,7 +4,7 @@ import re
 import pytest
 
 from cmfgen_viewer.app import create_app
-from cmfgen_viewer import model_activity
+from cmfgen_viewer.model import activity as model_activity
 from test_model_cli import solution, isolated_config
 from test_model_staging import _write_solution
 

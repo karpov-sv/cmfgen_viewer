@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 
 from cmfgen_viewer.app import create_app
-from cmfgen_viewer.model_summary import ModelSummary
+from cmfgen_viewer.model.summary import ModelSummary
 from cmfgen_viewer.summary_cache import upsert_model_summary
 
 

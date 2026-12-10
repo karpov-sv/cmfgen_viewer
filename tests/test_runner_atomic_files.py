@@ -5,8 +5,8 @@ from pathlib import Path
 
 import pytest
 
-from cmfgen_viewer.history_inputs import preview_inputs
-from cmfgen_viewer.model_history import HistoryError
+from cmfgen_viewer.model.history_inputs import preview_inputs
+from cmfgen_viewer.model.history import HistoryError
 from cmfgen_viewer.runner import run_plan
 from cmfgen_viewer.core.errors import RunnerError
 from test_runner import workspace, SUCCESS, RVTJ_CORE

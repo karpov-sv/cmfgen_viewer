@@ -5,9 +5,10 @@ from pathlib import Path
 
 import pytest
 
-from cmfgen_viewer import lte_cleanup, model_activity, model_workflow
+from cmfgen_viewer.model import lte_cleanup, activity as model_activity
+from cmfgen_viewer import model_workflow
 from cmfgen_viewer.app import create_app
-from cmfgen_viewer.lte_cleanup import LteCleanupError, archive_lte_temporaries, inspect_lte_cleanup
+from cmfgen_viewer.model.lte_cleanup import LteCleanupError, archive_lte_temporaries, inspect_lte_cleanup
 from cmfgen_viewer.model_workflow import ModelWorkflowError, cleanup_lte_workspace, promote_lte_hydro_results
 from cmfgen_viewer.runner import run_plan
 from cmfgen_viewer.runner_promotion import build_promotion_plan

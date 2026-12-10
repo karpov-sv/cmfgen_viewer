@@ -11,8 +11,8 @@ import re
 import shlex
 
 from .core.paths import resolve_path
-from .model_detection import is_model_directory
-from .control_files import control_occurrences
+from .model.detection import is_model_directory
+from .model.control_files import control_occurrences
 from .workflow_preflight import STAGE_INPUTS, inspect_stage_preflight
 
 

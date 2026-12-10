@@ -8,7 +8,7 @@ from test_runner_auto import auto_workspace
 from test_population_projection import projection_model, _pops
 from cmfgen_viewer import auto_policies as policies
 from cmfgen_viewer.checkpoint_physics import checkpoint_physics
-from cmfgen_viewer.checkpoint_health import RECORD_BYTES
+from cmfgen_viewer.model.checkpoint_health import RECORD_BYTES
 from cmfgen_viewer.population_projection import propose_projection
 from cmfgen_viewer.runner import run_plan
 
@@ -213,7 +213,7 @@ def test_cancel_after_projection_rolls_back_the_entire_provisional_action(projec
 
 @pytest.mark.parametrize('cancel', [False, True])
 def test_failure_or_cancel_after_settling_restores_the_original_spike(projection_workspace, cancel):
-    from cmfgen_viewer.runner_restart import inspect_restart
+    from cmfgen_viewer.model.checkpoint_state import inspect_restart
     model, plan = projection_workspace
     _set_contrast(model, 81.5)
     if not cancel:

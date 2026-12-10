@@ -5,7 +5,7 @@ import math
 from pathlib import Path
 import re
 
-from .formats.tokens import parse_float_token
+from ..formats.tokens import parse_float_token
 
 
 @lru_cache(maxsize=16)
@@ -42,7 +42,7 @@ def _boundary_bands(path: str, mtime_ns: int, size: int) -> dict[str, tuple[floa
 
 def inspect_quality(model_dir, records, run_text, started_epoch, requested, correction):
     # These helpers also govern the existing convergence overview's freshness rules.
-    from .model_convergence import file_current_for_run, finite_float, read_text_tail
+    from .convergence import file_current_for_run, finite_float, read_text_tail
 
     checks = []
 
@@ -110,7 +110,7 @@ def inspect_quality(model_dir, records, run_text, started_epoch, requested, corr
 
     link = model_dir / "CORRECTION_LINK"
     if link.is_file():
-        from .formats.correction_link import read_correction_link
+        from ..formats.correction_link import read_correction_link
 
         if not file_current_for_run(link, started_epoch):
             add("correction_drivers", "Species driving solver corrections", "unknown",

@@ -5,9 +5,9 @@ from pathlib import Path
 
 import pytest
 
-from cmfgen_viewer import model_activity
+from cmfgen_viewer.model import activity as model_activity
 
-from cmfgen_viewer.model_editor import (
+from cmfgen_viewer.model.editor import (
     ConcurrentModelEditError,
     MODEL_EDITOR_BACKUP_DIR,
     MODEL_INPUT_MODIFIED_MARKER,
@@ -20,7 +20,7 @@ from cmfgen_viewer.model_editor import (
     review_model_parameter_edit,
     save_model_parameter_edit,
 )
-from cmfgen_viewer.model_quick_editor import (
+from cmfgen_viewer.model.quick_editor import (
     load_quick_model_parameter_cards,
     review_quick_model_parameter_edit,
     save_quick_model_parameter_edit,

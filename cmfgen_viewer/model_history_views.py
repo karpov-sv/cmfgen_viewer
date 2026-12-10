@@ -3,11 +3,17 @@ from flask import abort, current_app, redirect, render_template, request
 from itsdangerous import BadSignature, URLSafeTimedSerializer
 
 from .browser import make_breadcrumb
-from .model_editor import resolve_model, ModelEditorError
-from .model_history import (HistoryError, list_archives, archive_files, load_archived_control,
-                            preview_housekeeping, apply_housekeeping)
-from .history_inputs import preview_inputs, apply_inputs
-from .model_activity import inspect_model_activity
+from .model.editor import resolve_model, ModelEditorError
+from .model.history import (
+    HistoryError,
+    list_archives,
+    archive_files,
+    load_archived_control,
+    preview_housekeeping,
+    apply_housekeeping,
+)
+from .model.history_inputs import preview_inputs, apply_inputs
+from .model.activity import inspect_model_activity
 from .view_common import bp, viewer_config, notification_url
 
 

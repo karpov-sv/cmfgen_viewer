@@ -8,13 +8,13 @@ import math
 import re
 
 from .auto_diagnostics import control_value, number
-from .control_files import control_occurrences
-from .model_convergence import parse_iteration_records
+from .model.control_files import control_occurrences
+from .model.convergence import parse_iteration_records
 from .native_diagnostics import latest_main_log
 from .formats.tokens import parse_float_token
 from .core.errors import RunnerError
 from .core.file_snapshot import snapshot
-from .runner_validation import validate_rvsig_structure
+from .model.validation import validate_rvsig_structure
 
 COUPLED_CONTROLS = ('VADAT', 'RVSIG_COL', 'HYDRO_DEFAULTS')
 NATIVE_CONTROLS = (*COUPLED_CONTROLS, 'IN_ITS', 'ADJUST_R_DEFAULTS', 'IT_SPECIFIER')
@@ -332,7 +332,7 @@ def structure_fixed(model):
 
 def startup_hydro_evidence(model, native, result, before):
     """Bstar3512: copied zero-revision schedule blocks a positive POP startup."""
-    from .pop_initialization import POP_MARKER
+    from .model.pop_initialization import POP_MARKER
     from .checkpoint_physics import checkpoint_physics
     from .auto_recovery import repaired_runtime
     from .runner import read_tail

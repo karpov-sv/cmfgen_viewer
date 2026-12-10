@@ -13,7 +13,7 @@ from . import auto_policies as policies
 from .auto_diagnostics import assess, convergence_status
 from .auto_hydro import revisions
 from .core.file_snapshot import snapshot
-from .recovery_files import INPUT_FILES
+from .model.recovery_files import INPUT_FILES
 
 EVIDENCE_FILES = ('OUTGEN', 'CORRECTION_SUM', 'RVTJ', 'OBSFLUX', 'MEANOPAC', 'MOM_J_ERRORS')
 CONTROLS = ('VADAT', 'MODEL_SPEC', 'ADJUST_CORRECTIONS', 'RVSIG_COL', 'HYDRO_DEFAULTS')

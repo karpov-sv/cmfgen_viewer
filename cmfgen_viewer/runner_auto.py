@@ -14,15 +14,15 @@ import uuid
 from .auto_diagnostics import assess, number, control_value
 from .auto_hydro import NATIVE_CONTROLS, capture_controls, enabled, native_updates, revisions
 from . import auto_policies as policies
-from .control_files import NATIVE_VADAT_KEY_SPELLINGS, control_occurrences
-from .model_activity import model_mutation_guard, model_run_reservation
+from .model.control_files import NATIVE_VADAT_KEY_SPELLINGS, control_occurrences
+from .model.activity import model_mutation_guard, model_run_reservation
 from .native_diagnostics import latest_main_log
-from .recovery_files import retire_recovery
-from .runner_controls import patch_control_text
+from .model.recovery_files import retire_recovery
+from .model.control_patches import patch_control_text
 from .core.errors import RunnerError
 from .core.file_snapshot import snapshot
 from .runner_recipe import build_run_plan
-from .runner_restart import RESTART_FILES, read_pointer
+from .model.checkpoint_state import RESTART_FILES, read_pointer
 from .core.workflow_permissions import copy_readable, mkdir_readable, open_readable
 
 RECOVERY_NAMES = (*RESTART_FILES, *NATIVE_CONTROLS, 'ADJUST_CORRECTIONS', 'MODEL', 'RVTJ', 'MOD_SUM',

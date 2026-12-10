@@ -7,11 +7,11 @@ import shutil
 import stat
 import uuid
 
-from .model_activity import inspect_model_activity, model_mutation_guard
-from .model_staging import MODEL_WRITE_LOCK
+from .activity import inspect_model_activity, model_mutation_guard
+from .staging import MODEL_WRITE_LOCK
 from .recovery_files import compact_recovery
-from .runner_restart import RESTART_FILES
-from .core.workflow_permissions import copy_working_file, make_readable, mkdir_readable, open_readable
+from .checkpoint_state import RESTART_FILES
+from ..core.workflow_permissions import copy_working_file, make_readable, mkdir_readable, open_readable
 
 
 def _signature(path, *, required=False):

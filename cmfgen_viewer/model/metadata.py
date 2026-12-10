@@ -7,8 +7,8 @@ from functools import lru_cache
 from pathlib import Path
 
 from .control_files import tokenize_control
-from .formats.tokens import format_number, parse_float_token
-from .formats.mod_sum import read_mod_sum
+from ..formats.tokens import format_number, parse_float_token
+from ..formats.mod_sum import read_mod_sum
 
 # Display limits for model metadata summaries.
 MAX_MODEL_TIME_LINES = 4

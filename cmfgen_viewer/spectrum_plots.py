@@ -5,7 +5,7 @@ from __future__ import annotations
 import math
 import re
 
-from .model_metadata import as_text
+from .model.metadata import as_text
 from .core.plot_data import downsample_xy
 from .formats.tokens import format_number
 from .spectrum_constants import (

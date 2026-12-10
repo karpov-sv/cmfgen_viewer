@@ -7,7 +7,7 @@ import re
 
 from .control_files import control_occurrences as _keyword_occurrences
 from .control_files import NATIVE_VADAT_KEY_SPELLINGS
-from .model_editor import (
+from .editor import (
     ConcurrentModelEditError,
     ModelEditorError,
     list_model_parameter_files,
@@ -15,8 +15,8 @@ from .model_editor import (
     review_model_parameter_edit,
     save_model_parameter_edit,
 )
-from .formats.tokens import parse_float_token
-from .model_initialization import lte_initialization_controls
+from ..formats.tokens import parse_float_token
+from .initialization import lte_initialization_controls
 from .solver_notices import solver_settings_notices
 
 QUICK_PARAMETER_FILES = ("VADAT", "IN_ITS", "ADJUST_CORRECTIONS")

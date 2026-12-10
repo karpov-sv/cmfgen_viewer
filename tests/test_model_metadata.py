@@ -1,4 +1,4 @@
-from cmfgen_viewer.model_metadata import read_model
+from cmfgen_viewer.model.metadata import read_model
 from cmfgen_viewer.formats.mod_sum import read_mod_sum
 from cmfgen_viewer.parsers.mod_sum import parse_mod_sum
 

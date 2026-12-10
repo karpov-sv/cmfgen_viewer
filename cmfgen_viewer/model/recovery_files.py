@@ -6,7 +6,7 @@ from pathlib import Path
 import stat
 import tempfile
 
-from .core.workflow_permissions import copy_readable, make_readable
+from ..core.workflow_permissions import copy_readable, make_readable
 
 RECOVERY_FILE_LIMIT = 2 * 1024 * 1024
 DIAGNOSTIC_FILES = {'OUTGEN', 'OUTLTE', 'OUT_FLUX', 'WIND_HYD', 'WARNINGS',

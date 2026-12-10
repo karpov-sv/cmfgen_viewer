@@ -5,11 +5,11 @@ from .native_version import output_revision
 from pathlib import Path
 import re
 
-from .control_files import control_occurrences
-from .model_activity import inspect_model_activity
+from .model.control_files import control_occurrences
+from .model.activity import inspect_model_activity
 from .model_run_diagnostics import diagnose_main_run
 from .core.errors import RunnerError
-from .runner_restart import inspect_restart
+from .model.checkpoint_state import inspect_restart
 
 
 def _latest_native_run(model, warnings):

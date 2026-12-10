@@ -9,16 +9,15 @@ from collections import deque
 import math
 import re
 
-from .control_files import control_occurrences
-from .model_convergence import (ITERATION_RE, SOLVER_CHANGE_RE,
-                               parse_iteration_records, correction_summary)
-from .model_quality import inspect_quality
+from .model.control_files import control_occurrences
+from .model.convergence import ITERATION_RE, SOLVER_CHANGE_RE, parse_iteration_records, correction_summary
+from .model.quality import inspect_quality
 from .native_diagnostics import latest_main_log
 from .formats.tokens import parse_float_token
 from .core.errors import RunnerError
 from .core.file_snapshot import snapshot
-from .runner_restart import inspect_restart
-from .runner_validation import validate_rvtj_core
+from .model.checkpoint_state import inspect_restart
+from .model.validation import validate_rvtj_core
 
 
 def control_value(model, filename, key, default=None, *, exact_key=False):
@@ -546,8 +545,8 @@ def recovery_action(run):
 
 def assess_existing(model):
     """Timestamp-screened historical evidence, never invocation/acceptance proof."""
-    from .model_convergence import read_limited_tail, run_segments, parse_run_started_epoch
-    from .model_editor import model_inputs_modified_since_solution
+    from .model.convergence import read_limited_tail, run_segments, parse_run_started_epoch
+    from .model.editor import model_inputs_modified_since_solution
     from .auto_hydro import revisions
     text, _ = read_limited_tail(model/'OUTGEN', 32 * 1024**2)
     runs = run_segments(text)

@@ -10,14 +10,17 @@ import shutil
 import stat
 import uuid
 
-from .model_editor import (
-    EDITABLE_MODEL_FILES, MODEL_EDITOR_BACKUP_DIR, MODEL_PARAMETER_MAX_BYTES,
-    ModelEditorError, decode_editable_text,
+from .editor import (
+    EDITABLE_MODEL_FILES,
+    MODEL_EDITOR_BACKUP_DIR,
+    MODEL_PARAMETER_MAX_BYTES,
+    ModelEditorError,
+    decode_editable_text,
 )
-from .model_activity import model_mutation_guard
-from .model_staging import MODEL_WRITE_LOCK
+from .activity import model_mutation_guard
+from .staging import MODEL_WRITE_LOCK
 from .recovery_files import compact_recovery, RECOVERY_FILE_LIMIT, retention_action
-from .core.workflow_permissions import open_readable
+from ..core.workflow_permissions import open_readable
 
 RUNS = '.cmfgen-runs'
 BACKUPS = MODEL_EDITOR_BACKUP_DIR

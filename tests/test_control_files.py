@@ -1,5 +1,5 @@
-from cmfgen_viewer.control_files import control_occurrences, tokenize_control
-from cmfgen_viewer.model_editor import control_file_warnings
+from cmfgen_viewer.model.control_files import control_occurrences, tokenize_control
+from cmfgen_viewer.model.editor import control_file_warnings
 
 
 def test_control_tokens_preserve_source_spans_and_normalize_keys():

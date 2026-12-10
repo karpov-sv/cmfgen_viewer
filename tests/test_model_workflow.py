@@ -6,10 +6,11 @@ from pathlib import Path
 
 import pytest
 
-from cmfgen_viewer import model_activity, model_workflow
+from cmfgen_viewer.model import activity as model_activity
+from cmfgen_viewer import model_workflow
 
 from cmfgen_viewer.app import create_app
-from cmfgen_viewer.model_editor import MODEL_INPUT_MODIFIED_MARKER
+from cmfgen_viewer.model.editor import MODEL_INPUT_MODIFIED_MARKER
 from cmfgen_viewer.model_workflow import (
     ModelWorkflowError,
     align_hydro_parameters,
@@ -851,7 +852,7 @@ def test_promotion_creates_writable_products_from_readonly_outputs(tmp_path):
 
 
 def test_failed_promotion_preserves_readonly_original_modes_on_rollback(tmp_path,monkeypatch):
-    from cmfgen_viewer.model_editor import ModelEditorError
+    from cmfgen_viewer.model.editor import ModelEditorError
     model=_write_model(tmp_path);_write_templates(tmp_path)
     prepare_lte_hydro_workspace(str(tmp_path),model_relpath='model_a')
     _make_outputs_fresh(model)
@@ -870,7 +871,7 @@ def test_status_view_walks_host_processes_once(tmp_path, monkeypatch):
     _write_templates(tmp_path)
     prepare_lte_hydro_workspace(str(tmp_path), model_relpath="model_a")
     _make_outputs_fresh(model)
-    from cmfgen_viewer import process_monitor
+    from cmfgen_viewer.model import process_monitor
     walks = []
     monkeypatch.setattr(process_monitor.psutil, "process_iter", lambda *a, **k: walks.append(1) or iter(()))
     inspect_lte_hydro_workflow(str(tmp_path), model_relpath="model_a")

@@ -11,12 +11,12 @@ import tempfile
 from datetime import datetime, timezone
 from pathlib import Path
 
-from .core.workflow_permissions import mkdir_readable, open_readable
-from .core.paths import resolve_path
-from .model_detection import is_model_directory
+from ..core.workflow_permissions import mkdir_readable, open_readable
+from ..core.paths import resolve_path
+from .detection import is_model_directory
 from .control_files import tokenize_control
-from .model_staging import MODEL_WRITE_LOCK
-from .model_activity import model_mutation_guard
+from .staging import MODEL_WRITE_LOCK
+from .activity import model_mutation_guard
 
 MODEL_PARAMETER_MAX_BYTES = 512 * 1024
 MODEL_INPUT_MODIFIED_MARKER = ".cmfgen-viewer-input-modified.json"

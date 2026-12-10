@@ -9,7 +9,7 @@ from urllib.parse import urlencode
 from flask import Blueprint, current_app, flash, redirect, url_for
 
 from .core.paths import resolve_path
-from .model_detection import is_model_context_path
+from .model.detection import is_model_context_path
 from .core.job_store import JobStore
 from .observed_spectrum import (
     is_valid_upload_token,

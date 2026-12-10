@@ -4,8 +4,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from .model_activity import inspect_model_activity
-from .model_staging import ModelStagingError, plan_model_cleanup
+from .model.activity import inspect_model_activity
+from .model.staging import ModelStagingError, plan_model_cleanup
 from .core.errors import RunnerError
 
 

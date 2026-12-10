@@ -1,7 +1,7 @@
 """Contextual solver review hints are explicit, finite and read-only."""
 import pytest
 
-from cmfgen_viewer.solver_notices import solver_settings_notices
+from cmfgen_viewer.model.solver_notices import solver_settings_notices
 
 
 @pytest.mark.parametrize('filename,text,active', [

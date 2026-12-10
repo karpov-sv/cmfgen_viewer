@@ -5,7 +5,7 @@ from __future__ import annotations
 import math
 
 from .grid_config import NPZ_GRID_FIT_SOURCES, normalize_grid_fit_source
-from .model_summary import parse_summary_float
+from .model.summary import parse_summary_float
 from .formats.tokens import format_number
 from .spectrum_constants import (
     ABSOLUTE_FIT_BOUNDS,

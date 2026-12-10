@@ -5,8 +5,8 @@ import os
 from pathlib import Path
 import stat
 
-from .model_staging import MODEL_CLEANUP_FILES, MODEL_CLEANUP_PATTERNS, human_size
-from .core.workflow_permissions import make_readable, mkdir_readable
+from .staging import MODEL_CLEANUP_FILES, MODEL_CLEANUP_PATTERNS, human_size
+from ..core.workflow_permissions import make_readable, mkdir_readable
 
 
 class LteCleanupError(ValueError):

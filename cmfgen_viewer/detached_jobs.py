@@ -16,7 +16,7 @@ import uuid
 import psutil
 
 from .core.workflow_permissions import make_readable, mkdir_readable, open_readable
-from .model_activity import model_mutation_guard, RUN_LOCK_NAME, fcntl, validate_lock_inode
+from .model.activity import model_mutation_guard, RUN_LOCK_NAME, fcntl, validate_lock_inode
 from .core.errors import RunnerError
 from .core.locations import CHECKOUT_ROOT
 
@@ -126,7 +126,7 @@ def snapshot_job(base, job_id, *, include_result=True):
             elif time.time() - request["created_epoch"] < 15 and not identity:
                 status = "starting"
             else:
-                from .process_monitor import scan_model_processes
+                from .model.process_monitor import scan_model_processes
                 native, uncertainties = scan_model_processes(model, recursive=True)
                 status = "orphaned" if native else "unknown" if uncertainties else "interrupted"
         except RunnerError:

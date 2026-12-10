@@ -4,7 +4,7 @@ import os
 import sqlite3
 from pathlib import Path
 
-from cmfgen_viewer.model_summary import summary_from_payload
+from cmfgen_viewer.model.summary import summary_from_payload
 from cmfgen_viewer.summary_cache import (
     delete_model_summary_entries,
     delete_model_summary_namespace,

@@ -4,15 +4,8 @@ from pathlib import Path
 
 from flask import Flask
 
-from cmfgen_viewer import (
-    documentation,
-    grid_catalog,
-    grid_config,
-    model_summary,
-    spectrum_options,
-    view_common,
-    views,
-)
+from cmfgen_viewer import documentation, grid_catalog, grid_config, spectrum_options, view_common, views
+from cmfgen_viewer.model import summary as model_summary
 
 
 def test_markdown_and_basic_normalizers() -> None:

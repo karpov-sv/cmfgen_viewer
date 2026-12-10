@@ -14,9 +14,9 @@ from typing import Callable
 from .auto_diagnostics import (control_value, is_full_solve, number, recent_accepted_batches, recent_full_solves,
                                recent_temperature_steps, recovery_action, temperature_cycle)
 from .auto_hydro import bridge_evidence, enabled, guard_measurements, revisions
-from .control_files import control_occurrences
-from .model_initialization import lte_initialization_controls
-from .pop_initialization import POP_MARKER, pop_source_evidence
+from .model.control_files import control_occurrences
+from .model.initialization import lte_initialization_controls
+from .model.pop_initialization import POP_MARKER, pop_source_evidence
 from .core.errors import RunnerError
 
 DEFAULT_MAX_ATTEMPTS = 100
@@ -249,8 +249,8 @@ def _hydro_guarded_check(ctx):
 
 def _hydro_seed_check(ctx):
     from .checkpoint_physics import checkpoint_physics
-    from .pop_initialization import POP_MARKER
-    from .runner_restart import inspect_restart
+    from .model.pop_initialization import POP_MARKER
+    from .model.checkpoint_state import inspect_restart
     records = ctx.evidence['records']
     restart = inspect_restart(ctx.model)
     if (not enabled(ctx.model, 'STOP_IF_MW', 'T') or

@@ -4,7 +4,7 @@ import math
 import re
 
 from .control_files import control_occurrences
-from .formats.tokens import parse_float_token
+from ..formats.tokens import parse_float_token
 
 
 def rvtj_vector(text, heading, nd):

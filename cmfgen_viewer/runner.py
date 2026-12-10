@@ -15,12 +15,12 @@ import time
 import uuid
 
 from .core.workflow_permissions import copy_readable, make_readable, mkdir_readable, open_readable, readable_mode
-from .recovery_files import compact_recovery, copy_recovery, retire_recovery, retention_action
-from .model_activity import model_mutation_guard, model_run_reservation
-from .model_initialization import lte_initialization_controls, opacity_lte_seed_controls
-from .pop_initialization import pop_initialization_controls, pop_source_evidence
-from .control_files import control_occurrences
-from .runner_controls import TemporaryControl, TemporaryInput
+from .model.recovery_files import compact_recovery, copy_recovery, retire_recovery, retention_action
+from .model.activity import model_mutation_guard, model_run_reservation
+from .model.initialization import lte_initialization_controls, opacity_lte_seed_controls
+from .model.pop_initialization import pop_initialization_controls, pop_source_evidence
+from .model.control_files import control_occurrences
+from .model.control_patches import TemporaryControl, TemporaryInput
 from .native_diagnostics import analyze_main_diagnostics
 from .native_crash import macos_crash_evidence
 from .formats.tokens import parse_float_token
@@ -31,8 +31,8 @@ from .runner_promotion import build_promotion_plan
 from .core.errors import RunnerError
 from .core.file_snapshot import snapshot
 from .runner_recipe import build_run_plan
-from .runner_validation import validate_rosseland_table, validate_rvsig_structure, validate_rvtj_core
-from .runner_restart import RESTART_FILES, inspect_restart, observe_startup
+from .model.validation import validate_rosseland_table, validate_rvsig_structure, validate_rvtj_core
+from .model.checkpoint_state import RESTART_FILES, inspect_restart, observe_startup
 from .runner_output import TerminalOutput
 from .runner_status import inspect_model_status
 
@@ -466,7 +466,7 @@ def run_plan(plan: dict, emit=None, *, diagnose_main=True, stop_requested=None) 
                     mkdir_readable(target.parent, parents=True, exist_ok=True)
                     copy_readable(path, target)
             if stage in {"main", "test"}:
-                from .history_inputs import capture_inputs
+                from .model.history_inputs import capture_inputs
                 result["fresh_inputs"] = capture_inputs(model, journal, plan)
             if stage == "hydro" and plan.get("lte_composition_alignment"):
                 from .hydro_lte_alignment import apply_lte_hydro_alignment
@@ -522,7 +522,7 @@ def run_plan(plan: dict, emit=None, *, diagnose_main=True, stop_requested=None) 
                     structure_seed = plan['initialization'].get('structure_seed')
                     changes = opacity_lte_seed_controls(controls[path].original.decode(), plan["initialization"]["t_exc"], structure=bool(structure_seed))
                     if structure_seed:
-                        from .lte_structure_seed import lte_structure_source
+                        from .model.lte_structure_seed import lte_structure_source
                         current = lte_structure_source(model)
                         if current != structure_seed:
                             raise RunnerError('LTE structure seed changed since review')
@@ -1039,7 +1039,7 @@ def _run_cleanup_plan(plan: dict, emit=None) -> dict:
     write_json_report(journal / "result.json", result)
     event("stage_started", stage="cleanup")
     try:
-        from .model_staging import ModelStagingError, cleanup_model_directory
+        from .model.staging import ModelStagingError, cleanup_model_directory
 
         cleanup = cleanup_model_directory(
             str(model.parent),

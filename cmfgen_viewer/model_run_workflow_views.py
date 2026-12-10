@@ -8,7 +8,7 @@ from .browser import make_breadcrumb
 from .model_run_workflow import ModelRunWorkflowError, inspect_main_model_workflow
 from .view_common import viewer_config, bp
 from .model_run_workflow import resolve_workflow_model
-from .correction_history import correction_history
+from .model.correction_history import correction_history
 
 
 def _breadcrumb(source_path: str) -> list[dict[str, str | None]]:

@@ -6,9 +6,9 @@ import math
 from pathlib import Path
 import stat
 
-from .recovery_files import INPUT_FILES
+from .model.recovery_files import INPUT_FILES
 from .core.errors import RunnerError
-from .runner_restart import read_pointer
+from .model.checkpoint_state import read_pointer
 
 NAME = 'auto-history.json'
 LIMIT = 8*1024**2
@@ -291,7 +291,7 @@ def validate_refresh(model, before, checkpoint_before):
     """Output-only mode must produce radiation, never a population update."""
     from .auto_hydro import guard_measurements
     from .auto_ng import radiative_equilibrium_residual
-    from .model_convergence import parse_iteration_records
+    from .model.convergence import parse_iteration_records
     from .runner import read_tail
     try:
         if any(digest(model/n) != h for n, h in checkpoint_before.items()):

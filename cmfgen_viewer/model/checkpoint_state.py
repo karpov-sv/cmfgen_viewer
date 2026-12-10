@@ -9,7 +9,7 @@ import re
 
 from .control_files import control_occurrences
 from .checkpoint_health import inspect_checkpoint_health
-from .runner_validation import validate_rvtj_core
+from .validation import validate_rvtj_core
 
 
 RESTART_FILES = ("POINT1", "POINT2", "SCRTEMP")

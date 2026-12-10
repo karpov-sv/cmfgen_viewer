@@ -3,7 +3,7 @@ import math
 from pathlib import Path
 
 from .control_files import control_occurrences
-from .formats.tokens import parse_float_token
+from ..formats.tokens import parse_float_token
 
 POP_MARKER = 'POP: interpolated source superlevel fractions; Ne set from charge conservation'
 
@@ -101,7 +101,7 @@ def _source_grid(path, full_levels=None):
 
 def pop_source_evidence(model, plan):
     """Require original, complete explicit-ion inputs on one matching saved grid."""
-    from .core.file_snapshot import snapshot
+    from ..core.file_snapshot import snapshot
     model = Path(model)
     pop_initialization_controls((model/'VADAT').read_text())
     if not supports_pop(plan['executable']):

@@ -6,11 +6,19 @@ from urllib.parse import urlencode
 import pytest
 
 from cmfgen_viewer.app import create_app
-from cmfgen_viewer import model_activity
-from cmfgen_viewer.model_editor import load_model_parameter_file, save_model_parameter_edit
-from cmfgen_viewer.model_history import (HistoryError, list_archives, archive_files, control_versions,
-    load_archived_control, preview_housekeeping, apply_housekeeping, safe_path)
-from cmfgen_viewer.recovery_files import RECOVERY_FILE_LIMIT
+from cmfgen_viewer.model import activity as model_activity
+from cmfgen_viewer.model.editor import load_model_parameter_file, save_model_parameter_edit
+from cmfgen_viewer.model.history import (
+    HistoryError,
+    list_archives,
+    archive_files,
+    control_versions,
+    load_archived_control,
+    preview_housekeeping,
+    apply_housekeeping,
+    safe_path,
+)
+from cmfgen_viewer.model.recovery_files import RECOVERY_FILE_LIMIT
 from test_model_editor import _write_model
 
 
@@ -140,7 +148,7 @@ def test_editor_always_shows_history_and_loads_runner_controls_for_review(model,
     assert b'Save Reviewed Changes' in loaded.data
     assert (model / 'VADAT').read_text().startswith('1.0')
     record = load_model_parameter_file(str(model.parent), model_relpath=model.name, file_relpath='VADAT')
-    from cmfgen_viewer.model_editor import review_model_parameter_edit
+    from cmfgen_viewer.model.editor import review_model_parameter_edit
     review = review_model_parameter_edit(str(model.parent), model_relpath=model.name, file_relpath='VADAT', expected_digest=record['digest'], contents='0.5 [LSTAR]\nF [DO_HYDRO]\n')
     response = client.post(url, data={'action': 'save', 'file_relpath': 'VADAT', 'expected_digest': record['digest'], 'contents': review['contents'], 'reviewed_digest': review['proposed_digest']})
     assert response.status_code == 302

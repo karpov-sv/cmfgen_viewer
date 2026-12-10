@@ -11,8 +11,8 @@ import re
 import shlex
 import shutil
 
-from .control_files import control_occurrences
-from .model_activity import inspect_model_activity
+from .model.control_files import control_occurrences
+from .model.activity import inspect_model_activity
 from .formats.tokens import parse_float_token
 
 STAGE_INPUTS = {

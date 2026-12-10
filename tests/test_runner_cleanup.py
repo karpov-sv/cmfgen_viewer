@@ -234,7 +234,7 @@ def test_full_cleanup_rejects_incompatible_options(cleanup_model, capsys, args):
 
 @pytest.mark.parametrize('full', [False, True])
 def test_empty_cleanup_still_requires_idle_model(tmp_path, monkeypatch, full):
-    from cmfgen_viewer import model_activity
+    from cmfgen_viewer.model import activity as model_activity
 
     (tmp_path / 'VADAT').write_text('1 [RSTAR]\n')
     (tmp_path / 'MODEL_SPEC').write_text('2 [ND]\n')

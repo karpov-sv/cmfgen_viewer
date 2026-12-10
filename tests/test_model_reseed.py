@@ -4,10 +4,10 @@ from pathlib import Path
 
 import pytest
 
-from cmfgen_viewer import model_activity, model_reseed
+from cmfgen_viewer.model import activity as model_activity, reseed as model_reseed
 from cmfgen_viewer.model_cli import main
-from cmfgen_viewer.model_reseed import build_reseed_plan, run_reseed_plan
-from cmfgen_viewer.recovery_files import RECOVERY_FILE_LIMIT
+from cmfgen_viewer.model.reseed import build_reseed_plan, run_reseed_plan
+from cmfgen_viewer.model.recovery_files import RECOVERY_FILE_LIMIT
 from test_model_cli import solution, isolated_config
 
 

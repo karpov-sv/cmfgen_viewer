@@ -2,7 +2,7 @@
 
 from pathlib import Path
 
-from .core.locations import PACKAGED_TEMPLATE_ROOT
+from ..core.locations import PACKAGED_TEMPLATE_ROOT
 
 
 

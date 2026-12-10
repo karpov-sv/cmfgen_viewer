@@ -30,7 +30,7 @@ from .grid_config import (
     normalize_grid_fit_source,
     tlusty_root_path,
 )
-from .model_summary import ModelSummary, parse_summary_float
+from .model.summary import ModelSummary, parse_summary_float
 from .summary_cache import list_model_summaries
 from .wavelengths import imported_model_wavelength_medium
 

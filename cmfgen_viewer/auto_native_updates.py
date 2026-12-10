@@ -2,8 +2,8 @@
 import math
 import re
 
-from .control_files import control_occurrences
-from .model_convergence import parse_iteration_records
+from .model.control_files import control_occurrences
+from .model.convergence import parse_iteration_records
 from .formats.tokens import parse_float_token
 from .core.errors import RunnerError
 

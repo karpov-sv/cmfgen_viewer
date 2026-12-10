@@ -10,9 +10,9 @@ from flask import abort, jsonify, redirect, render_template, request, url_for
 
 from .browser import make_breadcrumb
 from .core.paths import resolve_path
-from .model_detection import is_model_context_path
+from .model.detection import is_model_context_path
 from .hr_diagram import load_mamajek_hr_overlay
-from .model_summary import SUMMARY_COLUMNS, summary_table_row
+from .model.summary import SUMMARY_COLUMNS, summary_table_row
 from .observed_spectrum import (
     list_upload_manifests,
     parse_uploaded_spectrum,

@@ -3,12 +3,12 @@ import math
 from pathlib import Path
 
 from .control_files import control_occurrences
-from .formats.tokens import parse_float_token
-from .runner_validation import validate_rvsig_structure
+from ..formats.tokens import parse_float_token
+from .validation import validate_rvsig_structure
 
 
 def lte_structure_source(model):
-    from .core.file_snapshot import snapshot
+    from ..core.file_snapshot import snapshot
 
     model = Path(model)
     folder = model/'lte'

@@ -73,7 +73,7 @@ def test_reject_stale_table(workspace):
 
 
 def test_alignment_refuses_active_workspace(workspace, monkeypatch):
-    from cmfgen_viewer import model_activity
+    from cmfgen_viewer.model import activity as model_activity
     preview = preview_lte_hydro_alignment(workspace)
     before = (workspace / 'lte/HYDRO_PARAMS').read_bytes()
     monkeypatch.setattr(model_activity, 'inspect_model_activity',

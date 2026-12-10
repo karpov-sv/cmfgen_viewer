@@ -11,7 +11,7 @@ from .model_workflow import (
     rvsig_generated_values,
     inspect_lte_hydro_workflow,
 )
-from .runner_restart import MAIN_STATE_FILES
+from .model.checkpoint_state import MAIN_STATE_FILES
 from .core.errors import RunnerError
 from .core.file_snapshot import snapshot
 

@@ -5,11 +5,16 @@ import subprocess
 
 from flask import abort, current_app, redirect, render_template, request
 
-from .model_editor import resolve_model, ModelEditorError
+from .model.editor import resolve_model, ModelEditorError
 from .model_editor_views import after_parameter_save, editor_breadcrumb
 from .runner_config import resolve_runner_config
-from .structure_update import (LIMIT, OPERATIONS, apply_structure_plan, build_structure_plan,
-                               inspect_structure_update)
+from .model.structure_update import (
+    LIMIT,
+    OPERATIONS,
+    apply_structure_plan,
+    build_structure_plan,
+    inspect_structure_update,
+)
 from .view_common import viewer_config, bp, notification_url
 
 

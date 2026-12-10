@@ -2,11 +2,7 @@ import json
 import sqlite3
 
 from cmfgen_viewer.grid_catalog import _cmfgen_fit_params_from_summary
-from cmfgen_viewer.model_summary import (
-    ModelSummary,
-    summary_from_model,
-    summary_table_row,
-)
+from cmfgen_viewer.model.summary import ModelSummary, summary_from_model, summary_table_row
 from cmfgen_viewer.summary_cache import list_model_summaries, upsert_model_summary
 
 
@@ -30,7 +26,7 @@ def test_summary_cache_keeps_precision_and_ignores_display_order(tmp_path, monke
         mod_sum_mtime=2.0,
     )
     monkeypatch.setattr(
-        "cmfgen_viewer.model_summary.SUMMARY_COLUMNS",
+        "cmfgen_viewer.model.summary.SUMMARY_COLUMNS",
         ["logg", "MODEL", "T_2/3", "LSTAR"],
     )
     cached = list_model_summaries(db, basepath=str(tmp_path))[0]["summary"]
@@ -70,7 +66,7 @@ def test_legacy_cache_migration_uses_historical_field_order(tmp_path, monkeypatc
         )
         connection.execute("PRAGMA user_version=0")
     monkeypatch.setattr(
-        "cmfgen_viewer.model_summary.SUMMARY_COLUMNS", ["MDOT", "MODEL", "LSTAR"]
+        "cmfgen_viewer.model.summary.SUMMARY_COLUMNS", ["MDOT", "MODEL", "LSTAR"]
     )
     summary = list_model_summaries(db, basepath="/models")[0]["summary"]
     assert summary == ModelSummary(name="old", luminosity=123450.0, mass_loss_rate=1e-6)

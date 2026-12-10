@@ -26,13 +26,7 @@ PACKAGE = "cmfgen_viewer"
 LAYER_MODULES = {
     "formats": "formats",
     "core": "core",
-    "model": """
-        checkpoint_health control_files correction_history history_inputs lte_cleanup lte_hydro_diagnostics
-        lte_structure_seed model_activity model_convergence model_detection model_editor model_history
-        model_initialization model_metadata model_preflight model_quality model_quick_editor model_reseed
-        model_staging model_summary model_templates pop_initialization process_monitor recovery_files
-        runner_controls runner_restart runner_validation solver_notices structure_update
-    """,
+    "model": "model",
     "spectra": """
         cache_jobs fit_regions grid_catalog grid_config grid_fitting grid_jobs grid_storage hr_diagram
         observed_spectrum photometry_sampling spectrum_constants spectrum_fitting spectrum_io spectrum_options

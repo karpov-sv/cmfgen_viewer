@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from ..lte_hydro_diagnostics import inspect_lte_diagnostics, inspect_wind_hyd_diagnostics
+from ..model.lte_hydro_diagnostics import inspect_lte_diagnostics, inspect_wind_hyd_diagnostics
 
 
 def _diagnostic_tables(state: dict[str, object]) -> list[dict[str, object]]:

@@ -1,5 +1,5 @@
 """Replay supported native IT_SPECIFIER rotations and REVISE_R scheduling."""
-from .control_files import control_occurrences
+from .model.control_files import control_occurrences
 from .core.errors import RunnerError
 
 
