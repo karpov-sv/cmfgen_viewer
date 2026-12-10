@@ -2,7 +2,6 @@
 from datetime import datetime, timedelta
 import json
 import os
-from pathlib import Path
 import shutil
 
 import pytest

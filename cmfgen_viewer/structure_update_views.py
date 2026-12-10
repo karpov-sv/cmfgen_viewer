@@ -3,7 +3,7 @@ import time
 import uuid
 import subprocess
 
-from flask import abort, current_app, redirect, render_template, request, url_for
+from flask import abort, current_app, redirect, render_template, request
 
 from .model_editor import _resolve_model, ModelEditorError
 from .model_editor_views import _after_parameter_save, _editor_breadcrumb

@@ -244,7 +244,6 @@ def test_lte_seed_is_not_selected_for_a_crash_with_a_guard_message(opacity_seed_
 
 @pytest.fixture
 def structure_seed_workspace(opacity_seed_workspace):
-    import shutil
     model,make=opacity_seed_workspace
     extra='1.5 [TEFF]\n2.05 [LOGG]\n84000 [LSTAR]\n6e-7 [MDOT]\n'
     (model/'VADAT').write_text((model/'VADAT').read_text()+extra)
@@ -322,7 +321,6 @@ def test_temporary_seed_file_recovers_a_partial_writer_failure(tmp_path):
 
 @pytest.mark.parametrize('phase', ['lambda', 'full'])
 def test_seed_recovery_rolls_back_element_loss_in_later_steps(opacity_seed_workspace, phase):
-    import json
     from test_auto_recovery import authenticate
 
     model, make = opacity_seed_workspace
@@ -348,7 +346,6 @@ if not seed and ({condition}):
 
 @pytest.fixture
 def lte_thermal_workspace(structure_seed_workspace):
-    import json
     from test_auto_recovery import authenticate
     from cmfgen_viewer.pop_initialization import POP_MARKER
 
@@ -397,7 +394,6 @@ def test_fresh_lte_guard_uses_matching_thermal_seed_and_existing_bootstrap(lte_t
 @pytest.mark.parametrize('change', ['no_structure', 'no_lte_marker', 'no_charge_marker',
                                     'already_using_profile', 'interpolated_lte', 'continuation'])
 def test_fresh_lte_thermal_recovery_refuses_unproven_or_repeated_seed(lte_thermal_workspace, change):
-    import json
     from test_auto_recovery import authenticate
 
     model, make = lte_thermal_workspace
@@ -445,7 +441,6 @@ def test_interrupted_lte_thermal_recovery_restores_original_lte_controls(lte_the
 
 
 def test_lte_thermal_recipe_can_apply_typed_opacity_fix_without_reseeding(lte_thermal_workspace):
-    import json
     from test_auto_recovery import authenticate
 
     model, make = lte_thermal_workspace

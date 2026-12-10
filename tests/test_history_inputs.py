@@ -9,7 +9,7 @@ from cmfgen_viewer import history_inputs, model_activity
 from cmfgen_viewer.app import create_app
 from cmfgen_viewer.history_inputs import preview_inputs, apply_inputs, capture_inputs
 from cmfgen_viewer.model_editor import MODEL_INPUT_MODIFIED_MARKER
-from cmfgen_viewer.model_history import HistoryError, list_archives, preview_housekeeping, apply_housekeeping
+from cmfgen_viewer.model_history import HistoryError, list_archives
 from cmfgen_viewer.recovery_files import RECOVERY_FILE_LIMIT, compact_recovery
 from cmfgen_viewer.runner import run_plan
 from test_runner import workspace, SUCCESS

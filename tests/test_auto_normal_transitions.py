@@ -1,5 +1,4 @@
 """Normal native transitions must defer acceptance rather than terminate progress."""
-from pathlib import Path
 
 import pytest
 

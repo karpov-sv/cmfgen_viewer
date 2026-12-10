@@ -1,6 +1,5 @@
 """Copied dormant hydro schedules recover only through audited startup steps."""
 import json
-import sys
 from pathlib import Path
 
 import pytest

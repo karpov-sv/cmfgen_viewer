@@ -1,5 +1,4 @@
 """Executable version queries are isolated from models and identify our stream."""
-from pathlib import Path
 import sys
 import time
 

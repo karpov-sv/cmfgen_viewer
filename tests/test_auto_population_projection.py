@@ -1,5 +1,4 @@
 """Complete subprocess lifecycle for the provisional checkpoint mutation."""
-import json
 import shutil
 import sys
 
@@ -10,7 +9,7 @@ from test_population_projection import projection_model, _pops
 from cmfgen_viewer import auto_policies as policies
 from cmfgen_viewer.checkpoint_physics import checkpoint_physics
 from cmfgen_viewer.checkpoint_health import RECORD_BYTES
-from cmfgen_viewer.population_projection import localized_population_projection, propose_projection
+from cmfgen_viewer.population_projection import propose_projection
 from cmfgen_viewer.runner import run_plan
 
 pytestmark = [pytest.mark.slow, pytest.mark.stub_process_scan]

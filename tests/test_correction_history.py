@@ -1,5 +1,4 @@
 import json
-from pathlib import Path
 
 from cmfgen_viewer.correction_history import correction_history
 from cmfgen_viewer.model_convergence import inspect_model_convergence, _parse_iteration_records

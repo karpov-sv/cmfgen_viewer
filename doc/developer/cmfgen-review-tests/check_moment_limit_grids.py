@@ -6,7 +6,7 @@ Formal-ray moments stay frozen; native interpolation, transport, variation and
 DO_VAR_CONT projection are compiled. No model or installed source is edited.
 """
 from pathlib import Path
-import argparse,hashlib,itertools,json,os,shutil,subprocess,tempfile
+import argparse,hashlib,itertools,json,shutil,subprocess,tempfile
 import numpy as np
 from check_moment_grid_jacobian import build, build_workflow, column_error, model_value
 

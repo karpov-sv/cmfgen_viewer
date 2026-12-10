@@ -1,4 +1,3 @@
-from pathlib import Path
 import errno
 import os
 import subprocess

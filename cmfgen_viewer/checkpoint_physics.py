@@ -6,7 +6,7 @@ lose element abundance. Unknown layouts or incomplete ion tables are refused.
 import os
 import numpy as np
 
-from .checkpoint_health import RECORD_BYTES, WORDS_PER_RECORD, _identity, _words
+from .checkpoint_health import WORDS_PER_RECORD, _identity, _words
 from .runner_restart import inspect_restart
 from .runner_recipe import RunnerError
 from .runner_validation import rvtj_vector

@@ -1,15 +1,12 @@
 """Bstar3502 remedies: real controller rollback, temporary controls and binary audits."""
 from dataclasses import replace
-import hashlib
-import json
-from pathlib import Path
 
 import pytest
 
 from test_runner_auto import auto_workspace
 from cmfgen_viewer import auto_policies as policies
 from cmfgen_viewer.auto_diagnostics import control_value
-from cmfgen_viewer.auto_recovery import ng_cadence, ray_refinement, repaired_runtime
+from cmfgen_viewer.auto_recovery import ray_refinement, repaired_runtime
 from cmfgen_viewer.checkpoint_physics import checkpoint_physics, compare_physics
 from cmfgen_viewer.runner import run_plan
 from cmfgen_viewer.runner_recipe import RunnerError

@@ -6,7 +6,7 @@ from pathlib import Path
 import pytest
 
 from cmfgen_viewer.app import create_app
-from cmfgen_viewer.model_editor import (ModelEditorError, load_model_parameter_file,
+from cmfgen_viewer.model_editor import (load_model_parameter_file,
     review_model_parameter_edit, save_model_parameter_edit)
 from cmfgen_viewer.model_preflight import inspect_model_preflight
 from cmfgen_viewer.model_cli import main

@@ -209,7 +209,7 @@ def _slow_thermal_tail(rows):
 
 
 def _trial(ctx, *, global_trial=False):
-    from .auto_policies import Decision, Declined, RecoveryStep
+    from .auto_policies import Decision, Declined
     from .auto_recovery import repaired_runtime
     policy = 'global_ng' if global_trial else 'bounded_ng'
     prior = [a for a in ctx.actions if a.get('policy_id') == policy]
