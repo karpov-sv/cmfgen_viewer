@@ -81,7 +81,7 @@ def inspect_model_status(model: Path, *, diagnose=False) -> dict:
         restart = {"mode": "unknown", "pointer": None, "message": f"Checkpoint inspection unavailable: {exc}"}
     activity = inspect_model_activity(model)
     latest_run = _latest_native_run(model, warnings)
-    from .retrospective_diagnostics import inspect_main_recommendations
+    from .auto_entry import inspect_main_recommendations
     native = diagnose_main_run(model, active=activity['state'] == 'active')
     recommendations = inspect_main_recommendations(
         model, active=activity['state'] != 'idle', force=diagnose, native=native)

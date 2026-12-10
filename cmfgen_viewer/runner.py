@@ -377,10 +377,9 @@ def _sequence_stage_plan(
         template_root=Path(options["template_root"]) if options.get("template_root") else None,
     )
     if stage == 'main' and options.get('automatic_main'):
-        from .runner_auto import configure_auto
-        from .auto_policies import manifest
+        from .auto_entry import configure_auto, policy_manifest
         automatic = options['automatic_main']
-        if automatic['policies'] != manifest():
+        if automatic['policies'] != policy_manifest():
             raise RunnerError('Automatic policies changed since sequence preview; preview again')
         plan = configure_auto(plan, cmfgen_root=native_config['cmfgen_root'], atomic_root=native_config['atomic_root'],
                               max_attempts=automatic['max_attempts'], max_iterations=automatic['max_iterations'])
@@ -389,7 +388,7 @@ def _sequence_stage_plan(
 
 def run_plan(plan: dict, emit=None, *, diagnose_main=True, stop_requested=None) -> dict:
     if plan.get("kind") == "auto":
-        from .runner_auto import run_auto_plan
+        from .auto_entry import run_auto_plan
         return run_auto_plan(plan, emit, stop_requested=stop_requested)
     if plan.get("kind") == "sequence":
         if plan.get('auto'):
@@ -452,8 +451,8 @@ def run_plan(plan: dict, emit=None, *, diagnose_main=True, stop_requested=None) 
         prior_main_history = None
         try:
             if stage == 'main' and diagnose_main:
-                from .auto_history import load
-                prior_main_history = load(model, plan, exclude=journal)
+                from .auto_entry import load_accepted_history
+                prior_main_history = load_accepted_history(model, plan, exclude=journal)
             if plan.get("restart"):
                 event("startup", **plan["restart"])
             # Preserve all small startup controls/restart files used by the run.
@@ -486,19 +485,19 @@ def run_plan(plan: dict, emit=None, *, diagnose_main=True, stop_requested=None) 
                     if plan.get("fresh_start") and path.is_file():
                         path.unlink()
             if plan.get('hydro_recovery_probe') or plan.get('hydro_seed_probe'):
-                from .auto_hydro import enabled
+                from .auto_entry import control_enabled
                 seed = plan.get('hydro_seed_probe', False)
-                from .auto_diagnostics import number
+                from .auto_entry import control_number
                 seed_valid = (plan.get('restart', {}).get('mode') == 'fresh' and
                     (plan.get('initialization') or {}).get('method') == 'POP' and
-                    number(model, 'HYDRO_DEFAULTS', 'N_ITS') == 1 and
-                    number(model, 'HYDRO_DEFAULTS', 'STRT_ITS') == 2 and
-                    number(model, 'HYDRO_DEFAULTS', 'ITS_DONE') == 0)
+                    control_number(model, 'HYDRO_DEFAULTS', 'N_ITS') == 1 and
+                    control_number(model, 'HYDRO_DEFAULTS', 'STRT_ITS') == 2 and
+                    control_number(model, 'HYDRO_DEFAULTS', 'ITS_DONE') == 0)
                 if (stage != 'main' or len(plan['passes']) != 1 or
                         str(plan['passes'][0]['overrides'].get('NUM_ITS')) != '1' or
                         (not seed_valid if seed else plan.get('restart', {}).get('mode') != 'continuation') or
                         (seed and plan.get('hydro_recovery_probe')) or
-                        not enabled(model, 'DO_HYDRO') or not enabled(model, 'STOP_IF_MW', 'T')):
+                        not control_enabled(model, 'DO_HYDRO') or not control_enabled(model, 'STOP_IF_MW', 'T')):
                     raise RunnerError('Invalid one-iteration hydro recovery probe')
                 path = cwd/'VADAT'
                 controls[path] = TemporaryControl(path, write_control_file)
@@ -559,8 +558,7 @@ def run_plan(plan: dict, emit=None, *, diagnose_main=True, stop_requested=None) 
                     raise RunnerError(f"Refusing symlinked control: {path}")
                 controls[path] = TemporaryControl(path, write_control_file)
             if plan.get('population_recovery_probe'):
-                from .auto_recovery import repaired_runtime
-                from .auto_hydro import structure_fixed
+                from .auto_entry import repaired_runtime, structure_fixed
                 if (stage != 'main' or len(plan['passes']) != 1 or
                         str(plan['passes'][0]['overrides'].get('NUM_ITS')) != '3' or
                         plan.get('restart', {}).get('mode') != 'continuation' or
@@ -579,15 +577,14 @@ def run_plan(plan: dict, emit=None, *, diagnose_main=True, stop_requested=None) 
                 event('population_guard_override', stage='main',
                       message='Three fixed-T Lambda solves, MAX_LAM=1e12; normal controls restored on every exit')
             if plan.get('global_ng_probe'):
-                from .auto_recovery import repaired_runtime
-                from .auto_hydro import structure_fixed, enabled
+                from .auto_entry import repaired_runtime, structure_fixed, control_enabled
                 if (plan['global_ng_probe'] is not True or stage != 'main' or
                         len(plan['passes']) != 1 or
                         str(plan['passes'][0]['overrides'].get('NUM_ITS')) != '2' or
                         plan.get('restart', {}).get('mode') != 'continuation' or
                         plan.get('initialization') or plan.get('hydro_recovery_probe') or
                         plan.get('population_recovery_probe') or
-                        enabled(model, 'FIX_T') or not structure_fixed(model) or
+                        control_enabled(model, 'FIX_T') or not structure_fixed(model) or
                         not repaired_runtime(plan, minimum='2026-11-02.1')):
                     raise RunnerError('Invalid ordinary full-solve global Ng probe')
                 overrides = {
@@ -606,9 +603,7 @@ def run_plan(plan: dict, emit=None, *, diagnose_main=True, stop_requested=None) 
                 event('global_ng_override', stage='main',
                       message='Two ordinary free-T fresh-BA solves with native Ng disabled; controls restored on every exit')
             if plan.get('restart_history_probe'):
-                from .auto_recovery import repaired_runtime
-                from .auto_hydro import structure_fixed, enabled
-                from .auto_history import digest
+                from .auto_entry import repaired_runtime, structure_fixed, control_enabled, history_digest
                 if (plan['restart_history_probe'] is not True or stage != 'main' or
                         len(plan['passes']) != 1 or
                         str(plan['passes'][0]['overrides'].get('NUM_ITS')) != '1' or
@@ -616,11 +611,11 @@ def run_plan(plan: dict, emit=None, *, diagnose_main=True, stop_requested=None) 
                         plan.get('initialization') or
                         any(plan.get(k) for k in ('global_ng_probe', 'population_recovery_probe',
                                                  'hydro_recovery_probe', 'hydro_seed_probe')) or
-                        any(enabled(model, k) for k in ('SN_MODEL', 'USE_FIXED_J', 'IMPURITY_CODE',
+                        any(control_enabled(model, k) for k in ('SN_MODEL', 'USE_FIXED_J', 'IMPURITY_CODE',
                                                         'USE_J_REL', 'USE_DJDT_RTE')) or
                         not structure_fixed(model) or not repaired_runtime(plan, minimum='2026-11-02.1')):
                     raise RunnerError('Invalid output-only restart-history probe')
-                history_refresh_before = {n: digest(model/n) for n in RESTART_FILES}
+                history_refresh_before = {n: history_digest(model/n) for n in RESTART_FILES}
                 path = cwd/'VADAT'
                 if path not in controls:
                     controls[path] = TemporaryControl(path, write_control_file)
@@ -671,10 +666,10 @@ def run_plan(plan: dict, emit=None, *, diagnose_main=True, stop_requested=None) 
                             ("ROSSELAND_LTE_TAB",) if stage == "lte" else
                             ("RVSIG_COL_NEW",) if stage == "hydro" else ("OBSFRAME",))
                 if stage == "main" and diagnose_main and main_before is None:
-                    from .main_recommendations import EVIDENCE_FILES
-                    main_before = {name: snapshot(cwd / name) for name in EVIDENCE_FILES}
+                    from .auto_entry import main_evidence_files
+                    main_before = {name: snapshot(cwd / name) for name in main_evidence_files()}
                     if plan.get('restart', {}).get('mode') == 'continuation':
-                        from .auto_recovery import repaired_runtime
+                        from .auto_entry import repaired_runtime
                         if repaired_runtime(plan):
                             from .checkpoint_physics import checkpoint_physics
                             try:
@@ -792,8 +787,8 @@ def run_plan(plan: dict, emit=None, *, diagnose_main=True, stop_requested=None) 
                 if stage == "hydro":
                     publish_product(pass_dir / "process.log", cwd / "WIND_HYD")
                 if history_refresh_before is not None:
-                    from .auto_history import validate_refresh
-                    problems = validate_refresh(model, before, history_refresh_before)
+                    from .auto_entry import validate_history_refresh
+                    problems = validate_history_refresh(model, before, history_refresh_before)
                 else:
                     problems = _validate(stage, cwd, before)
                 diagnostic_sources = {name: read_tail(cwd / name, 64*1024) for name in logs}
@@ -902,7 +897,7 @@ def run_plan(plan: dict, emit=None, *, diagnose_main=True, stop_requested=None) 
                 if record["status"] == "running":
                     record["status"] = result["status"]
             if stage == "main" and diagnose_main and main_before is not None:
-                from .main_recommendations import analyze_main_end
+                from .auto_entry import analyze_main_end
                 try:
                     result["main_diagnostics"] = analyze_main_end(model, plan, result, main_before, solution_offset,
                                                                   accepted_history=prior_main_history)
@@ -1513,11 +1508,11 @@ def main(argv=None):
                 template_root=args.template_root,
             )
         if args.auto:
-            from .runner_auto import configure_auto
-            from .auto_policies import DEFAULT_MAX_ATTEMPTS, DEFAULT_MAX_ITERATIONS
+            from .auto_entry import configure_auto, default_budgets
+            default_attempts, default_iterations = default_budgets()
             plan = configure_auto(plan, cmfgen_root=config['cmfgen_root'], atomic_root=config['atomic_root'],
-                max_attempts=args.auto_max_attempts if args.auto_max_attempts is not None else DEFAULT_MAX_ATTEMPTS,
-                max_iterations=args.auto_max_iterations if args.auto_max_iterations is not None else DEFAULT_MAX_ITERATIONS)
+                max_attempts=args.auto_max_attempts if args.auto_max_attempts is not None else default_attempts,
+                max_iterations=args.auto_max_iterations if args.auto_max_iterations is not None else default_iterations)
         if inspection:
             status_report["preflight"] = plan
             status_report["ready"] = plan["ready"]
