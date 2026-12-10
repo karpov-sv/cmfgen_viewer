@@ -13,6 +13,25 @@ from .runner_validation import validate_rvtj_core
 
 
 RESTART_FILES = ("POINT1", "POINT2", "SCRTEMP")
+# Files that together make up a main-solution state, including restart files.
+MAIN_STATE_FILES = (
+    "POINT1",
+    "POINT2",
+    "SCRTEMP",
+    "NEW_POINT1",
+    "NEW_POINT2",
+    "NEW_SCRTEMP",
+    "MODEL",
+    "RVTJ",
+    "MOD_SUM",
+    "EDDFACTOR",
+    "EDDFACTOR_INFO",
+    "ES_J_CONV",
+    "ES_J_CONV_INFO",
+    "J_COMP",
+    "MEANOPAC",
+    "TRANS_INFO",
+)
 
 
 def read_pointer(path):

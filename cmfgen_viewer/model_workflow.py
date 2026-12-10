@@ -34,6 +34,7 @@ from .model_editor import (
     save_model_parameter_edit,
 )
 from .model_runtime import inspect_workflow_runtime
+from .runner_restart import MAIN_STATE_FILES
 from .model_activity import inspect_model_activity, model_mutation_guard
 from .process_monitor import snapshot_native_processes
 from .model_templates import resolve_model_template
@@ -52,24 +53,6 @@ ROOT_OPTIONAL_INPUTS = ("clean.sh", "RVSIG_COL")
 LTE_INPUTS = ("VADAT", "MODEL_SPEC", "GRID_PARAMS")
 LTE_OUTPUT = "ROSSELAND_LTE_TAB"
 HYDRO_OUTPUT = "RVSIG_COL_NEW"
-MAIN_STATE_FILES = (
-    "POINT1",
-    "POINT2",
-    "SCRTEMP",
-    "NEW_POINT1",
-    "NEW_POINT2",
-    "NEW_SCRTEMP",
-    "MODEL",
-    "RVTJ",
-    "MOD_SUM",
-    "EDDFACTOR",
-    "EDDFACTOR_INFO",
-    "ES_J_CONV",
-    "ES_J_CONV_INFO",
-    "J_COMP",
-    "MEANOPAC",
-    "TRANS_INFO",
-)
 LTE_QUICK_CONTROLS: dict[str, tuple[dict[str, str], ...]] = {
     "VADAT": (
         {
