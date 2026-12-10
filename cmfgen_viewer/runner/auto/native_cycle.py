@@ -1,6 +1,6 @@
 """Replay supported native IT_SPECIFIER rotations and REVISE_R scheduling."""
-from .model.control_files import control_occurrences
-from .core.errors import RunnerError
+from ...model.control_files import control_occurrences
+from ...core.errors import RunnerError
 
 
 def allows_full(model):

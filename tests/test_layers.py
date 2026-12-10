@@ -30,13 +30,8 @@ LAYER_MODULES = {
     "spectra": "spectra",
     "parsers": "parsers",
     "runner": "runner",
-    "auto.entry": "auto_entry",
-    "auto": """
-        auto_convergence_remedies auto_diagnostics auto_history auto_hydro auto_native_cycle auto_native_events
-        auto_native_updates auto_ng auto_performance auto_policies auto_recovery auto_trial_resume bounded_ng
-        global_ng main_recommendations moment_diagnostics opacity_recovery population_projection
-        retrospective_diagnostics runner_auto
-    """,
+    "auto.entry": "runner.auto.entry",
+    "auto": "runner.auto",
     # Route modules (*_views) belong here too, by name.
     "web": "__main__ app browser cli documentation model_cli model_navigation syntax view_common views",
 }
@@ -64,7 +59,12 @@ def layer_of(module: str) -> str | None:
         return "web"
     if short.endswith("_views"):
         return "web"
-    return _LAYER_OF.get(short) or _LAYER_OF.get(short.split(".")[0] if "." in short else "")
+    parts = short.split(".")
+    for end in range(len(parts), 0, -1):  # the longest listed prefix wins
+        layer = _LAYER_OF.get(".".join(parts[:end]))
+        if layer:
+            return layer
+    return None
 
 
 def package_modules() -> list[tuple[Path, str]]:
@@ -112,3 +112,17 @@ def test_imports_follow_the_layers() -> None:
                 continue
             violations.append(f"{path.relative_to(ROOT)}:{line} ({layer}) imports {target} ({target_layer})")
     assert not violations, "Imports against the layer order:\n" + "\n".join(sorted(set(violations)))
+
+
+def test_subpackage_initializers_import_nothing() -> None:
+    """Importing one module of a subpackage must not load its siblings."""
+    eager = []
+    for path in sorted((ROOT / PACKAGE).rglob("__init__.py")):
+        if path.parent == ROOT / PACKAGE:
+            continue  # the root initializer exposes create_app lazily, inside a function
+        if path.parent == ROOT / PACKAGE / "parsers":
+            continue  # the preview registry itself; it imports every parser by design
+        tree = ast.parse(path.read_text())
+        if any(isinstance(node, (ast.Import, ast.ImportFrom)) for node in ast.walk(tree)):
+            eager.append(str(path.relative_to(ROOT)))
+    assert not eager, f"Keep these package initializers free of imports: {eager}"

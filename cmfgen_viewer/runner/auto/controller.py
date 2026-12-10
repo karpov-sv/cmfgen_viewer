@@ -11,19 +11,19 @@ import shutil
 import time
 import uuid
 
-from .auto_diagnostics import assess, number, control_value
-from .auto_hydro import NATIVE_CONTROLS, capture_controls, enabled, native_updates, revisions
-from . import auto_policies as policies
-from .model.control_files import NATIVE_VADAT_KEY_SPELLINGS, control_occurrences
-from .model.activity import model_mutation_guard, model_run_reservation
-from .runner.native_diagnostics import latest_main_log
-from .model.recovery_files import retire_recovery
-from .model.control_patches import patch_control_text
-from .core.errors import RunnerError
-from .core.file_snapshot import snapshot
-from .runner.recipe import build_run_plan
-from .model.checkpoint_state import RESTART_FILES, read_pointer
-from .core.workflow_permissions import copy_readable, mkdir_readable, open_readable
+from .diagnostics import assess, number, control_value
+from .hydro import NATIVE_CONTROLS, capture_controls, enabled, native_updates, revisions
+from . import policies
+from ...model.control_files import NATIVE_VADAT_KEY_SPELLINGS, control_occurrences
+from ...model.activity import model_mutation_guard, model_run_reservation
+from ..native_diagnostics import latest_main_log
+from ...model.recovery_files import retire_recovery
+from ...model.control_patches import patch_control_text
+from ...core.errors import RunnerError
+from ...core.file_snapshot import snapshot
+from ..recipe import build_run_plan
+from ...model.checkpoint_state import RESTART_FILES, read_pointer
+from ...core.workflow_permissions import copy_readable, mkdir_readable, open_readable
 
 RECOVERY_NAMES = (*RESTART_FILES, *NATIVE_CONTROLS, 'ADJUST_CORRECTIONS', 'MODEL', 'RVTJ', 'MOD_SUM',
                   'OUTGEN', 'CORRECTION_SUM', 'CORRECTION_LINK')
@@ -50,7 +50,7 @@ def configure_auto(plan, *, cmfgen_root, atomic_root,
     eps = number(model, 'VADAT', 'EPS_TERM')
     if eps is None or eps <= 0:
         raise RunnerError('--auto requires a positive explicit [EPS_TERM]')
-    from .auto_native_cycle import allows_full
+    from .native_cycle import allows_full
     if (enabled(model, 'FIX_T') and control_value(model, 'IN_ITS', 'DO_T_AUTO', 'F').upper().strip('.') not in {'T', 'TRUE'}
             and not allows_full(model)):
         raise RunnerError('--auto requires variable temperature, IN_ITS [DO_T_AUTO]=T or a reachable IT_SPECIFIER FULL')
@@ -90,7 +90,7 @@ def _signature(path):
 
 def capture_recovery(model, journal, previous=None):
     """Commit a new rolling recovery snapshot before removing its predecessor."""
-    from .runner.run import write_json_report
+    from ..run import write_json_report
     paths = [model/n for n in RECOVERY_NAMES]
     for path in paths:
         _safe(path)
@@ -124,7 +124,7 @@ def capture_recovery(model, journal, previous=None):
 
 
 def restore_recovery(model, recovery, *, report_directory=None):
-    from .runner.run import publish_product, write_json_report
+    from ..run import publish_product, write_json_report
     report = (report_directory or recovery.parent) / ('restore-' + uuid.uuid4().hex[:8] + '.json')
     caches = [model/name for name in ('BAMAT', 'BAMATPNT', 'EDDFACTOR', 'EDDFACTOR_INFO')]
     record = {'snapshot': str(recovery), 'status': 'planned',
@@ -154,7 +154,7 @@ def restore_recovery(model, recovery, *, report_directory=None):
 def _action(model, journal, actions, kind, reason, changes=None, caches=(), *, policy_id='',
             evidence=None, preserve_caches=False, reversible_trial=False):
     """One journaled, reversible control action. Cache removals are whitelisted."""
-    from .runner.run import write_json_report, write_control_file
+    from ..run import write_json_report, write_control_file
     folder = journal / f'action-{len(actions)+1:03d}'
     mkdir_readable(folder)
     record = {'kind': kind, 'policy_id': policy_id, 'reason': reason, 'changes': changes or {},
@@ -213,7 +213,7 @@ def _action(model, journal, actions, kind, reason, changes=None, caches=(), *, p
         record['checkpoint_projection'] = apply_projection(model, (evidence or {})['projection'])
         write_json_report(folder/'action.json', record)
     if kind in {'bounded_ng', 'global_ng'}:
-        from .auto_ng import mark_attempt
+        from .ng import mark_attempt
         if kind == 'global_ng':
             from .global_ng import apply
         else:
@@ -234,7 +234,7 @@ def _action(model, journal, actions, kind, reason, changes=None, caches=(), *, p
                 # .bak also survives the ordinary recovery-compaction policy.
                 # Rename within the model filesystem; do not duplicate a large
                 # cache or replace it with the runner's bounded log excerpt.
-                from .core.workflow_permissions import make_readable
+                from ...core.workflow_permissions import make_readable
                 destination = folder/(name + '.bak')
                 path.rename(destination)
                 make_readable(destination)
@@ -243,7 +243,7 @@ def _action(model, journal, actions, kind, reason, changes=None, caches=(), *, p
                 retire_recovery(path, folder/name)
     for name, data in rendered.items():
         path = model/name
-        from .core.workflow_permissions import readable_mode
+        from ...core.workflow_permissions import readable_mode
         write_control_file(path, data, readable_mode(path.stat().st_mode if path.exists() else 0o644))
     record['status'] = 'applied'
     write_json_report(folder/'action.json', record)
@@ -252,7 +252,7 @@ def _action(model, journal, actions, kind, reason, changes=None, caches=(), *, p
 
 def _issue_report(journal, plan, result, native_result):
     """Leave a bounded, reproducible handoff for debugging the next missing rule."""
-    from .runner.run import write_json_report
+    from ..run import write_json_report
     report = {'schema_version': 1, 'model': plan['model'], 'status': result['status'],
               'reason': result.get('reason'), 'policies': plan['auto']['policies'],
               'executable': plan['executable_snapshot'],
@@ -285,7 +285,7 @@ def _issue_report(journal, plan, result, native_result):
 
 
 def run_auto_plan(plan, emit=None, *, stop_requested=None):
-    from .runner.run import run_plan, write_json_report, read_tail
+    from ..run import run_plan, write_json_report, read_tail
     if not plan['ready']:
         raise RunnerError('Automatic preflight failed: ' + '; '.join(plan['errors']))
     if plan['auto'].get('version') != 14:
@@ -353,7 +353,7 @@ def run_auto_plan(plan, emit=None, *, stop_requested=None):
             with model_mutation_guard(model, RunnerError):
                 check_inputs()
                 if decision.action == 'global_ng' and decision.reversible_trial:
-                    from . import auto_trial_resume
+                    from . import trial_resume as auto_trial_resume
                     try:
                         trial_resume_state = auto_trial_resume.begin(model, plan, decision, recovery, journal)
                     except (OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
@@ -400,7 +400,7 @@ def run_auto_plan(plan, emit=None, *, stop_requested=None):
         working_root = journal/'provisional'
         deadline = time.monotonic()+plan['timeout'] if plan.get('timeout') is not None else None
         def remember(native, *, locked=False):
-            from . import auto_history
+            from . import history as auto_history
             from contextlib import nullcontext
             try:
                 with nullcontext() if locked else model_mutation_guard(model, RunnerError):
@@ -414,7 +414,7 @@ def run_auto_plan(plan, emit=None, *, stop_requested=None):
                 event('auto_history_unavailable', reason=str(exc))
 
         def retire_trial_resume():
-            from .auto_trial_resume import retire
+            from .trial_resume import retire
             try:
                 retire(model)
             except (OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
@@ -436,12 +436,12 @@ def run_auto_plan(plan, emit=None, *, stop_requested=None):
             elif preparation.kind != 'continue':
                 raise RunnerError('Unsupported automatic preparation decision')
             if not (stop_requested is not None and stop_requested()):
-                from . import auto_trial_resume
+                from . import trial_resume as auto_trial_resume
                 with model_mutation_guard(model, RunnerError):
                     check_inputs()
                     offer = auto_trial_resume.load(model, plan)
                     if offer['usable']:
-                        from .auto_ng import trial_decision
+                        from .ng import trial_decision
                         value = offer['state']
                         pending = replace(trial_decision(value['baseline'], global_trial=True), policy_id='global_ng')
                         step_index = value['completed_pairs']
@@ -456,7 +456,7 @@ def run_auto_plan(plan, emit=None, *, stop_requested=None):
                             decision, applied, trial_resume_state = auto_trial_resume.activate(model, plan, value, journal,
                                 action_directory=record['directory'])
                         except BaseException:
-                            from .auto_history import digest
+                            from .history import digest
                             for path in expected:
                                 if (path.name in RECOVERY_NAMES and
                                         digest(path) == value['candidate_hashes'].get(path.name)):
@@ -475,7 +475,7 @@ def run_auto_plan(plan, emit=None, *, stop_requested=None):
                     elif (model/'.cmfgen-runs'/auto_trial_resume.NAME).exists():
                         event('auto_trial_resume_unavailable', reason=offer['reason'])
             if pending is None and not (stop_requested is not None and stop_requested()):
-                from . import auto_history
+                from . import history as auto_history
                 with model_mutation_guard(model, RunnerError):
                     check_inputs()
                     resumed = auto_history.load(model, plan, exclude=journal)
@@ -605,15 +605,15 @@ def run_auto_plan(plan, emit=None, *, stop_requested=None):
                     from .main_recommendations import EVIDENCE_FILES
                     before = {name: snapshot(model/name) for name in EVIDENCE_FILES}
                     if pending and pending.policy_id == 'population_bootstrap':
-                        from .runner.checkpoint_physics import checkpoint_physics
+                        from ..checkpoint_physics import checkpoint_physics
                         before['checkpoint_physics'] = checkpoint_physics(model)
                     elif pending and pending.policy_id == 'population_guard':
-                        from .runner.checkpoint_physics import checkpoint_physics
+                        from ..checkpoint_physics import checkpoint_physics
                         before['checkpoint_physics'] = checkpoint_physics(model)
                     elif native['restart']['mode'] == 'continuation':
-                        from .auto_recovery import repaired_runtime
+                        from .recovery import repaired_runtime
                         if repaired_runtime(native):
-                            from .runner.checkpoint_physics import checkpoint_physics
+                            from ..checkpoint_physics import checkpoint_physics
                             try:
                                 before['checkpoint_physics'] = checkpoint_physics(model)
                             except (OSError, ValueError):
@@ -705,10 +705,10 @@ def run_auto_plan(plan, emit=None, *, stop_requested=None):
                             if native['restart']['mode'] == 'continuation' and observed.get('mode') != 'continuation':
                                 raise RunnerError('Native continuation was not confirmed')
                             if initializing_only:
-                                from .auto_diagnostics import assess_initialization
+                                from .diagnostics import assess_initialization
                                 evidence = assess_initialization(model, native_result, before)
                             else:
-                                from .auto_native_events import checkpoint_updates
+                                from .native_events import checkpoint_updates
                                 transitions = (adopted.get('VADAT') or {}).get('native_transitions', [])
                                 updates = checkpoint_updates(model, text,
                                     grids=(adopted.get('ADJUST_R_DEFAULTS') or {}).get('grid_revisions', []),
@@ -750,7 +750,7 @@ def run_auto_plan(plan, emit=None, *, stop_requested=None):
                             finish_trial(pending, 'rejected', str(exc))
                             if pending.policy_id == 'global_ng':
                                 if trial_resume_state is not None:
-                                    from .auto_trial_resume import restore_diagnostics
+                                    from .trial_resume import restore_diagnostics
                                     restore_diagnostics(model, trial_resume_state)
                                 retire_trial_resume()
                             entry.update(evidence=evidence, optimization_rejected=str(exc), checkpoint_restored=True,
@@ -797,7 +797,7 @@ def run_auto_plan(plan, emit=None, *, stop_requested=None):
                     else:
                         entry['evidence'] = evidence
                         if pending and pending.policy_id == 'global_ng' and trial_resume_state is not None and step_index < 2:
-                            from . import auto_trial_resume
+                            from . import trial_resume as auto_trial_resume
                             try:
                                 trial_resume_state = auto_trial_resume.save_pair(model, plan, trial_resume_state,
                                     step_index+1, evidence, journal, result['actions'][-1])
@@ -983,7 +983,7 @@ def run_auto_plan(plan, emit=None, *, stop_requested=None):
                     if pending.reversible_trial:
                         finish_trial(pending, 'aborted', result.get('reason', result['status']))
                         if pending.policy_id == 'global_ng' and trial_resume_state is not None:
-                            from . import auto_trial_resume
+                            from . import trial_resume as auto_trial_resume
                             with model_mutation_guard(model, RunnerError):
                                 check_inputs()
                                 auto_trial_resume.restore_diagnostics(model, trial_resume_state)

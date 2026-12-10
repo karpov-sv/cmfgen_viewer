@@ -8,9 +8,9 @@ import pytest
 
 from cmfgen_viewer.model.checkpoint_health import RECORD_BYTES, read_words
 from cmfgen_viewer.runner.checkpoint_physics import checkpoint_physics, compare_physics
-from cmfgen_viewer.population_projection import apply_projection, propose_projection, projected_raw_requests
-from cmfgen_viewer.population_projection import localized_population_projection
-from cmfgen_viewer.auto_policies import Context, Declined
+from cmfgen_viewer.runner.auto.population_projection import apply_projection, propose_projection, projected_raw_requests
+from cmfgen_viewer.runner.auto.population_projection import localized_population_projection
+from cmfgen_viewer.runner.auto.policies import Context, Declined
 from cmfgen_viewer.core.errors import RunnerError
 
 
@@ -90,7 +90,7 @@ def test_proposal_is_read_only_and_atomic_application_preserves_other_state(proj
 
 def test_selected_state_inspection_streams_history_beyond_old_512mib_limit(projection_model, monkeypatch):
     from pathlib import Path
-    from cmfgen_viewer.population_projection import read_scrtemp_state
+    from cmfgen_viewer.runner.auto.population_projection import read_scrtemp_state
     model = projection_model
     before = checkpoint_physics(model)
     record, size = _relocate_history_beyond_512mib(model, 1)
@@ -257,7 +257,7 @@ def test_unlimited_negative_population_target_is_reported(tmp_path):
 
 @pytest.fixture
 def projection_context(projection_model, monkeypatch):
-    from cmfgen_viewer import auto_recovery
+    from cmfgen_viewer.runner.auto import recovery as auto_recovery
     monkeypatch.setattr(auto_recovery, 'repaired_runtime', lambda plan: True)
     (projection_model/'VADAT').write_text('F [DO_HYDRO]\nMAJOR [SCALE_OPT]\nT [INCL_dSLdT]\n0 [N_FIX_BA]\n0 [FIX_BA]\n')
     full = {'ba_computed': True, 'maximum_decrease_percent': 7e7,
@@ -308,8 +308,8 @@ def test_lower_contrast_policy_still_requires_the_complete_failure_signature(pro
 
 @pytest.mark.parametrize('failure', [None, 'negative_target', 'retained_spike'])
 def test_full_response_must_remove_both_the_spike_and_negative_targets(projection_context, monkeypatch, failure):
-    from cmfgen_viewer import auto_hydro
-    from cmfgen_viewer.population_projection import _projection_response
+    from cmfgen_viewer.runner.auto import hydro as auto_hydro
+    from cmfgen_viewer.runner.auto.population_projection import _projection_response
     ctx = replace(projection_context, evidence={**projection_context.evidence, 'iterations': 3})
     proposal = propose_projection(ctx.model, 3)
     if failure != 'retained_spike':
@@ -329,7 +329,7 @@ def test_full_response_must_remove_both_the_spike_and_negative_targets(projectio
 
 @pytest.fixture
 def settling_context(projection_context, monkeypatch):
-    from cmfgen_viewer import auto_hydro
+    from cmfgen_viewer.runner.auto import hydro as auto_hydro
     ctx = projection_context
     model = ctx.model
     old = _pops(model)
@@ -369,7 +369,7 @@ def settling_context(projection_context, monkeypatch):
 
 @pytest.mark.parametrize('contrast', [81.5, 237.973])
 def test_ground_only_settling_never_counts_as_positive_verification(settling_context, contrast):
-    from cmfgen_viewer.population_projection import _projection_response
+    from cmfgen_viewer.runner.auto.population_projection import _projection_response
     ctx, proposal, raw_solutions = settling_context
     proposal = {**proposal, 'contrast': contrast}
     raw_solutions()
@@ -387,7 +387,7 @@ def test_ground_only_settling_never_counts_as_positive_verification(settling_con
 @pytest.mark.parametrize('variable,value,repeat', [(2, 2.1, False), (14, 2.1, False),
                                                  (1, 10.01, False), (1, 2.1, True)])
 def test_settling_refuses_excited_or_electron_failures_large_or_repeated_overshoots(settling_context, variable, value, repeat):
-    from cmfgen_viewer.population_projection import _projection_response
+    from cmfgen_viewer.runner.auto.population_projection import _projection_response
     ctx, proposal, raw_solutions = settling_context
     raw_solutions(variable, value, repeat)
     with pytest.raises(RunnerError, match='nonpositive'):
@@ -396,8 +396,8 @@ def test_settling_refuses_excited_or_electron_failures_large_or_repeated_oversho
 
 @pytest.mark.parametrize('second', [1.03, 2., 2.2])
 def test_two_settling_batches_require_improving_ground_request_and_never_grant_credit(settling_context, second):
-    from cmfgen_viewer.population_projection import _projection_response
-    from cmfgen_viewer.auto_policies import VerificationPending
+    from cmfgen_viewer.runner.auto.population_projection import _projection_response
+    from cmfgen_viewer.runner.auto.policies import VerificationPending
     ctx, proposal, raw_solutions = settling_context
     first = replace(ctx, evidence={**ctx.evidence, 'iterations': 2, 'records': ctx.evidence['records'][:2]})
     raw_solutions(count=2)
@@ -451,7 +451,7 @@ def test_explicit_constraints_and_unvalidated_solver_families_are_preserved(proj
 
 
 def test_unknown_executable_and_mismatched_grid_decline_projection(projection_context, monkeypatch):
-    from cmfgen_viewer import auto_recovery
+    from cmfgen_viewer.runner.auto import recovery as auto_recovery
     ctx = projection_context
     monkeypatch.setattr(auto_recovery, 'repaired_runtime', lambda plan: False)
     with pytest.raises(Declined, match='runtime'):

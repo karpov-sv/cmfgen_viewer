@@ -9,15 +9,15 @@ from collections import deque
 import math
 import re
 
-from .model.control_files import control_occurrences
-from .model.convergence import ITERATION_RE, SOLVER_CHANGE_RE, parse_iteration_records, correction_summary
-from .model.quality import inspect_quality
-from .runner.native_diagnostics import latest_main_log
-from .formats.tokens import parse_float_token
-from .core.errors import RunnerError
-from .core.file_snapshot import snapshot
-from .model.checkpoint_state import inspect_restart
-from .model.validation import validate_rvtj_core
+from ...model.control_files import control_occurrences
+from ...model.convergence import ITERATION_RE, SOLVER_CHANGE_RE, parse_iteration_records, correction_summary
+from ...model.quality import inspect_quality
+from ..native_diagnostics import latest_main_log
+from ...formats.tokens import parse_float_token
+from ...core.errors import RunnerError
+from ...core.file_snapshot import snapshot
+from ...model.checkpoint_state import inspect_restart
+from ...model.validation import validate_rvtj_core
 
 
 def control_value(model, filename, key, default=None, *, exact_key=False):
@@ -389,7 +389,7 @@ def assess(model, run, before, solution_offset, requested, *, hydro_revisions=()
 
 
 def _assess_outputs(model, solution_offset, requested, hydro_revisions, started, *, checkpoint_events=(), before=None):
-    from .runner.run import read_tail
+    from ..run import read_tail
     validate_rvtj_core(model / 'RVTJ', model / 'MODEL_SPEC', finite_all=True)
     restart = inspect_restart(model)
     if restart['mode'] != 'continuation' or restart['errors']:
@@ -545,9 +545,9 @@ def recovery_action(run):
 
 def assess_existing(model):
     """Timestamp-screened historical evidence, never invocation/acceptance proof."""
-    from .model.convergence import read_limited_tail, run_segments, parse_run_started_epoch
-    from .model.editor import model_inputs_modified_since_solution
-    from .auto_hydro import revisions
+    from ...model.convergence import read_limited_tail, run_segments, parse_run_started_epoch
+    from ...model.editor import model_inputs_modified_since_solution
+    from .hydro import revisions
     text, _ = read_limited_tail(model/'OUTGEN', 32 * 1024**2)
     runs = run_segments(text)
     started = parse_run_started_epoch(runs[-1][0]) if runs else None
@@ -609,8 +609,8 @@ def convergence_status(evidence, *, historical=False):
 
 def assess_initialization(model, result, before):
     """A zero-iteration native test establishes a seed, never numerical progress."""
-    from .runner.checkpoint_physics import checkpoint_physics
-    from .runner.run import read_tail
+    from ..checkpoint_physics import checkpoint_physics
+    from ..run import read_tail
     if (result.get('stage') != 'test' or result.get('status') != 'tested' or
             (result.get('initialization') or {}).get('method') != 'LTE' or
             not (result.get('initialization') or {}).get('opacity_seed')):

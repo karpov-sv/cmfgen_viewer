@@ -4,8 +4,8 @@ from pathlib import Path
 import re
 import shutil
 
-from . import auto_history
-from .core.errors import RunnerError
+from . import history as auto_history
+from ...core.errors import RunnerError
 
 NAME = 'global-ng-resume.json'
 MAX_RESUMES = 2
@@ -13,14 +13,14 @@ EXTRA = ('OBSFLUX', 'MEANOPAC')
 
 
 def _policy_version():
-    from .auto_policies import POLICIES
+    from .policies import POLICIES
     return next((p.version for p in POLICIES if p.id == 'global_ng'), None)
 
 
 def begin(model, plan, decision, recovery, journal):
     """Before seeding, bind the original state and diagnostics to this trial."""
-    from .core.workflow_permissions import copy_readable, mkdir_readable
-    from .runner_auto import RECOVERY_NAMES
+    from ...core.workflow_permissions import copy_readable, mkdir_readable
+    from .controller import RECOVERY_NAMES
     if any(auto_history.digest(model/n) != auto_history.digest(recovery/n) for n in RECOVERY_NAMES):
         raise RunnerError('Trial baseline does not match its conservative recovery')
     if (model/'.cmfgen-runs'/NAME).exists():
@@ -58,9 +58,9 @@ def _candidate(model, name):
 
 
 def save_pair(model, plan, state, pair, evidence, journal, action):
-    from .runner.run import write_json_report
-    from .runner_auto import capture_recovery, RECOVERY_NAMES
-    from .core.workflow_permissions import copy_readable
+    from ..run import write_json_report
+    from .controller import capture_recovery, RECOVERY_NAMES
+    from ...core.workflow_permissions import copy_readable
     if pair not in (1, 2) or evidence['checkpoint'] != state['baseline']['checkpoint']+2*pair:
         raise RunnerError('Only fully validated intermediate pairs can be saved')
     folder = journal/'trial-resume'
@@ -102,7 +102,7 @@ def load(model, plan):
             raise RunnerError('No supported provisional trial remains within its resume limit')
         if set(value.get('baseline_diagnostics', {})) != set(EXTRA):
             raise RunnerError('Incomplete accepted diagnostic manifest')
-        from .auto_ng import has_full_iterations
+        from .ng import has_full_iterations
         evidence = value['evidence']
         end = value['baseline']['checkpoint']+2*value['completed_pairs']
         if (not has_full_iterations(evidence) or evidence['checkpoint'] != end or
@@ -123,7 +123,7 @@ def load(model, plan):
             raise RunnerError('The source journal does not confirm the completed pair')
         if value['baseline_identity'] != auto_history.identity(model, plan):
             raise RunnerError('The accepted baseline changed; do not rewind newer progress')
-        from .runner_auto import RECOVERY_NAMES
+        from .controller import RECOVERY_NAMES
         if set(value['candidate_hashes']) != set((*RECOVERY_NAMES, *EXTRA)):
             raise RunnerError('Incomplete provisional snapshot manifest')
         candidate = _candidate(model, value['candidate'])
@@ -144,10 +144,10 @@ def load(model, plan):
 
 def activate(model, plan, value, journal, *, action_directory):
     """Restore the saved pair; caller already retained the conservative baseline."""
-    from .runner.run import write_json_report, publish_product
-    from .runner_auto import restore_recovery
-    from .core.workflow_permissions import mkdir_readable
-    from .auto_ng import trial_decision
+    from ..run import write_json_report, publish_product
+    from .controller import restore_recovery
+    from ...core.workflow_permissions import mkdir_readable
+    from .ng import trial_decision
     candidate = _candidate(model, value['candidate'])
     decision = replace(trial_decision(value['baseline'], global_trial=True), policy_id='global_ng')
     action_dir = Path(action_directory)
@@ -175,7 +175,7 @@ def activate(model, plan, value, journal, *, action_directory):
 
 
 def restore_diagnostics(model, state):
-    from .runner.run import publish_product
+    from ..run import publish_product
     if set(state['baseline_diagnostics']) != set(EXTRA):
         raise RunnerError('Invalid accepted diagnostic file names')
     folder = _path(model, state['baseline_folder'])

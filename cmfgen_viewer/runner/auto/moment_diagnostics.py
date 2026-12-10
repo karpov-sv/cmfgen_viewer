@@ -6,8 +6,8 @@ be interpreted as atmosphere depth indices when VFRAC_MOM inserts points.
 import math
 import re
 
-from .formats.tokens import parse_float_token
-from .core.file_snapshot import snapshot
+from ...formats.tokens import parse_float_token
+from ...core.file_snapshot import snapshot
 
 
 def negative_moment_intensities(model, before, started, iteration):

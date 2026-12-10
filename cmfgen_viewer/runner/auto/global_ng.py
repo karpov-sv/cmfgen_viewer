@@ -13,11 +13,11 @@ import numpy as np
 
 from . import bounded_ng
 from .population_projection import read_scrtemp_state
-from .model.checkpoint_health import read_words, WORDS_PER_RECORD, RECORD_BYTES
-from .runner.checkpoint_physics import compare_physics
-from .core.errors import RunnerError
-from .core.file_snapshot import snapshot
-from .auto_diagnostics import control_value
+from ...model.checkpoint_health import read_words, WORDS_PER_RECORD, RECORD_BYTES
+from ..checkpoint_physics import compare_physics
+from ...core.errors import RunnerError
+from ...core.file_snapshot import snapshot
+from .diagnostics import control_value
 
 def coefficients(history):
     """Native absolute-population weighting, accumulated in numpy long double.

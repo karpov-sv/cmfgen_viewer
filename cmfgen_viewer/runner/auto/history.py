@@ -6,9 +6,9 @@ import math
 from pathlib import Path
 import stat
 
-from .model.recovery_files import INPUT_FILES
-from .core.errors import RunnerError
-from .model.checkpoint_state import read_pointer
+from ...model.recovery_files import INPUT_FILES
+from ...core.errors import RunnerError
+from ...model.checkpoint_state import read_pointer
 
 NAME = 'auto-history.json'
 LIMIT = 8*1024**2
@@ -135,7 +135,7 @@ def load(model, plan, *, exclude=None):
         diagnostics = {n: digest(model/n) for n in DIAGNOSTICS}
         cross_build = saved['executable'] != current['executable']
         if cross_build:
-            from .runner.native_version import executable_release, output_release
+            from ..native_version import executable_release, output_release
             recorded = output_release(model/'OUTGEN')
             if (not recorded or not recorded[1] or recorded != executable_release(plan['executable']) or
                     value['diagnostics'] != diagnostics):
@@ -165,7 +165,7 @@ def load(model, plan, *, exclude=None):
 
 def save(model, plan, history, actions, journal):
     """Caller holds the model guard and has committed this state as accepted."""
-    from .runner.run import write_json_report
+    from ..run import write_json_report
     model = Path(model).resolve()
     parent = model/'.cmfgen-runs'
     if parent.is_symlink() or (parent/NAME).is_symlink():
@@ -196,7 +196,7 @@ def _legacy(model, plan, *, exclude=None):
     exact original filesystem fingerprint; moving/rebuilding those dependencies
     requires fresh evidence. Model/checkpoint copies are compared by contents.
     """
-    from .core.file_snapshot import snapshot
+    from ...core.file_snapshot import snapshot
     root = model/'.cmfgen-runs'
     if root.is_symlink() or not root.is_dir():
         raise RunnerError('No accepted automatic history')
@@ -289,10 +289,10 @@ def _legacy(model, plan, *, exclude=None):
 
 def validate_refresh(model, before, checkpoint_before):
     """Output-only mode must produce radiation, never a population update."""
-    from .auto_hydro import guard_measurements
-    from .auto_ng import radiative_equilibrium_residual
-    from .model.convergence import parse_iteration_records
-    from .runner.run import read_tail
+    from .hydro import guard_measurements
+    from .ng import radiative_equilibrium_residual
+    from ...model.convergence import parse_iteration_records
+    from ..run import read_tail
     try:
         if any(digest(model/n) != h for n, h in checkpoint_before.items()):
             raise RunnerError('Output-only diagnostics changed a restart file')
@@ -300,7 +300,7 @@ def validate_refresh(model, before, checkpoint_before):
         if not records or any(r.get('solver_maximum_change') is not None for r in records):
             raise RunnerError('Output-only diagnostics must not perform population solves')
         guard_measurements(model, before)
-        from .auto_diagnostics import number
+        from .diagnostics import number
         radiative_equilibrium_residual(model, int(number(model, 'MODEL_SPEC', 'ND')))
     except (OSError, ValueError) as exc:
         return [str(exc)]
@@ -309,7 +309,7 @@ def validate_refresh(model, before, checkpoint_before):
 
 def inputs_unchanged(model, plan, journal, *, ignore=(), require_complete=True):
     """Confirm run-start inputs/dependencies before promoting ordinary evidence."""
-    from .core.file_snapshot import snapshot
+    from ...core.file_snapshot import snapshot
     manifest = read_accepted_result(Path(journal)/'fresh-inputs.json')
     if (require_complete and not manifest.get('complete')) or snapshot(Path(plan['executable'])) != plan['executable_snapshot']:
         return False

@@ -7,8 +7,8 @@ from test_runner_auto import auto_workspace
 from test_auto_recovery import population_workspace
 from cmfgen_viewer.runner.native_diagnostics import analyze_main_diagnostics
 from cmfgen_viewer.runner.native_diagnostics import SOURCE_FLOOR_MARKER, source_floor_measurements
-from cmfgen_viewer.auto_policies import Context, choose
-from cmfgen_viewer.auto_diagnostics import control_value
+from cmfgen_viewer.runner.auto.policies import Context, choose
+from cmfgen_viewer.runner.auto.diagnostics import control_value
 from cmfgen_viewer.runner.run import run_plan
 
 pytestmark = [pytest.mark.slow, pytest.mark.stub_process_scan]

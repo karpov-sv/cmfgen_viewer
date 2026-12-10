@@ -7,8 +7,8 @@ import pytest
 
 from test_runner_auto import auto_workspace
 from test_auto_hydro import hydro_workspace
-from cmfgen_viewer import auto_policies as policies
-from cmfgen_viewer.auto_diagnostics import control_value
+from cmfgen_viewer.runner.auto import policies
+from cmfgen_viewer.runner.auto.diagnostics import control_value
 from cmfgen_viewer.runner.run import run_plan
 from cmfgen_viewer.core.errors import RunnerError
 

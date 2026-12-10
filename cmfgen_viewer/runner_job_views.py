@@ -118,8 +118,8 @@ def runner_plan(config, model, options):
     else:
         plan = build_sequence_plan(model, options["stages"], **kwargs)
     if options.get("automatic"):
-        from .runner_auto import configure_auto
-        from .auto_policies import DEFAULT_MAX_ATTEMPTS, DEFAULT_MAX_ITERATIONS
+        from .runner.auto.controller import configure_auto
+        from .runner.auto.policies import DEFAULT_MAX_ATTEMPTS, DEFAULT_MAX_ITERATIONS
         plan = configure_auto(plan, cmfgen_root=native['cmfgen_root'], atomic_root=native['atomic_root'],
             max_attempts=options.get('auto_max_attempts') or DEFAULT_MAX_ATTEMPTS,
             max_iterations=options.get('auto_max_iterations') or DEFAULT_MAX_ITERATIONS)

@@ -17,6 +17,8 @@ def test_scientific_and_job_modules_do_not_import_flask():
 
 
 def test_ordinary_runner_modules_do_not_load_automatic_convergence():
-    automatic = modules_in("auto")
+    # The runner.auto package itself is loaded on the way to its entry module;
+    # test_layers checks that package initializers import nothing.
+    automatic = [module for module in modules_in("auto") if module != "cmfgen_viewer.runner.auto"]
     loaded = f"[m for m in {automatic!r} if m in sys.modules]"
     _assert_in_fresh_interpreter(modules_in("runner", "auto.entry"), f"assert not {loaded}, {loaded}")

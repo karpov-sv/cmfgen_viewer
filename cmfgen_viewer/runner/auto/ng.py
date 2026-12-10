@@ -11,14 +11,14 @@ import os
 from pathlib import Path
 import tempfile
 
-from .auto_diagnostics import control_value, number, oscillating_region
-from .auto_hydro import enabled, guard_measurements, structure_fixed
-from .auto_performance import solver_change_metrics, thermal_steps_complete
+from .diagnostics import control_value, number, oscillating_region
+from .hydro import enabled, guard_measurements, structure_fixed
+from .performance import solver_change_metrics, thermal_steps_complete
 from .bounded_ng import propose
-from .runner.checkpoint_physics import checkpoint_physics, compare_physics
-from .formats.tokens import parse_float_token
-from .core.errors import RunnerError
-from .core.workflow_permissions import make_readable, mkdir_readable
+from ..checkpoint_physics import checkpoint_physics, compare_physics
+from ...formats.tokens import parse_float_token
+from ...core.errors import RunnerError
+from ...core.workflow_permissions import make_readable, mkdir_readable
 
 
 RECEIPT = 'bounded-ng-trials.json'
@@ -119,7 +119,7 @@ def has_full_iterations(evidence):
 
 
 def _validate(ctx, baseline, pair, *, global_trial=False):
-    from .auto_policies import TrialRejected
+    from .policies import TrialRejected
     e = ctx.evidence
     label = 'Global Ng' if global_trial else 'Bounded Ng'
     try:
@@ -209,8 +209,8 @@ def slow_thermal_tail(rows):
 
 
 def _trial(ctx, *, global_trial=False):
-    from .auto_policies import Decision, Declined
-    from .auto_recovery import repaired_runtime
+    from .policies import Decision, Declined
+    from .recovery import repaired_runtime
     policy = 'global_ng' if global_trial else 'bounded_ng'
     prior = [a for a in ctx.actions if a.get('policy_id') == policy]
     cooldown = _global_cooldown(ctx)
@@ -287,7 +287,7 @@ def _trial(ctx, *, global_trial=False):
 
 def trial_decision(baseline, *, global_trial=False):
     """Rebuild the same validators when continuing a saved provisional trial."""
-    from .auto_policies import Decision, RecoveryStep
+    from .policies import Decision, RecoveryStep
     policy = 'global_ng' if global_trial else 'bounded_ng'
     reason = ('Slow deep thermal mode with a severely bounded native Ng proposal; '
               'test a positive global extrapolation over six ordinary full solves'

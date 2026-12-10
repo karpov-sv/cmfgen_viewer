@@ -8,8 +8,8 @@ import pytest
 from test_runner_auto import auto_workspace
 from test_auto_lte import lte_workspace
 from test_auto_hydro import hydro_workspace
-from cmfgen_viewer import auto_policies as policies
-from cmfgen_viewer.main_recommendations import current_main_recommendations
+from cmfgen_viewer.runner.auto import policies
+from cmfgen_viewer.runner.auto.main_recommendations import current_main_recommendations
 from cmfgen_viewer.runner.run import run_plan
 from cmfgen_viewer.runner.output import TerminalOutput
 

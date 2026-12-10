@@ -7,7 +7,7 @@ import pytest
 from test_auto_global_ng import ng_workspace, ng_model, projection_model
 from test_runner_auto import auto_workspace
 from cmfgen_viewer.runner.run import run_plan
-from cmfgen_viewer import auto_trial_resume
+from cmfgen_viewer.runner.auto import trial_resume as auto_trial_resume
 
 pytestmark = [pytest.mark.slow, pytest.mark.stub_process_scan]
 
@@ -23,7 +23,7 @@ def interrupted(make, pair=2):
 @pytest.mark.parametrize('secant', [False, True])
 def test_resume_finishes_only_remaining_pair_without_reapplying_seed(ng_workspace, monkeypatch, secant):
     if secant:
-        from cmfgen_viewer import global_ng
+        from cmfgen_viewer.runner.auto import global_ng
         original_propose=global_ng.propose
         monkeypatch.setattr(global_ng,'propose',lambda model:original_propose(model,secant=True))
     model,make=ng_workspace
@@ -109,7 +109,7 @@ def test_second_interruption_restores_baseline_and_retains_completed_pairs(ng_wo
 @pytest.mark.parametrize('secant', [False, True])
 def test_resumed_trial_rejection_discards_provisional_gain(ng_workspace, monkeypatch, secant):
     if secant:
-        from cmfgen_viewer import global_ng
+        from cmfgen_viewer.runner.auto import global_ng
         original_propose=global_ng.propose
         monkeypatch.setattr(global_ng,'propose',lambda model:original_propose(model,secant=True))
     model,make=ng_workspace;interrupted(make)
@@ -152,7 +152,7 @@ def test_post_restore_failure_still_rolls_back_owned_controls(ng_workspace,monke
 
 
 def test_resume_snapshot_enospc_keeps_conservative_rollback(ng_workspace,monkeypatch):
-    from cmfgen_viewer import runner_auto
+    from cmfgen_viewer.runner.auto import controller as runner_auto
     from test_auto_global_ng import recovery_bytes,assert_restored
     model,make=ng_workspace;original=runner_auto.capture_recovery;stop=False;baseline={}
     def capture(model,journal,*args,**kwargs):

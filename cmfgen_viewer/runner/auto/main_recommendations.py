@@ -9,11 +9,11 @@ import hashlib
 import json
 from pathlib import Path
 
-from . import auto_policies as policies
-from .auto_diagnostics import assess, convergence_status
-from .auto_hydro import revisions
-from .core.file_snapshot import snapshot
-from .model.recovery_files import INPUT_FILES
+from . import policies
+from .diagnostics import assess, convergence_status
+from .hydro import revisions
+from ...core.file_snapshot import snapshot
+from ...model.recovery_files import INPUT_FILES
 
 EVIDENCE_FILES = ('OUTGEN', 'CORRECTION_SUM', 'RVTJ', 'OBSFLUX', 'MEANOPAC', 'MOM_J_ERRORS')
 CONTROLS = ('VADAT', 'MODEL_SPEC', 'ADJUST_CORRECTIONS', 'RVSIG_COL', 'HYDRO_DEFAULTS')
@@ -87,7 +87,7 @@ def _history(model, plan, result, key, before):
 
 
 def analyze_main_end(model, plan, result, before, solution_offset, *, accepted_history=None):
-    from .runner.run import read_tail
+    from ..run import read_tail
     model = Path(model)
     report = {'mode': 'advisory', 'findings': [], 'policies': policies.manifest(),
               'summary': 'Run ended; numerical evidence could not be assessed.',
@@ -110,7 +110,7 @@ def analyze_main_end(model, plan, result, before, solution_offset, *, accepted_h
             report['convergence'] = convergence_status(evidence)
             key = _history_key(model, plan)
             history = [] if evidence['hydro_revisions'] else _history(model, plan, result, key, before) + [evidence]
-            from . import auto_history
+            from . import history as auto_history
             authenticated = []
             if (accepted_history or {}).get('usable'):
                 if accepted_history.get('regime') == auto_history.regime(auto_history.identity(model, plan)):

@@ -1,9 +1,9 @@
 """Provisional performance trials; acceptance never substitutes for convergence."""
 import math
 
-from .auto_diagnostics import number, oscillating_region
-from .auto_hydro import enabled, guard_measurements
-from .core.errors import RunnerError
+from .diagnostics import number, oscillating_region
+from .hydro import enabled, guard_measurements
+from ...core.errors import RunnerError
 
 
 def solver_change_metrics(evidence):
@@ -33,7 +33,7 @@ def thermal_steps_complete(evidence):
 
 
 def _baseline(ctx, *, reuse=False):
-    from .auto_recovery import repaired_runtime
+    from .recovery import repaired_runtime
     batches = 2 if reuse else 3
     if (ctx.phase != 'iterate' or ctx.evidence.get('candidate') or len(ctx.history) < batches or
             ctx.remaining_iterations < 5 or ctx.remaining_attempts < 2):
@@ -64,8 +64,8 @@ def _baseline(ctx, *, reuse=False):
         # The deep thermal tail can be healthy while relative corrections of
         # trace ions barely move. Test computational savings separately from
         # extrapolation; require six ordinary observations of this regime.
-        from .auto_ng import has_full_iterations, slow_thermal_tail
-        from .auto_hydro import structure_fixed
+        from .ng import has_full_iterations, slow_thermal_tail
+        from .hydro import structure_fixed
         history = ctx.history[-3:]
         rows = [r for e in history for r in e['records']][-6:]
         try:
@@ -90,7 +90,7 @@ def _baseline(ctx, *, reuse=False):
     if not (improving or slow):
         return None
     try:
-        from .runner.checkpoint_physics import checkpoint_physics, compare_physics
+        from ..checkpoint_physics import checkpoint_physics, compare_physics
         physical = checkpoint_physics(ctx.model)
         compare_physics(physical, physical)
         guard = guard_measurements(ctx.model, ctx.before)
@@ -103,7 +103,7 @@ def _baseline(ctx, *, reuse=False):
                 physical=physical, guard=guard,
                 temperature_steps=thermal[-3:])
     if slow:
-        from .auto_ng import radiative_equilibrium_residual
+        from .ng import radiative_equilibrium_residual
         deviation = max(abs(guard['luminosity_min']-1), abs(guard['luminosity_max']-1))
         if guard.get('inner_tau_ross', 0) < 50 or deviation < .02:
             return None
@@ -120,10 +120,10 @@ def _baseline(ctx, *, reuse=False):
 
 
 def _validate(ctx, baseline, *, reuse):
-    from .auto_policies import TrialRejected
+    from .policies import TrialRejected
     e = ctx.evidence
     try:
-        from .runner.checkpoint_physics import checkpoint_physics, compare_physics
+        from ..checkpoint_physics import checkpoint_physics, compare_physics
         if (e['hydro_revisions'] or e.get('ng_accelerations') or e.get('checkpoint_updates') or
                 e.get('source_changed') or e['full_iterations'] != e['iterations'] or len(e['records']) != 2):
             raise RunnerError('Trial needs exactly two full variable-temperature solves without grid/Ng revisions')
@@ -157,7 +157,7 @@ def _validate(ctx, baseline, *, reuse):
             raise RunnerError('Trial degraded the normalized luminosity profile')
         physics = compare_physics(baseline['physical'], checkpoint_physics(ctx.model))
         if slow:
-            from .auto_ng import radiative_equilibrium_residual
+            from .ng import radiative_equilibrium_residual
             old_deviation = max(abs(old['luminosity_min']-1), abs(old['luminosity_max']-1))
             deviation = max(abs(guard['luminosity_min']-1), abs(guard['luminosity_max']-1))
             if (radiative_equilibrium_residual(ctx.model, e['counts']['nd']) > .999*baseline['energy'] or
@@ -170,7 +170,7 @@ def _validate(ctx, baseline, *, reuse):
 
 
 def ba_reuse_trial(ctx):
-    from .auto_policies import Decision, RecoveryStep
+    from .policies import Decision, RecoveryStep
     if (any(a.get('policy_id') == 'ba_reuse_trial' for a in ctx.actions) or
             number(ctx.model, 'VADAT', 'N_FIX_BA', -1) != 0 or
             not enabled(ctx.model, 'COMP_BA') or not enabled(ctx.model, 'STORE_BA')):
@@ -197,7 +197,7 @@ def _damping_release_settings(ctx):
         return None
     current = number(ctx.model, 'ADJUST_CORRECTIONS', 'RELAX', 1)
     original = ctx.original_controls.get('ADJUST_CORRECTIONS', {}).get('RELAX', '1')
-    from .formats.tokens import parse_float_token
+    from ...formats.tokens import parse_float_token
     ceiling = parse_float_token(original)
     if ceiling is None or not math.isfinite(ceiling) or not 0 < current < ceiling <= 1:
         return None
@@ -208,7 +208,7 @@ def _damping_release_settings(ctx):
 
 
 def relaxation_release(ctx):
-    from .auto_policies import Decision, RecoveryStep
+    from .policies import Decision, RecoveryStep
     settings = _damping_release_settings(ctx)
     if settings is None:
         return None

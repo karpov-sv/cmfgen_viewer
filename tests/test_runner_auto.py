@@ -7,10 +7,10 @@ import threading
 import pytest
 
 from cmfgen_viewer.runner.run import main, run_plan
-from cmfgen_viewer.runner_auto import configure_auto
+from cmfgen_viewer.runner.auto.controller import configure_auto
 from cmfgen_viewer.core.errors import RunnerError
 from cmfgen_viewer.runner.recipe import build_run_plan
-from cmfgen_viewer.auto_diagnostics import oscillating_region, recovery_action, raw_temperature_steps
+from cmfgen_viewer.runner.auto.diagnostics import oscillating_region, recovery_action, raw_temperature_steps
 from cmfgen_viewer.model.activity import model_run_reservation, model_mutation_guard
 from test_checkpoint_health import checkpoint_bytes
 
@@ -454,7 +454,7 @@ def test_cli_executes_auto_and_returns_verification_exit_status(auto_workspace,c
 
 
 def test_interrupted_recovery_copy_preserves_committed_snapshot(tmp_path,monkeypatch):
-    from cmfgen_viewer import runner_auto
+    from cmfgen_viewer.runner.auto import controller as runner_auto
     model=tmp_path/'model';model.mkdir()
     journal=tmp_path/'journal';journal.mkdir()
     (model/'SCRTEMP').write_bytes(b'known state')
@@ -494,7 +494,7 @@ def test_edit_after_verification_preserved_before_reuse_restoration(auto_workspa
 
 
 def test_restores_original_reuse_tokens_but_keeps_initial_matrix_fresh(auto_workspace):
-    from cmfgen_viewer.auto_diagnostics import control_value
+    from cmfgen_viewer.runner.auto.diagnostics import control_value
     model,plan=auto_workspace
     text=(model/'VADAT').read_text().replace('10 [FIX_BA]', '1.0D+1 [FIX_BA] ! original threshold')
     (model/'VADAT').write_text(text.replace('T [COMP_BA]', 'F [COMP_BA]')+'42 [USER_SETTING]\n')

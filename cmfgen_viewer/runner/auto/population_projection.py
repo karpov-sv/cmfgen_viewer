@@ -15,17 +15,12 @@ import tempfile
 
 import numpy as np
 
-from .model.checkpoint_health import RECORD_BYTES, WORDS_PER_RECORD, MAX_RECOVERY_CHECKPOINT_BYTES, read_words
-from .runner.checkpoint_physics import (
-    ABUNDANCE_TOLERANCE,
-    checkpoint_physics,
-    compare_physics,
-    nominal_abundance_reference,
-)
-from .core.errors import RunnerError
-from .core.file_snapshot import snapshot
-from .model.checkpoint_state import inspect_restart
-from .formats.tokens import parse_float_token
+from ...model.checkpoint_health import RECORD_BYTES, WORDS_PER_RECORD, MAX_RECOVERY_CHECKPOINT_BYTES, read_words
+from ..checkpoint_physics import ABUNDANCE_TOLERANCE, checkpoint_physics, compare_physics, nominal_abundance_reference
+from ...core.errors import RunnerError
+from ...core.file_snapshot import snapshot
+from ...model.checkpoint_state import inspect_restart
+from ...formats.tokens import parse_float_token
 
 
 MINIMUM_PEAK_CONTRAST = 50
@@ -274,8 +269,8 @@ def projected_raw_requests(model, evidence, variables, depth):
 
 
 def _projection_response(ctx, proposal, observed, attempts, *, settling=False):
-    from .auto_hydro import guard_measurements
-    from .auto_policies import VerificationPending
+    from .hydro import guard_measurements
+    from .policies import VerificationPending
     if settling and len(attempts) >= 2:
         raise RunnerError('Localized population settling exceeded two bounded batches')
     state = read_scrtemp_state(ctx.model)
@@ -423,10 +418,10 @@ def _projection_failure_indices(records, raw, reference, *, require_cycle=False)
 
 def localized_population_projection(ctx):
     """Recognize a persistent impossible full-step target at one isolated spike."""
-    from .auto_diagnostics import control_value, number, recent_solution_batches
-    from .auto_hydro import enabled, structure_fixed
-    from .auto_policies import Decision, Declined, RecoveryStep
-    from .auto_recovery import repaired_runtime
+    from .diagnostics import control_value, number, recent_solution_batches
+    from .hydro import enabled, structure_fixed
+    from .policies import Decision, Declined, RecoveryStep
+    from .recovery import repaired_runtime
     if (ctx.native_plan.get('restart', {}).get('mode') != 'continuation' or
             ctx.evidence.get('candidate') or ctx.evidence.get('source_changed') or
             not structure_fixed(ctx.model)):

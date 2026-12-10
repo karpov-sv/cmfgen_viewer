@@ -2,7 +2,7 @@ import os
 
 import pytest
 
-from cmfgen_viewer.moment_diagnostics import negative_moment_intensities
+from cmfgen_viewer.runner.auto.moment_diagnostics import negative_moment_intensities
 from cmfgen_viewer.core.file_snapshot import snapshot
 
 

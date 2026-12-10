@@ -2,14 +2,13 @@
 import math
 import re
 
-from .auto_diagnostics import (control_value, number, recent_accepted_batches,
-                               recent_temperature_steps, temperature_cycle)
-from .auto_hydro import enabled, structure_fixed
-from .formats.tokens import parse_float_token
-from .core.errors import RunnerError
-from .core.file_snapshot import snapshot
+from .diagnostics import control_value, number, recent_accepted_batches, recent_temperature_steps, temperature_cycle
+from .hydro import enabled, structure_fixed
+from ...formats.tokens import parse_float_token
+from ...core.errors import RunnerError
+from ...core.file_snapshot import snapshot
 
-from .runner.native_version import MINIMUM_PATCH_REVISION, supports_revision
+from ..native_version import MINIMUM_PATCH_REVISION, supports_revision
 
 
 def _finite(value):
@@ -22,7 +21,7 @@ def repaired_runtime(plan, *, minimum=MINIMUM_PATCH_REVISION):
 
 
 def temperature_coupling(ctx):
-    from .auto_policies import Decision
+    from .policies import Decision
     value = control_value(ctx.model, 'VADAT', 'INCL_dSLdT', 'F', exact_key=True)
     if value.upper().strip('.') in {'T', 'TRUE'}:
         return None
@@ -42,9 +41,9 @@ def guard_imported_temperature_remedy(ctx, decision):
     if not ctx.diagnostic_only or not structure_fixed(ctx.model) or not repaired_runtime(ctx.native_plan):
         return decision
     from dataclasses import replace
-    from .auto_hydro import guard_measurements
-    from .auto_policies import RecoveryStep
-    from .runner.checkpoint_physics import checkpoint_physics, compare_physics
+    from .hydro import guard_measurements
+    from .policies import RecoveryStep
+    from ..checkpoint_physics import checkpoint_physics, compare_physics
     try:
         physical = checkpoint_physics(ctx.model)
         compare_physics(physical, physical)
@@ -98,7 +97,7 @@ def _luminosity(model):
 
 
 def ray_refinement(ctx):
-    from .auto_policies import Decision, Declined, RecoveryStep
+    from .policies import Decision, Declined, RecoveryStep
     codes = {f.get('code') for p in ctx.native_result.get('passes', [])
              for f in p.get('diagnostic_findings', []) if f.get('severity') == 'error'}
     if 'inner_flux_accuracy' not in codes:
@@ -133,7 +132,7 @@ def ray_refinement(ctx):
 
 
 def _ray_check(ctx):
-    from .auto_hydro import guard_measurements
+    from .hydro import guard_measurements
     data = guard_measurements(ctx.model, ctx.before)
     if data['luminosity_min'] < .5 or data['luminosity_max'] > 2:
         raise RunnerError('Refined-ray continuation still fails guarded luminosity agreement')
@@ -180,13 +179,13 @@ def bootstrap_check(ctx):
 
 
 def _population_physics_check(ctx, *, fixed_temperature=False):
-    from .runner.checkpoint_physics import checkpoint_physics, compare_physics
+    from ..checkpoint_physics import checkpoint_physics, compare_physics
     return compare_physics(ctx.before['checkpoint_physics'], checkpoint_physics(ctx.model),
                            fixed_temperature=fixed_temperature)
 
 
 def population_full_check(ctx):
-    from .auto_policies import VerificationPending
+    from .policies import VerificationPending
     physics = _population_physics_check(ctx)
     records = ctx.evidence['records']
     if len(records) < 2 or not all(r.get('ba_computed') for r in records):
@@ -225,7 +224,7 @@ def population_bootstrap(ctx):
 
 
 def _population_bootstrap_decision(ctx, records):
-    from .auto_policies import Decision, Declined, RecoveryStep
+    from .policies import Decision, Declined, RecoveryStep
     if ctx.native_plan.get('restart', {}).get('mode') != 'continuation':
         return None
     if not structure_fixed(ctx.model):
@@ -234,7 +233,7 @@ def _population_bootstrap_decision(ctx, records):
         raise Declined('Population bootstrap is validated with SCALE_OPT=MAJOR')
     if not repaired_runtime(ctx.native_plan):
         raise Declined('Extreme-population bootstrap requires a supported build with repaired line Jacobians and BA restart')
-    from .runner.checkpoint_physics import checkpoint_physics
+    from ..checkpoint_physics import checkpoint_physics
     try:
         checkpoint_physics(ctx.model)
     except (OSError, ValueError) as exc:
@@ -260,7 +259,7 @@ def population_guard(ctx):
     retains its earlier recovery snapshot until the entire bootstrap/full
     procedure passes; this never accepts a failed run as a convergence result.
     """
-    from .auto_policies import Declined
+    from .policies import Declined
     text = '\n'.join([ctx.log, *(p.get('diagnostic_tail', '') for p in ctx.native_result.get('passes', []))])
     markers = ('Error - bad initial population guesses.', 'Predicted changes are too large.',
                'New populations written to SCRTEMP file.', 'Edit POINT1 file to recover older populations.')
@@ -273,9 +272,9 @@ def population_guard(ctx):
         raise Declined('MAX_CHNG recovery needs an independently audited pre-attempt checkpoint')
     if ctx.native_plan.get('restart', {}).get('mode') != 'continuation':
         raise Declined('MAX_CHNG recovery never promotes a failed fresh initialization')
-    from .runner.checkpoint_physics import checkpoint_physics, compare_physics
-    from .model.checkpoint_state import inspect_restart
-    from .model.convergence import parse_iteration_records
+    from ..checkpoint_physics import checkpoint_physics, compare_physics
+    from ...model.checkpoint_state import inspect_restart
+    from ...model.convergence import parse_iteration_records
     records = parse_iteration_records(ctx.log)
     start = ctx.native_plan['restart']['pointer']['iterations']
     end = inspect_restart(ctx.model).get('pointer') or {}
@@ -301,14 +300,14 @@ def population_guard(ctx):
 
 
 def ng_cadence(ctx):
-    from .auto_policies import Decision
+    from .policies import Decision
     if len(ctx.history) < 2 or ctx.evidence.get('candidate'):
         return None
     if not enabled(ctx.model, 'DO_NG'):
         return None
     # This is specifically the native *first* Ng delay. Existing LAST_NG uses
     # an absolute interval and does not need this process-start workaround.
-    from .model.checkpoint_state import inspect_restart
+    from ...model.checkpoint_state import inspect_restart
     pointer = inspect_restart(ctx.model).get('pointer') or {}
     if pointer.get('last_ng') != -1000:
         return None

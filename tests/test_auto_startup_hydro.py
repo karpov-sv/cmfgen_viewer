@@ -10,8 +10,8 @@ from test_auto_pop import SOURCE
 from test_auto_hydro import BEFORE_SOLVE, AFTER_SOLVE, RVSIG
 from cmfgen_viewer.model.pop_initialization import POP_MARKER
 from cmfgen_viewer.runner.run import run_plan
-from cmfgen_viewer.auto_diagnostics import control_value
-from cmfgen_viewer.auto_hydro import structure_fixed
+from cmfgen_viewer.runner.auto.diagnostics import control_value
+from cmfgen_viewer.runner.auto.hydro import structure_fixed
 
 pytestmark = [pytest.mark.slow, pytest.mark.stub_process_scan]
 

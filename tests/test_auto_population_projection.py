@@ -6,10 +6,10 @@ import pytest
 
 from test_runner_auto import auto_workspace
 from test_population_projection import projection_model, _pops
-from cmfgen_viewer import auto_policies as policies
+from cmfgen_viewer.runner.auto import policies
 from cmfgen_viewer.runner.checkpoint_physics import checkpoint_physics
 from cmfgen_viewer.model.checkpoint_health import RECORD_BYTES
-from cmfgen_viewer.population_projection import propose_projection
+from cmfgen_viewer.runner.auto.population_projection import propose_projection
 from cmfgen_viewer.runner.run import run_plan
 
 pytestmark = [pytest.mark.slow, pytest.mark.stub_process_scan]
@@ -249,8 +249,8 @@ def test_ordinary_run_reports_projection_without_applying_it(projection_workspac
 
 def test_authenticated_cross_build_projection_starts_with_provisional_native_verification(projection_workspace):
     from pathlib import Path
-    from cmfgen_viewer import auto_history
-    from cmfgen_viewer.auto_diagnostics import assess
+    from cmfgen_viewer.runner.auto import history as auto_history
+    from cmfgen_viewer.runner.auto.diagnostics import assess
     from cmfgen_viewer.core.file_snapshot import snapshot
 
     model, plan = projection_workspace

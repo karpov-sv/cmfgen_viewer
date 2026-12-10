@@ -4,9 +4,9 @@ from dataclasses import replace
 import pytest
 
 from test_runner_auto import auto_workspace
-from cmfgen_viewer import auto_policies as policies
-from cmfgen_viewer.auto_diagnostics import control_value
-from cmfgen_viewer.auto_recovery import ray_refinement, repaired_runtime
+from cmfgen_viewer.runner.auto import policies
+from cmfgen_viewer.runner.auto.diagnostics import control_value
+from cmfgen_viewer.runner.auto.recovery import ray_refinement, repaired_runtime
 from cmfgen_viewer.runner.checkpoint_physics import checkpoint_physics, compare_physics
 from cmfgen_viewer.runner.run import run_plan
 from cmfgen_viewer.core.errors import RunnerError
@@ -313,7 +313,7 @@ def test_nonautomatic_guard_advice_is_read_only(population_workspace):
 
 @pytest.mark.parametrize('value',[None,float('inf'),float('nan'),-1])
 def test_incomplete_population_extrema_do_not_trigger_recovery(tmp_path,value):
-    from cmfgen_viewer.auto_recovery import population_bootstrap
+    from cmfgen_viewer.runner.auto.recovery import population_bootstrap
     evidence={'records':[{'ba_computed':True,'maximum_increase_percent':value}]*2}
     ctx=policies.Context(tmp_path,'success',{}, {}, {}, evidence, [],'iterate',[],'')
     assert population_bootstrap(ctx) is None
@@ -333,7 +333,7 @@ def test_population_recovery_allows_an_explicitly_exhausted_hydro_schedule(popul
 
 @pytest.mark.parametrize('controls', ['0 [N_ITS]\n0 [ITS_DONE]\n', '1 [N_ITS]\n1 [ITS_DONE]\n', '0 [N_ITS]\n'])
 def test_incomplete_or_pending_hydro_is_not_a_fixed_structure(tmp_path,controls):
-    from cmfgen_viewer.auto_hydro import structure_fixed
+    from cmfgen_viewer.runner.auto.hydro import structure_fixed
     (tmp_path/'VADAT').write_text('T [DO_HYDRO]\n')
     (tmp_path/'HYDRO_DEFAULTS').write_text(controls)
     assert not structure_fixed(tmp_path)
@@ -341,7 +341,7 @@ def test_incomplete_or_pending_hydro_is_not_a_fixed_structure(tmp_path,controls)
 
 @pytest.mark.parametrize('start,freq',[(2,10),(5,20)])
 def test_explicit_complete_zero_revision_schedule_is_fixed(tmp_path,start,freq):
-    from cmfgen_viewer.auto_hydro import structure_fixed
+    from cmfgen_viewer.runner.auto.hydro import structure_fixed
     (tmp_path/'VADAT').write_text('T [DO_HYDRO]\n')
     (tmp_path/'HYDRO_DEFAULTS').write_text(f'0 [N_ITS]\n0 [ITS_DONE]\n{start} [STRT_ITS]\n{freq} [FREQ_ITS]\n')
     assert structure_fixed(tmp_path)
@@ -349,7 +349,7 @@ def test_explicit_complete_zero_revision_schedule_is_fixed(tmp_path,start,freq):
 
 @pytest.mark.parametrize('start,freq',[(0,10),(2,0),(2.5,10),(2,1.5)])
 def test_invalid_zero_revision_schedule_is_not_fixed(tmp_path,start,freq):
-    from cmfgen_viewer.auto_hydro import structure_fixed
+    from cmfgen_viewer.runner.auto.hydro import structure_fixed
     (tmp_path/'VADAT').write_text('T [DO_HYDRO]\n')
     (tmp_path/'HYDRO_DEFAULTS').write_text(f'0 [N_ITS]\n0 [ITS_DONE]\n{start} [STRT_ITS]\n{freq} [FREQ_ITS]\n')
     assert not structure_fixed(tmp_path)

@@ -7,14 +7,14 @@ eligible. A successful bridge is provisional until an actual guarded run.
 import math
 import re
 
-from .auto_diagnostics import control_value, number
-from .model.control_files import control_occurrences
-from .model.convergence import parse_iteration_records
-from .runner.native_diagnostics import latest_main_log
-from .formats.tokens import parse_float_token
-from .core.errors import RunnerError
-from .core.file_snapshot import snapshot
-from .model.validation import validate_rvsig_structure
+from .diagnostics import control_value, number
+from ...model.control_files import control_occurrences
+from ...model.convergence import parse_iteration_records
+from ..native_diagnostics import latest_main_log
+from ...formats.tokens import parse_float_token
+from ...core.errors import RunnerError
+from ...core.file_snapshot import snapshot
+from ...model.validation import validate_rvsig_structure
 
 COUPLED_CONTROLS = ('VADAT', 'RVSIG_COL', 'HYDRO_DEFAULTS')
 NATIVE_CONTROLS = (*COUPLED_CONTROLS, 'IN_ITS', 'ADJUST_R_DEFAULTS', 'IT_SPECIFIER')
@@ -65,7 +65,7 @@ def native_updates(model, text, before, *, fresh_start=False, process_text='', i
     completed = revisions(text)
     after = capture_controls(model)
     changed = {n for n in NATIVE_CONTROLS if after[n] != before[n]}
-    from .auto_native_events import grid_revisions
+    from .native_events import grid_revisions
     grids = grid_revisions(process_text)
     normalizing = bool(re.search(r'^\s*XRAY_NORMALIZATION_FACTOR:', text, re.M))
     if not changed and not completed and not grids and not normalizing:
@@ -75,14 +75,14 @@ def native_updates(model, text, before, *, fresh_start=False, process_text='', i
     vd_keys = {k for k in old.keys() | new.keys() if old.get(k) != new.get(k)}
     allowed = set()
     records = parse_iteration_records(text)
-    from .auto_native_updates import ramp_updates, truth, native_rewrite_only
+    from .native_updates import ramp_updates, truth, native_rewrite_only
     its = _values(before['IN_ITS'] or '')
     its.update({k: str(v) for k, v in (iteration_overrides or {}).items()
                 if k in {'DO_LAM_IT', 'DO_LAM_AUTO', 'DO_T_AUTO', 'DO_GT_AUTO'}})
     ramp_keys, transitions = ramp_updates(old, new, its, text, process_text)
     allowed.update(ramp_keys)
     slow_release = 'xray_ramp' in transitions and not truth(new, 'XSLOW')
-    from .auto_native_cycle import replay
+    from .native_cycle import replay
     scheduled = replay(before['IT_SPECIFIER'], after['IT_SPECIFIER'],
                        [r['global_iteration']-1 for r in records[1:]])
     if grids or scheduled:
@@ -232,7 +232,7 @@ def native_updates(model, text, before, *, fresh_start=False, process_text='', i
 
 def guard_measurements(model, before, *, require_positive=True):
     """Require fresh, complete, finite luminosity and optical-depth profiles."""
-    from .runner.run import read_tail
+    from ..run import read_tail
     nd = int(number(model, 'MODEL_SPEC', 'ND'))
     for name in ('OBSFLUX', 'MEANOPAC'):
         path = model/name
@@ -274,7 +274,7 @@ def guard_measurements(model, before, *, require_positive=True):
 
 def bridge_evidence(model, native, result, before):
     """Restrict bypass to a guard stop immediately before a scheduled revision."""
-    from .runner.run import read_tail
+    from ..run import read_tail
     passes = result.get('passes', [])
     codes = {f['code'] for p in passes for f in p.get('diagnostic_findings', [])
              if f.get('severity') == 'error'}
@@ -332,10 +332,10 @@ def structure_fixed(model):
 
 def startup_hydro_evidence(model, native, result, before):
     """Bstar3512: copied zero-revision schedule blocks a positive POP startup."""
-    from .model.pop_initialization import POP_MARKER
-    from .runner.checkpoint_physics import checkpoint_physics
-    from .auto_recovery import repaired_runtime
-    from .runner.run import read_tail
+    from ...model.pop_initialization import POP_MARKER
+    from ..checkpoint_physics import checkpoint_physics
+    from .recovery import repaired_runtime
+    from ..run import read_tail
     passes = result.get('passes', [])
     codes = {f['code'] for p in passes for f in p.get('diagnostic_findings', [])
              if f.get('severity') == 'error'}

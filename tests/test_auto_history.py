@@ -8,7 +8,7 @@ import pytest
 
 from test_runner_auto import auto_workspace
 from test_auto_global_ng import ng_workspace, ng_model, projection_model
-from cmfgen_viewer import auto_history
+from cmfgen_viewer.runner.auto import history as auto_history
 from cmfgen_viewer.runner.run import run_plan
 
 pytestmark = [pytest.mark.slow, pytest.mark.stub_process_scan]

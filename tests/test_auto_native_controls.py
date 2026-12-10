@@ -5,8 +5,8 @@ import pytest
 
 from test_runner_auto import auto_workspace
 from test_auto_hydro import hydro_workspace
-from cmfgen_viewer.auto_diagnostics import control_value
-from cmfgen_viewer.auto_hydro import capture_controls, native_updates
+from cmfgen_viewer.runner.auto.diagnostics import control_value
+from cmfgen_viewer.runner.auto.hydro import capture_controls, native_updates
 from cmfgen_viewer.runner.run import run_plan
 from cmfgen_viewer.core.errors import RunnerError
 

@@ -8,8 +8,8 @@ import numpy as np
 import pytest
 
 from test_population_projection import projection_model, _relocate_history_beyond_512mib
-from cmfgen_viewer import bounded_ng as ng
-from cmfgen_viewer.auto_ng import mark_attempt, fingerprint
+from cmfgen_viewer.runner.auto import bounded_ng as ng
+from cmfgen_viewer.runner.auto.ng import mark_attempt, fingerprint
 from cmfgen_viewer.model.checkpoint_health import RECORD_BYTES
 from cmfgen_viewer.core.errors import RunnerError
 

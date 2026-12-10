@@ -6,11 +6,11 @@ follow-up passes; only the normal fresh verification policy declares success.
 """
 import math
 
-from .auto_diagnostics import control_value, number, recent_population_cycle
-from .auto_hydro import guard_measurements, structure_fixed
-from .auto_recovery import repaired_runtime
-from .model.control_files import control_occurrences
-from .core.errors import RunnerError
+from .diagnostics import control_value, number, recent_population_cycle
+from .hydro import guard_measurements, structure_fixed
+from .recovery import repaired_runtime
+from ...model.control_files import control_occurrences
+from ...core.errors import RunnerError
 
 
 
@@ -29,7 +29,7 @@ def _baseline(ctx, records=None):
     if not all(isinstance(v, (int, float)) and math.isfinite(v) and 0 <= v <= 1 for v in values):
         return None
     try:
-        from .runner.checkpoint_physics import checkpoint_physics, compare_physics
+        from ..checkpoint_physics import checkpoint_physics, compare_physics
         physical = checkpoint_physics(ctx.model)
         compare_physics(physical, physical)
         guard = guard_measurements(ctx.model, ctx.before)
@@ -42,9 +42,9 @@ def _baseline(ctx, records=None):
 
 
 def _validate(ctx, baseline):
-    from .runner.checkpoint_physics import checkpoint_physics, compare_physics
+    from ..checkpoint_physics import checkpoint_physics, compare_physics
     records = ctx.evidence['records']
-    from .auto_policies import VerificationPending
+    from .policies import VerificationPending
     if 'physical' not in baseline:
         raise RunnerError('Convergence remedy requires an audited physical baseline')
     physics = compare_physics(baseline['physical'], checkpoint_physics(ctx.model))
@@ -86,7 +86,7 @@ def _validate(ctx, baseline):
 
 
 def population_relaxation(ctx):
-    from .auto_policies import Decision, Declined, RecoveryStep
+    from .policies import Decision, Declined, RecoveryStep
     if ctx.evidence.get('candidate'):
         return None
     cycle, records = recent_population_cycle(ctx.model, ctx.evidence, ctx.history)
@@ -116,7 +116,7 @@ def population_relaxation(ctx):
 
 
 def stalled_transfer_refinement(ctx):
-    from .auto_policies import Decision, RecoveryStep, stall_decision, stall_window
+    from .policies import Decision, RecoveryStep, stall_decision, stall_window
     stalled = stall_decision(ctx)
     if stalled is None or stalled.kind != 'stop':
         return None

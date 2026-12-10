@@ -18,20 +18,20 @@ def _call(module: str, name: str, *args, **kwargs):
 
 
 def configure_auto(*args, **kwargs):
-    return _call("runner_auto", "configure_auto", *args, **kwargs)
+    return _call("controller", "configure_auto", *args, **kwargs)
 
 
 def run_auto_plan(*args, **kwargs):
-    return _call("runner_auto", "run_auto_plan", *args, **kwargs)
+    return _call("controller", "run_auto_plan", *args, **kwargs)
 
 
 def policy_manifest(*args, **kwargs):
-    return _call("auto_policies", "manifest", *args, **kwargs)
+    return _call("policies", "manifest", *args, **kwargs)
 
 
 def default_budgets() -> tuple[int, int]:
     """Default (maximum attempts, maximum iterations) of an automatic run."""
-    policies = import_module(f"{__package__}.auto_policies")
+    policies = import_module(f"{__package__}.policies")
     return policies.DEFAULT_MAX_ATTEMPTS, policies.DEFAULT_MAX_ITERATIONS
 
 
@@ -48,28 +48,28 @@ def inspect_main_recommendations(*args, **kwargs):
 
 
 def load_accepted_history(*args, **kwargs):
-    return _call("auto_history", "load", *args, **kwargs)
+    return _call("history", "load", *args, **kwargs)
 
 
 def history_digest(*args, **kwargs):
-    return _call("auto_history", "digest", *args, **kwargs)
+    return _call("history", "digest", *args, **kwargs)
 
 
 def validate_history_refresh(*args, **kwargs):
-    return _call("auto_history", "validate_refresh", *args, **kwargs)
+    return _call("history", "validate_refresh", *args, **kwargs)
 
 
 def control_enabled(*args, **kwargs):
-    return _call("auto_hydro", "enabled", *args, **kwargs)
+    return _call("hydro", "enabled", *args, **kwargs)
 
 
 def control_number(*args, **kwargs):
-    return _call("auto_diagnostics", "number", *args, **kwargs)
+    return _call("diagnostics", "number", *args, **kwargs)
 
 
 def structure_fixed(*args, **kwargs):
-    return _call("auto_hydro", "structure_fixed", *args, **kwargs)
+    return _call("hydro", "structure_fixed", *args, **kwargs)
 
 
 def repaired_runtime(*args, **kwargs):
-    return _call("auto_recovery", "repaired_runtime", *args, **kwargs)
+    return _call("recovery", "repaired_runtime", *args, **kwargs)

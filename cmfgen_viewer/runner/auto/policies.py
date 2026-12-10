@@ -11,13 +11,21 @@ import math
 import re
 from typing import Callable
 
-from .auto_diagnostics import (control_value, is_full_solve, number, recent_accepted_batches, recent_full_solves,
-                               recent_temperature_steps, recovery_action, temperature_cycle)
-from .auto_hydro import bridge_evidence, enabled, guard_measurements, revisions
-from .model.control_files import control_occurrences
-from .model.initialization import lte_initialization_controls
-from .model.pop_initialization import POP_MARKER, pop_source_evidence
-from .core.errors import RunnerError
+from .diagnostics import (
+    control_value,
+    is_full_solve,
+    number,
+    recent_accepted_batches,
+    recent_full_solves,
+    recent_temperature_steps,
+    recovery_action,
+    temperature_cycle,
+)
+from .hydro import bridge_evidence, enabled, guard_measurements, revisions
+from ...model.control_files import control_occurrences
+from ...model.initialization import lte_initialization_controls
+from ...model.pop_initialization import POP_MARKER, pop_source_evidence
+from ...core.errors import RunnerError
 
 DEFAULT_MAX_ATTEMPTS = 100
 DEFAULT_MAX_ITERATIONS = 500
@@ -248,9 +256,9 @@ def _hydro_guarded_check(ctx):
 
 
 def _hydro_seed_check(ctx):
-    from .runner.checkpoint_physics import checkpoint_physics
-    from .model.pop_initialization import POP_MARKER
-    from .model.checkpoint_state import inspect_restart
+    from ..checkpoint_physics import checkpoint_physics
+    from ...model.pop_initialization import POP_MARKER
+    from ...model.checkpoint_state import inspect_restart
     records = ctx.evidence['records']
     restart = inspect_restart(ctx.model)
     if (not enabled(ctx.model, 'STOP_IF_MW', 'T') or
@@ -266,7 +274,7 @@ def _hydro_seed_check(ctx):
 
 
 def _startup_hydro(ctx):
-    from .auto_hydro import startup_hydro_evidence
+    from .hydro import startup_hydro_evidence
     codes = {f['code'] for p in ctx.native_result.get('passes', [])
              for f in p.get('diagnostic_findings', []) if f.get('severity') == 'error'}
     if ('inner_flux_accuracy' not in codes or not enabled(ctx.model, 'DO_HYDRO') or
@@ -321,7 +329,7 @@ def _nonfinite_cache(ctx):
     # corrupt cache. Inspect only when reuse was explicitly requested.
     if control_value(ctx.model, 'VADAT', 'COMP_F', '').upper().strip('.') not in {'F', 'FALSE'}:
         return
-    from .runner.radiation_cache import inspect_radiation_cache
+    from ..radiation_cache import inspect_radiation_cache
     evidence = inspect_radiation_cache(ctx.model)
     if evidence['status'] != 'nonfinite':
         return
@@ -383,7 +391,7 @@ def relaxation_changes(model, evidence, region):
 
 
 def _oscillation(ctx):
-    from .auto_recovery import guard_imported_temperature_remedy
+    from .recovery import guard_imported_temperature_remedy
     cycle = temperature_cycle(ctx.model, ctx.evidence, ctx.history, raw_only=ctx.diagnostic_only)
     if not cycle:
         return None
@@ -510,7 +518,7 @@ def _fixed(ctx):
                      control_value(ctx.model, 'IN_ITS', 'DO_LAM_AUTO', 'T').upper().strip('.') in {'T', 'TRUE'})
         thermal_release = (not enabled(ctx.model, 'FIX_T') or
                            control_value(ctx.model, 'IN_ITS', 'DO_T_AUTO', 'F').upper().strip('.') in {'T', 'TRUE'})
-        from .auto_native_cycle import allows_full
+        from .native_cycle import allows_full
         if allows_full(ctx.model):
             automatic = thermal_release = True
         if automatic and thermal_release and progress and progress['improving_diagnostics']:
@@ -535,12 +543,11 @@ def pending_verification_check(ctx):
 
 # Order is explicit. Add a tested Policy here; the controller needs no new
 # diagnosis branches. Version changes make saved previews require review again.
-from .auto_recovery import (temperature_coupling, population_bootstrap, population_guard,
-                            ray_refinement, ng_cadence)
-from .auto_performance import ba_reuse_trial, relaxation_release
-from .auto_ng import bounded_ng_trial, global_ng_trial
+from .recovery import temperature_coupling, population_bootstrap, population_guard, ray_refinement, ng_cadence
+from .performance import ba_reuse_trial, relaxation_release
+from .ng import bounded_ng_trial, global_ng_trial
 from .opacity_recovery import source_opacity_recovery, opacity_lte_seed
-from .auto_convergence_remedies import population_relaxation, stalled_transfer_refinement
+from .convergence_remedies import population_relaxation, stalled_transfer_refinement
 from .population_projection import localized_population_projection
 
 POLICIES = (

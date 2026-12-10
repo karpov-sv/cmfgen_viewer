@@ -10,7 +10,7 @@ from test_runner_auto import auto_workspace
 from test_main_recommendations import ordinary
 from cmfgen_viewer.runner.run import run_plan
 from cmfgen_viewer.core.file_snapshot import snapshot
-from cmfgen_viewer.retrospective_diagnostics import inspect_main_recommendations
+from cmfgen_viewer.runner.auto.retrospective_diagnostics import inspect_main_recommendations
 
 
 @pytest.fixture
@@ -156,7 +156,7 @@ def test_legacy_fresh_native_convergence_is_visible_with_quality_warnings(legacy
 
 
 def test_display_native_criterion_does_not_weaken_auto_acceptance():
-    from cmfgen_viewer.auto_diagnostics import convergence_status
+    from cmfgen_viewer.runner.auto.diagnostics import convergence_status
     evidence = {'candidate': False, 'epsilon_percent': 0.02, 'checkpoint': 272,
                 'counts': {'totals': {'0.1%': 0, '0.01%': 213}},
                 'records': [dict(global_iteration=271, solver_maximum_change=0.0147,

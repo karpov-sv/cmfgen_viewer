@@ -12,11 +12,11 @@ import shutil
 import tempfile
 import numpy as np
 from .population_projection import read_scrtemp_state
-from .model.checkpoint_health import read_words, WORDS_PER_RECORD, RECORD_BYTES, MAX_RECOVERY_CHECKPOINT_BYTES
-from .core.errors import RunnerError
-from .core.file_snapshot import snapshot
-from .model.checkpoint_state import read_pointer
-from .auto_diagnostics import control_value, number
+from ...model.checkpoint_health import read_words, WORDS_PER_RECORD, RECORD_BYTES, MAX_RECOVERY_CHECKPOINT_BYTES
+from ...core.errors import RunnerError
+from ...core.file_snapshot import snapshot
+from ...model.checkpoint_state import read_pointer
+from .diagnostics import control_value, number
 FILES = ('POINT1', 'POINT2', 'SCRTEMP', 'MODEL', 'MODEL_SPEC', 'VADAT', 'IN_ITS',
          'ADJUST_CORRECTIONS', 'HYDRO_DEFAULTS', 'ADJUST_R_DEFAULTS', 'RVSIG_COL')
 
