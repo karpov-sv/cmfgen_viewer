@@ -1,6 +1,7 @@
 """Standalone execution, per-pass evidence, and conservative validation."""
 
 import argparse
+from dataclasses import dataclass, field
 from datetime import datetime, timezone
 import json
 import math
@@ -350,6 +351,561 @@ def _check_probe(model, plan, stage, probe):
         raise RunnerError(problem)
 
 
+@dataclass
+class _NativeRun:
+    """State shared by the phases of one native stage run."""
+    plan: dict
+    model: Path
+    cwd: Path
+    stage: str
+    journal: Path
+    result: dict
+    emit: object
+    lock_fd: int
+    diagnose_main: bool
+    stop_requested: object
+    controls: dict = field(default_factory=dict)
+    control_name: str = ""
+    flux_template: bytes | None = None
+    env: dict = field(default_factory=dict)
+    command: list = field(default_factory=list)
+    deadline: float | None = None
+    process: object = None
+    main_before: dict | None = None
+    solution_offset: int = 0
+    history_refresh_before: dict | None = None
+    prior_main_history: object = None
+
+    def event(self, kind, **values):
+        item = {"event": kind, "run_id": self.result["run_id"], "time": datetime.now(timezone.utc).isoformat(), **values}
+        with open_readable(self.journal / "events.jsonl", "a") as handle:
+            handle.write(json.dumps(item) + "\n")
+        if self.emit:
+            self.emit(item)
+
+
+def _check_inputs_unchanged(plan, cwd):
+    """Refuse to run when inputs, atomic files or workspace links changed since preflight."""
+    for old in [*plan["inputs"], plan["executable_snapshot"]]:
+        if snapshot(Path(old["path"])) != old:
+            raise RunnerError(f"Input changed since preflight: {old['path']}")
+    for entry in plan.get("local_atomic_files", []):
+        path = Path(entry["path"])
+        if path.is_symlink() or not path.is_file() or not os.access(path, os.R_OK):
+            raise RunnerError(f"Model-local atomic input is no longer a readable regular file: {path}")
+    for path in cwd.iterdir():
+        if path.is_symlink() and path.name not in plan["permitted_links"]:
+            raise RunnerError(f"Unclassified symlink in execution workspace: {path}")
+
+
+def _open_journal(plan, model, stage):
+    """Create the run's journal directory and its initial result record."""
+    root = model / ".cmfgen-runs"
+    if root.is_symlink():
+        raise RunnerError("Refusing symlinked run archive")
+    mkdir_readable(root, exist_ok=True)
+    run_id = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ") + "-" + uuid.uuid4().hex[:8]
+    journal = root / run_id
+    mkdir_readable(journal)
+    write_json_report(journal / "plan.json", plan)
+    result = {"run_id": run_id, "stage": stage, "status": "running", "journal": str(journal),
+              "passes": [], "planned_passes": len(plan["passes"]),
+              "native_patch_revision": plan.get("native_patch_revision"),
+              "scientific_acceptance": "not assessed", "started_at": datetime.now(timezone.utc).isoformat()}
+    if plan.get("restart"):
+        result["restart"] = plan["restart"]
+    return journal, result
+
+
+def _archive_inputs(run):
+    """Preserve all small startup controls and restart files used by the run."""
+    plan, model, stage, journal, result = run.plan, run.model, run.stage, run.journal, run.result
+    inputs_dir = journal / "inputs"
+    mkdir_readable(inputs_dir)
+    for record in plan["inputs"]:
+        path = Path(record["path"])
+        if (record.get("sha256") and path.is_relative_to(model)
+                and (retention_action(path, record["size"]) == "keep")):
+            target = inputs_dir / path.relative_to(model)
+            mkdir_readable(target.parent, parents=True, exist_ok=True)
+            copy_readable(path, target)
+    if stage in {"main", "test"}:
+        from ..model.history_inputs import capture_inputs
+        result["fresh_inputs"] = capture_inputs(model, journal, plan)
+
+
+def _prepare_workspace(run):
+    """Apply a reviewed LTE composition alignment and check (or retire) restart files."""
+    plan, model, cwd, stage, journal, result = run.plan, run.model, run.cwd, run.stage, run.journal, run.result
+    event = run.event
+    if stage == "hydro" and plan.get("lte_composition_alignment"):
+        from .hydro_lte_alignment import apply_lte_hydro_alignment
+        alignment = apply_lte_hydro_alignment(model, plan["lte_composition_alignment"]["digest"])
+        result["lte_composition_alignment"] = alignment
+        effective = journal / "effective"
+        mkdir_readable(effective)
+        copy_readable(cwd / "HYDRO_PARAMS", effective / "HYDRO_PARAMS")
+        event("lte_composition_aligned", **alignment)
+    if stage in {"main", "test"} and plan.get("restart", {}).get("present_files"):
+        # Continue from live files, retiring them only on explicit fresh startup.
+        for name in RESTART_FILES:
+            path = model / name
+            if path.is_symlink() or (path.exists() and (not path.is_file() or path.stat().st_nlink != 1)):
+                raise RunnerError(f"Refusing unsafe restart file: {path}")
+            if plan.get("fresh_start") and path.is_file():
+                path.unlink()
+
+
+def _apply_hydro_probe(run):
+    plan, model, cwd, stage, journal, result, controls = run.plan, run.model, run.cwd, run.stage, run.journal, run.result, run.controls
+    event = run.event
+    _check_probe(model, plan, stage, 'hydro')
+    seed = plan.get('hydro_seed_probe', False)
+    path = cwd/'VADAT'
+    controls[path] = TemporaryControl(path, write_control_file)
+    controls[path].apply({'STOP_IF_MW': 'F'})
+    effective = journal/'effective'
+    mkdir_readable(effective, exist_ok=True)
+    copy_readable(path, effective/'VADAT')
+    result['hydro_seed_probe' if seed else 'hydro_recovery_probe'] = True
+    event('hydro_guard_override', stage='main',
+          message='STOP_IF_MW=F for one hydro bridge iteration; restored on every exit')
+
+
+def _apply_initialization(run):
+    """Install the selected temporary POP, opacity-seed or LTE initialization controls."""
+    plan, model, cwd, journal, result, controls = run.plan, run.model, run.cwd, run.journal, run.result, run.controls
+    event = run.event
+    path = cwd / "VADAT"
+    if path.is_symlink() or path.stat().st_nlink != 1:
+        raise RunnerError("Refusing unsafe writable VADAT")
+    if path not in controls:
+        controls[path] = TemporaryControl(path, write_control_file)
+    # Validate compatibility before applying just the selected values.
+    if plan["initialization"]["method"] == "POP":
+        pop_source_evidence(model, plan)
+        changes = pop_initialization_controls(controls[path].original.decode())
+    elif plan["initialization"].get("opacity_seed"):
+        structure_seed = plan['initialization'].get('structure_seed')
+        changes = opacity_lte_seed_controls(controls[path].original.decode(), plan["initialization"]["t_exc"], structure=bool(structure_seed))
+        if structure_seed:
+            from ..model.lte_structure_seed import lte_structure_source
+            current = lte_structure_source(model)
+            if current != structure_seed:
+                raise RunnerError('LTE structure seed changed since review')
+            target = cwd/'FIN_CAL_GRID'
+            controls[target] = TemporaryInput(target, write_control_file)
+            import hashlib
+            data = Path(structure_seed['source']['path']).read_bytes()
+            if hashlib.sha256(data).hexdigest() != structure_seed['source']['sha256']:
+                raise RunnerError('LTE structure input changed while being read')
+            controls[target].install(data)
+            effective = journal/'effective'
+            mkdir_readable(effective, exist_ok=True)
+            copy_readable(target, effective/'FIN_CAL_GRID')
+            origin = effective/'lte-source'
+            mkdir_readable(origin, exist_ok=True)
+            for item in structure_seed['dependencies']:
+                dependency = Path(item['path'])
+                if dependency.parent == model/'lte':
+                    copy_readable(dependency, origin/dependency.name)
+    else:
+        lte_initialization_controls(controls[path].original.decode(), plan["initialization"]["t_exc"])
+        changes = {"DC_METH": "LTE", "T_EXC": f"{plan['initialization']['t_exc']:.12g}"}
+    controls[path].apply(changes)
+    effective = journal / "effective"
+    mkdir_readable(effective, exist_ok=True)
+    copy_readable(path, effective / "VADAT")
+    result["initialization"] = plan["initialization"]
+    event("initialization_selected", **plan["initialization"])
+
+
+def _apply_population_probe(run):
+    plan, model, cwd, stage, journal, result, controls = run.plan, run.model, run.cwd, run.stage, run.journal, run.result, run.controls
+    event = run.event
+    _check_probe(model, plan, stage, 'population_recovery')
+    path = cwd/'VADAT'
+    controls[path] = TemporaryControl(path, write_control_file)
+    controls[path].apply({'FIX_T': 'T', 'MAX_LAM': '1.0D12', 'COMP_BA': 'T',
+                          'N_FIX_BA': '0', 'FIX_BA': '0.0', 'DO_NG': 'F'})
+    effective = journal/'effective'
+    mkdir_readable(effective, exist_ok=True)
+    for name in ('VADAT',):
+        copy_readable(cwd/name, effective/name)
+    result['population_recovery_probe'] = True
+    event('population_guard_override', stage='main',
+          message='Three fixed-T Lambda solves, MAX_LAM=1e12; normal controls restored on every exit')
+
+
+def _apply_global_ng_probe(run):
+    plan, model, cwd, stage, journal, result, controls = run.plan, run.model, run.cwd, run.stage, run.journal, run.result, run.controls
+    event = run.event
+    _check_probe(model, plan, stage, 'global_ng')
+    overrides = {
+        'VADAT': {'FIX_T': 'F', 'COMP_F': 'T', 'COMP_BA': 'T', 'N_FIX_BA': '0',
+                  'FIX_BA': '0.0', 'DO_NG': 'F'},
+    }
+    effective = journal/'effective'
+    mkdir_readable(effective, exist_ok=True)
+    for name, values in overrides.items():
+        path = cwd/name
+        if path not in controls:
+            controls[path] = TemporaryControl(path, write_control_file)
+        controls[path].apply(values)
+        copy_readable(path, effective/name)
+    result['global_ng_probe'] = True
+    event('global_ng_override', stage='main',
+          message='Two ordinary free-T fresh-BA solves with native Ng disabled; controls restored on every exit')
+
+
+def _apply_restart_history_probe(run):
+    plan, model, cwd, stage, result, controls = run.plan, run.model, run.cwd, run.stage, run.result, run.controls
+    event = run.event
+    _check_probe(model, plan, stage, 'restart_history')
+    from .auto.entry import history_refresh_baseline
+    run.history_refresh_before = history_refresh_baseline(model)
+    path = cwd/'VADAT'
+    if path not in controls:
+        controls[path] = TemporaryControl(path, write_control_file)
+    controls[path].apply({'FLUX_CAL_ONLY': 'T', 'COMP_F': 'T', 'COMP_EHB': 'T', 'DO_NG': 'F'})
+    result.update(restart_history_probe=True, solved_iterations=0)
+    event('restart_history_refresh', message='Refresh radiation diagnostics at the saved checkpoint; no population solve')
+
+
+def _apply_temporary_controls(run):
+    """Take ownership of every control the run changes temporarily; all are restored on exit."""
+    plan, cwd, stage, controls = run.plan, run.cwd, run.stage, run.controls
+    stop_requested = run.stop_requested
+    if plan.get('hydro_recovery_probe') or plan.get('hydro_seed_probe'):
+        _apply_hydro_probe(run)
+    if plan.get("initialization"):
+        _apply_initialization(run)
+    control_name = run.control_name = "CMF_FLUX_PARAM" if stage == "flux" else "IN_ITS"
+    if stage == "flux" or (stage == "main" and stop_requested is not None) or any(step["overrides"] for step in plan["passes"]):
+        path = cwd / control_name
+        if path.is_symlink():
+            raise RunnerError(f"Refusing symlinked control: {path}")
+        controls[path] = TemporaryControl(path, write_control_file)
+    if plan.get('population_recovery_probe'):
+        _apply_population_probe(run)
+    if plan.get('global_ng_probe'):
+        _apply_global_ng_probe(run)
+    if plan.get('restart_history_probe'):
+        _apply_restart_history_probe(run)
+
+
+def _install_links(run):
+    """Point the workspace links at the reviewed targets, recording the previous ones."""
+    plan, cwd, stage, journal = run.plan, run.cwd, run.stage, run.journal
+    event = run.event
+    write_json_report(journal / "links-before.json", {link["name"]: os.readlink(cwd / link["name"]) if (cwd / link["name"]).is_symlink() else None for link in plan["links"]})
+    for link in plan["links"]:
+        destination = cwd / link["name"]
+        if destination.exists() and not destination.is_symlink():
+            raise RunnerError(f"Refusing non-symlink link destination: {destination}")
+        if destination.is_symlink():
+            if os.readlink(destination) == link["target"]:
+                continue
+            destination.unlink()
+        destination.symlink_to(link["target"])
+    event('runner_links_ready', stage=stage)
+
+
+def _native_command(plan):
+    """Environment and child-process command that launch the native executable."""
+    env = os.environ.copy()
+    if plan.get("threads") is not None:
+        for key in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS"):
+            env[key] = str(plan["threads"])
+    child_command = [sys.executable, str(CHILD_SCRIPT), plan["executable"]]
+    if plan.get("memory_mib") is not None:
+        child_command.extend(["--memory-mib", str(plan["memory_mib"])])
+    if plan.get("no_core_dumps"):
+        child_command.append("--no-core-dumps")
+    return env, child_command
+
+
+def _prepare_pass_outputs(run, step, previous):
+    """Archive or retire the outputs a pass will replace and snapshot its products."""
+    plan, model, cwd, stage, diagnose_main, history_refresh_before = run.plan, run.model, run.cwd, run.stage, run.diagnose_main, run.history_refresh_before
+    logs = (("OUTGEN", "WARNINGS") if stage in {"main", "test"} else
+            ("OUTLTE", "ML_COUNTER") if stage == "lte" else
+            ("WIND_HYD",) if stage == "hydro" else ("OUT_FLUX",))
+    products = (("MOD_SUM", "RVTJ", "MODEL") if stage in {"main", "test"} else
+                ("ROSSELAND_LTE_TAB",) if stage == "lte" else
+                ("RVSIG_COL_NEW",) if stage == "hydro" else ("OBSFRAME",))
+    if stage == "main" and diagnose_main and run.main_before is None:
+        from .auto.entry import capture_main_evidence
+        run.main_before = capture_main_evidence(model, cwd, plan)
+        run.solution_offset = (cwd / "STEQ_VALS").stat().st_size if (cwd / "STEQ_VALS").is_file() else 0
+    retired = (*logs, *plan.get("cache_files", []))
+    native_names = tuple(dict.fromkeys((*retired, *products, "TIMING", "OUT_PARAMS")))
+    for name in native_names:
+        path = cwd / name
+        if path.is_symlink() or (path.exists() and (not path.is_file() or path.stat().st_nlink != 1)):
+            raise RunnerError(f"Refusing unsafe output target: {path}")
+        if path.is_file():
+            if name in retired:
+                retire_recovery(path, previous / name)
+            else:
+                copy_recovery(path, previous / name)
+    before = {name: snapshot(cwd / name) for name in products}
+    if history_refresh_before is not None:
+        before.update({name: snapshot(cwd/name) for name in ('OBSFLUX', 'MEANOPAC')})
+    return logs, native_names, before
+
+
+def _write_pass_control(run, step, step_number, pass_dir):
+    """Apply the pass overrides (and probe settings) to the owned iteration or flux control."""
+    plan, cwd, stage, journal, controls, control_name, flux_template = run.plan, run.cwd, run.stage, run.journal, run.controls, run.control_name, run.flux_template
+    if step["overrides"] or stage == "flux" or (
+            cwd / control_name in controls and controls[cwd / control_name].owned):
+        control = controls[cwd / control_name]
+        values = dict(step["overrides"])
+        if stage == "flux":
+            if (cwd / "CMF_FLUX_PARAM_INIT").read_bytes() != flux_template:
+                raise RunnerError("CMF_FLUX_PARAM_INIT changed during execution; rebuild the plan")
+            template_rows = control_occurrences(flux_template.decode())
+            if step_number == 1:
+                # Use the reviewed template even when an old active
+                # file remains from a continuum calculation. Track
+                # every change so the original can be restored.
+                original_rows = control_occurrences((control.original or b'').decode())
+                values = ({key: None for key in original_rows.keys() - template_rows.keys()}
+                          | {key: rows[0]['value'] for key, rows in template_rows.items()}
+                          | values)
+            elif control.effective is not None:
+                # Reset the preceding pass's overrides without copying the template.
+                values = {key: template_rows[key][0]["value"] if key in template_rows else None
+                          for key in control.owned - values.keys()} | values
+        else:
+            original_rows = control_occurrences(control.original.decode())
+            values = {key: original_rows[key][0]["value"]
+                      for key in control.owned - values.keys()} | values
+        if plan.get('population_recovery_probe'):
+            values.update({'DO_LAM_IT': 'T', 'DO_LAM_AUTO': 'F',
+                           'DO_T_AUTO': 'F', 'DO_GT_AUTO': 'F'})
+        if plan.get('global_ng_probe'):
+            values.update({'DO_LAM_IT': 'F', 'DO_LAM_AUTO': 'F',
+                           'DO_T_AUTO': 'F', 'DO_GT_AUTO': 'F'})
+        if plan.get('restart_history_probe'):
+            values.update({'FINAL_OUTPUT_ONLY': 'T', 'DO_LAM_IT': 'F',
+                           'DO_LAM_AUTO': 'F', 'DO_T_AUTO': 'F', 'DO_GT_AUTO': 'F'})
+        rendered = control.apply(values, seed=flux_template).decode()
+        if plan.get('global_ng_probe'):
+            copy_readable(cwd/control_name, journal/'effective'/control_name)
+        with open_readable(pass_dir / control_name, "w") as handle:
+            handle.write(rendered)
+
+
+def _run_native_process(run, step, pass_dir, record):
+    """Run the native executable for one pass, reporting progress until it exits or times out."""
+    cwd, stage, journal, result, controls, control_name, env, lock_fd, deadline, stop_requested = run.cwd, run.stage, run.journal, run.result, run.controls, run.control_name, run.env, run.lock_fd, run.deadline, run.stop_requested
+    child_command, event = run.command, run.event
+    if stage == "flux":
+        input_handle = (cwd / "IN_FILE").open("rb")
+    elif stage == "hydro":
+        input_path = pass_dir / "stdin.txt"
+        with open_readable(input_path, "w") as handle:
+            handle.write(step["stdin"]["text"])
+        input_handle = input_path.open("rb")
+    else:
+        input_handle = subprocess.DEVNULL
+    try:
+        with open_readable(pass_dir / "process.log", "wb") as output:
+            process = run.process = subprocess.Popen(child_command,
+                                       cwd=cwd, env=env, stdin=input_handle, stdout=output, stderr=subprocess.STDOUT,
+                                       start_new_session=True, pass_fds=(lock_fd,), umask=0o022)
+            record["pid"] = process.pid
+            write_json_report(journal / "result.json", result)
+            last_report = 0
+            while process.poll() is None:
+                now = time.monotonic()
+                if (stage == 'main' and stop_requested is not None and
+                        not result.get('stop_after_iteration') and stop_requested()):
+                    # CMFGEN rereads NUM_ITS at iteration boundaries and runs
+                    # a final output iteration. Never use zero (startup test).
+                    controls[cwd / control_name].apply({'NUM_ITS': '1'})
+                    result['stop_after_iteration'] = True
+                    record['stop_after_iteration'] = True
+                    event('iteration_stop_requested', stage='main',
+                          message='Finish current iteration and native final-output iteration, then stop')
+                if deadline is not None and now >= deadline:
+                    _stop(process)
+                    record["status"] = "timeout"
+                    break
+                if now - last_report >= 2:
+                    progress = _progress(stage, cwd)
+                    if result.get('stop_after_iteration'):
+                        progress.pop('total', None)
+                        progress['phase'] = 'finishing iterations'
+                    if deadline is not None:
+                        progress["remaining_seconds"] = round(deadline - now, 1)
+                    event("progress", stage=step["id"], **progress)
+                    last_report = now
+                time.sleep(0.1)
+            record["returncode"] = process.wait()
+    finally:
+        if input_handle != subprocess.DEVNULL:
+            input_handle.close()
+
+
+def _assess_pass(run, pass_dir, record, before, logs):
+    """Validate a finished pass and collect its problems, findings and warnings into the record."""
+    plan, model, cwd, stage, result, history_refresh_before = run.plan, run.model, run.cwd, run.stage, run.result, run.history_refresh_before
+    event = run.event
+    if stage == "hydro":
+        publish_product(pass_dir / "process.log", cwd / "WIND_HYD")
+    if history_refresh_before is not None:
+        from .auto.entry import validate_history_refresh
+        problems = validate_history_refresh(model, before, history_refresh_before)
+    else:
+        problems = _validate(stage, cwd, before)
+    diagnostic_sources = {name: read_tail(cwd / name, 64*1024) for name in logs}
+    diagnostic_sources["process.log"] = read_tail(pass_dir / "process.log", 64*1024)
+    if stage in {"main", "test"} and record["returncode"] < 0:
+        frames = macos_crash_evidence(record["pid"], plan["executable"], since=datetime.fromisoformat(result["started_at"]).timestamp())
+        if frames:
+            diagnostic_sources["process.log"] += "\n" + frames
+            record["native_crash_evidence"] = frames
+    diagnostic = "\n".join(diagnostic_sources.values())
+    findings = analyze_main_diagnostics(
+        cwd, diagnostic_sources,
+        completed=not problems and record["returncode"] == 0,
+    ) if stage in {"main", "test"} else []
+    if stage in {'main', 'test'}:
+        checkpoint_health = inspect_restart(model)['binary_health']
+        record['checkpoint_health'] = checkpoint_health
+        if checkpoint_health['status'] == 'failed':
+            findings.append({
+                'code': 'invalid_checkpoint', 'title': 'Invalid saved model checkpoint',
+                'severity': 'error', 'path': 'SCRTEMP',
+                'message': checkpoint_health['problem'],
+                'evidence': checkpoint_health,
+                'suggestions': ['Preserve the failed state and review a finite checkpoint before restarting; '
+                                'no automatic rewind or fresh reseeding has been performed.'],
+            })
+    record["diagnostic_findings"] = findings
+    problems[:0] = [f"{finding['title']}: {finding['message']}" for finding in findings if finding["severity"] == "error"]
+    if record["returncode"] < 0 and record["status"] != "timeout":
+        number = -record["returncode"]
+        try:
+            label = signal.Signals(number).name
+        except ValueError:
+            label = f"signal {number}"
+        problems.insert(0, f"Native executable terminated by {label} (signal {number}).")
+    startup_warnings = []
+    if plan.get("restart"):
+        record["startup_observed"] = observe_startup(plan["restart"], (cwd / "OUTGEN", pass_dir / "process.log"))
+        result["startup_observed"] = record["startup_observed"]
+        if plan["restart"]["mode"] == "continuation" and record["startup_observed"]["mode"] == "fresh":
+            startup_warnings.append("Expected continuation, but CMFGEN fell back to a fresh *_IN start; inspect native checkpoint diagnostics.")
+            event("startup_fallback", message=startup_warnings[-1], mode="fresh")
+        record["restart_after"] = [snapshot(model / name) for name in RESTART_FILES]
+    # Error messages about absent restart pointers/EDDFACTOR can be
+    # recoverable. Preserve them as evidence, not blanket failures.
+    fatal = [line.strip() for line in diagnostic.splitlines() if re.search(r"Fortran runtime error|SIGSEGV|SIGABRT|segmentation fault|unable to allocate|Error in RD_RV_FILE|different number of depth|differnet number of depth", line, re.I)]
+    problems.extend(fatal[-8:])
+    if problems:
+        native_errors = [line.strip() for line in diagnostic.splitlines()
+                         if re.search(r"^\s*(?:Error (?:in |with )|Incompatible |Inconsistent |Unable to locate|Routine can't|MIN_FREQ =)", line)]
+        problems.extend(native_errors[-8:])
+    if record["status"] != "timeout":
+        record["status"] = "failed" if record["returncode"] != 0 else "invalid_output" if problems else "succeeded"
+    record["problems"] = problems
+    record["diagnostic_warnings"] = startup_warnings + list(dict.fromkeys(line.strip() for line in diagnostic.splitlines() if re.search(r"warning|floating-point exceptions|possible error", line, re.I)))[-20:]
+    record["diagnostic_tail"] = diagnostic[-8000:]
+    return problems, findings
+
+
+def _run_pass(run, step_number, step):
+    """Run one native pass; False stops the remaining passes."""
+    plan, cwd, stage, journal, result, deadline = run.plan, run.cwd, run.stage, run.journal, run.result, run.deadline
+    event = run.event
+    pass_dir = journal / step["id"]
+    mkdir_readable(pass_dir)
+    previous = pass_dir / "before"
+    mkdir_readable(previous)
+    logs, native_names, before = _prepare_pass_outputs(run, step, previous)
+    _write_pass_control(run, step, step_number, pass_dir)
+    record = {"id": step["id"], "status": "running", "log": str(pass_dir / "process.log")}
+    result["passes"].append(record)
+    write_json_report(journal / "result.json", result)
+    event("stage_started", stage=step["id"])
+    if deadline is not None and time.monotonic() >= deadline:
+        record["status"] = result["status"] = "timeout"
+        record["problems"] = ["Execution budget exhausted before launch"]
+        event("stage_finished", stage=step["id"], status="timeout", problems=record["problems"])
+        return False
+    _run_native_process(run, step, pass_dir, record)
+    problems, findings = _assess_pass(run, pass_dir, record, before, logs)
+    for name in native_names:
+        path = cwd / name
+        if path.is_file() and not path.is_symlink():
+            make_readable(path)
+            copy_recovery(path, pass_dir / name)
+    if record["status"] == "succeeded" and stage in {"main", "lte", "hydro"}:
+        final_progress = _progress(stage, cwd)
+        if final_progress.get("total") is not None and not result.get("stop_after_iteration"):
+            event("progress", stage=step["id"], **final_progress)
+    event("stage_finished", stage=step["id"], status=record["status"], returncode=record["returncode"], problems=problems, diagnostic_findings=findings)
+    if record["status"] != "succeeded":
+        result["status"] = record["status"]
+        return False
+    if stage == "flux":
+        destination = cwd / step["output"]
+        if destination.is_symlink():
+            raise RunnerError(f"Refusing symlinked spectrum target: {destination}")
+        if destination.exists():
+            copy_recovery(destination, previous / destination.name)
+        publish_product(cwd / "OBSFRAME", destination)
+        record["output"] = str(destination)
+        event(
+            "progress",
+            stage="flux",
+            phase="passes",
+            current=step_number,
+            total=len(plan["passes"]),
+        )
+    return True
+
+
+def _finish_run(run):
+    """Stop the child, restore every temporary control and write the final result."""
+    plan, model, stage, journal, result, controls, process, diagnose_main, main_before = run.plan, run.model, run.stage, run.journal, run.result, run.controls, run.process, run.diagnose_main, run.main_before
+    event = run.event
+    if process is not None and process.poll() is None:
+        _stop(process)
+    for path, control in controls.items():
+        try:
+            conflicts = control.restore()
+            if conflicts:
+                result["status"] = "runner_error"
+                result.setdefault("restore_errors", []).extend(conflicts)
+                event("control_restore_conflict", problems=conflicts)
+        except (OSError, RunnerError, UnicodeError) as exc:
+            result["status"] = "runner_error"
+            result.setdefault("restore_errors", []).append(str(exc))
+    for record in result["passes"]:
+        if record["status"] == "running":
+            record["status"] = result["status"]
+    if stage == "main" and diagnose_main and main_before is not None:
+        from .auto.entry import analyze_main_end
+        try:
+            result["main_diagnostics"] = analyze_main_end(model, plan, result, main_before, run.solution_offset,
+                                                          accepted_history=run.prior_main_history)
+        except Exception as exc:  # Advice must never change native execution status.
+            result["main_diagnostics"] = {
+                "mode": "advisory", "evidence_status": "unavailable", "findings": [],
+                "summary": "End-of-run recommendations unavailable; review native diagnostics.",
+                "evidence_error": f"{type(exc).__name__}: {exc}"}
+        event("main_diagnostics", report=result["main_diagnostics"])
+    result["recovery"] = compact_recovery(journal)
+    result["finished_at"] = datetime.now(timezone.utc).isoformat()
+    write_json_report(journal / "result.json", result)
+    event("run_finished", stage=stage, status=result["status"], journal=str(journal))
+
+
 def run_plan(plan: dict, emit=None, *, diagnose_main=True, stop_requested=None) -> dict:
     if plan.get("kind") == "auto":
         from .auto.entry import run_auto_plan
@@ -372,207 +928,29 @@ def run_plan(plan: dict, emit=None, *, diagnose_main=True, stop_requested=None) 
     model, cwd = Path(plan["model"]), Path(plan["cwd"])
     stage = plan["stage"]
     with model_mutation_guard(model, RunnerError) as lock_fd:
-        for old in [*plan["inputs"], plan["executable_snapshot"]]:
-            if snapshot(Path(old["path"])) != old:
-                raise RunnerError(f"Input changed since preflight: {old['path']}")
-        for entry in plan.get("local_atomic_files", []):
-            path = Path(entry["path"])
-            if path.is_symlink() or not path.is_file() or not os.access(path, os.R_OK):
-                raise RunnerError(f"Model-local atomic input is no longer a readable regular file: {path}")
-        for path in cwd.iterdir():
-            if path.is_symlink() and path.name not in plan["permitted_links"]:
-                raise RunnerError(f"Unclassified symlink in execution workspace: {path}")
+        _check_inputs_unchanged(plan, cwd)
         if stage in {"lte", "hydro"}:
             make_readable(cwd)
-        root = model / ".cmfgen-runs"
-        if root.is_symlink():
-            raise RunnerError("Refusing symlinked run archive")
-        mkdir_readable(root, exist_ok=True)
-        run_id = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ") + "-" + uuid.uuid4().hex[:8]
-        journal = root / run_id
-        mkdir_readable(journal)
-        write_json_report(journal / "plan.json", plan)
-        result = {"run_id": run_id, "stage": stage, "status": "running", "journal": str(journal),
-                  "passes": [], "planned_passes": len(plan["passes"]),
-                  "native_patch_revision": plan.get("native_patch_revision"),
-                  "scientific_acceptance": "not assessed", "started_at": datetime.now(timezone.utc).isoformat()}
-        if plan.get("restart"):
-            result["restart"] = plan["restart"]
-
-        def event(kind, **values):
-            item = {"event": kind, "run_id": run_id, "time": datetime.now(timezone.utc).isoformat(), **values}
-            with open_readable(journal / "events.jsonl", "a") as handle:
-                handle.write(json.dumps(item) + "\n")
-            if emit:
-                emit(item)
-
+        journal, result = _open_journal(plan, model, stage)
+        run = _NativeRun(plan, model, cwd, stage, journal, result, emit, lock_fd,
+                         diagnose_main, stop_requested)
+        event = run.event
         write_json_report(journal / "result.json", result)
-        controls = {}
-        process = None
-        main_before = None
-        solution_offset = 0
-        history_refresh_before = None
-        prior_main_history = None
         try:
             if stage == 'main' and diagnose_main:
                 from .auto.entry import load_accepted_history
-                prior_main_history = load_accepted_history(model, plan, exclude=journal)
+                run.prior_main_history = load_accepted_history(model, plan, exclude=journal)
             if plan.get("restart"):
                 event("startup", **plan["restart"])
-            # Preserve all small startup controls/restart files used by the run.
-            inputs_dir = journal / "inputs"
-            mkdir_readable(inputs_dir)
-            for record in plan["inputs"]:
-                path = Path(record["path"])
-                if (record.get("sha256") and path.is_relative_to(model)
-                        and (retention_action(path, record["size"]) == "keep")):
-                    target = inputs_dir / path.relative_to(model)
-                    mkdir_readable(target.parent, parents=True, exist_ok=True)
-                    copy_readable(path, target)
-            if stage in {"main", "test"}:
-                from ..model.history_inputs import capture_inputs
-                result["fresh_inputs"] = capture_inputs(model, journal, plan)
-            if stage == "hydro" and plan.get("lte_composition_alignment"):
-                from .hydro_lte_alignment import apply_lte_hydro_alignment
-                alignment = apply_lte_hydro_alignment(model, plan["lte_composition_alignment"]["digest"])
-                result["lte_composition_alignment"] = alignment
-                effective = journal / "effective"
-                mkdir_readable(effective)
-                copy_readable(cwd / "HYDRO_PARAMS", effective / "HYDRO_PARAMS")
-                event("lte_composition_aligned", **alignment)
-            if stage in {"main", "test"} and plan.get("restart", {}).get("present_files"):
-                # Continue from live files, retiring them only on explicit fresh startup.
-                for name in RESTART_FILES:
-                    path = model / name
-                    if path.is_symlink() or (path.exists() and (not path.is_file() or path.stat().st_nlink != 1)):
-                        raise RunnerError(f"Refusing unsafe restart file: {path}")
-                    if plan.get("fresh_start") and path.is_file():
-                        path.unlink()
-            if plan.get('hydro_recovery_probe') or plan.get('hydro_seed_probe'):
-                _check_probe(model, plan, stage, 'hydro')
-                seed = plan.get('hydro_seed_probe', False)
-                path = cwd/'VADAT'
-                controls[path] = TemporaryControl(path, write_control_file)
-                controls[path].apply({'STOP_IF_MW': 'F'})
-                effective = journal/'effective'
-                mkdir_readable(effective, exist_ok=True)
-                copy_readable(path, effective/'VADAT')
-                result['hydro_seed_probe' if seed else 'hydro_recovery_probe'] = True
-                event('hydro_guard_override', stage='main',
-                      message='STOP_IF_MW=F for one hydro bridge iteration; restored on every exit')
-            if plan.get("initialization"):
-                path = cwd / "VADAT"
-                if path.is_symlink() or path.stat().st_nlink != 1:
-                    raise RunnerError("Refusing unsafe writable VADAT")
-                if path not in controls:
-                    controls[path] = TemporaryControl(path, write_control_file)
-                # Validate compatibility before applying just the selected values.
-                if plan["initialization"]["method"] == "POP":
-                    pop_source_evidence(model, plan)
-                    changes = pop_initialization_controls(controls[path].original.decode())
-                elif plan["initialization"].get("opacity_seed"):
-                    structure_seed = plan['initialization'].get('structure_seed')
-                    changes = opacity_lte_seed_controls(controls[path].original.decode(), plan["initialization"]["t_exc"], structure=bool(structure_seed))
-                    if structure_seed:
-                        from ..model.lte_structure_seed import lte_structure_source
-                        current = lte_structure_source(model)
-                        if current != structure_seed:
-                            raise RunnerError('LTE structure seed changed since review')
-                        target = cwd/'FIN_CAL_GRID'
-                        controls[target] = TemporaryInput(target, write_control_file)
-                        import hashlib
-                        data = Path(structure_seed['source']['path']).read_bytes()
-                        if hashlib.sha256(data).hexdigest() != structure_seed['source']['sha256']:
-                            raise RunnerError('LTE structure input changed while being read')
-                        controls[target].install(data)
-                        effective = journal/'effective'
-                        mkdir_readable(effective, exist_ok=True)
-                        copy_readable(target, effective/'FIN_CAL_GRID')
-                        origin = effective/'lte-source'
-                        mkdir_readable(origin, exist_ok=True)
-                        for item in structure_seed['dependencies']:
-                            dependency = Path(item['path'])
-                            if dependency.parent == model/'lte':
-                                copy_readable(dependency, origin/dependency.name)
-                else:
-                    lte_initialization_controls(controls[path].original.decode(), plan["initialization"]["t_exc"])
-                    changes = {"DC_METH": "LTE", "T_EXC": f"{plan['initialization']['t_exc']:.12g}"}
-                controls[path].apply(changes)
-                effective = journal / "effective"
-                mkdir_readable(effective, exist_ok=True)
-                copy_readable(path, effective / "VADAT")
-                result["initialization"] = plan["initialization"]
-                event("initialization_selected", **plan["initialization"])
-            control_name = "CMF_FLUX_PARAM" if stage == "flux" else "IN_ITS"
-            if stage == "flux" or (stage == "main" and stop_requested is not None) or any(step["overrides"] for step in plan["passes"]):
-                path = cwd / control_name
-                if path.is_symlink():
-                    raise RunnerError(f"Refusing symlinked control: {path}")
-                controls[path] = TemporaryControl(path, write_control_file)
-            if plan.get('population_recovery_probe'):
-                _check_probe(model, plan, stage, 'population_recovery')
-                path = cwd/'VADAT'
-                controls[path] = TemporaryControl(path, write_control_file)
-                controls[path].apply({'FIX_T': 'T', 'MAX_LAM': '1.0D12', 'COMP_BA': 'T',
-                                      'N_FIX_BA': '0', 'FIX_BA': '0.0', 'DO_NG': 'F'})
-                effective = journal/'effective'
-                mkdir_readable(effective, exist_ok=True)
-                for name in ('VADAT',):
-                    copy_readable(cwd/name, effective/name)
-                result['population_recovery_probe'] = True
-                event('population_guard_override', stage='main',
-                      message='Three fixed-T Lambda solves, MAX_LAM=1e12; normal controls restored on every exit')
-            if plan.get('global_ng_probe'):
-                _check_probe(model, plan, stage, 'global_ng')
-                overrides = {
-                    'VADAT': {'FIX_T': 'F', 'COMP_F': 'T', 'COMP_BA': 'T', 'N_FIX_BA': '0',
-                              'FIX_BA': '0.0', 'DO_NG': 'F'},
-                }
-                effective = journal/'effective'
-                mkdir_readable(effective, exist_ok=True)
-                for name, values in overrides.items():
-                    path = cwd/name
-                    if path not in controls:
-                        controls[path] = TemporaryControl(path, write_control_file)
-                    controls[path].apply(values)
-                    copy_readable(path, effective/name)
-                result['global_ng_probe'] = True
-                event('global_ng_override', stage='main',
-                      message='Two ordinary free-T fresh-BA solves with native Ng disabled; controls restored on every exit')
-            if plan.get('restart_history_probe'):
-                _check_probe(model, plan, stage, 'restart_history')
-                from .auto.entry import history_refresh_baseline
-                history_refresh_before = history_refresh_baseline(model)
-                path = cwd/'VADAT'
-                if path not in controls:
-                    controls[path] = TemporaryControl(path, write_control_file)
-                controls[path].apply({'FLUX_CAL_ONLY': 'T', 'COMP_F': 'T', 'COMP_EHB': 'T', 'DO_NG': 'F'})
-                result.update(restart_history_probe=True, solved_iterations=0)
-                event('restart_history_refresh', message='Refresh radiation diagnostics at the saved checkpoint; no population solve')
-            flux_template = ((cwd / "CMF_FLUX_PARAM_INIT").read_bytes()
-                             if stage == "flux" else None)
-            write_json_report(journal / "links-before.json", {link["name"]: os.readlink(cwd / link["name"]) if (cwd / link["name"]).is_symlink() else None for link in plan["links"]})
-            for link in plan["links"]:
-                destination = cwd / link["name"]
-                if destination.exists() and not destination.is_symlink():
-                    raise RunnerError(f"Refusing non-symlink link destination: {destination}")
-                if destination.is_symlink():
-                    if os.readlink(destination) == link["target"]:
-                        continue
-                    destination.unlink()
-                destination.symlink_to(link["target"])
-            event('runner_links_ready', stage=stage)
-            env = os.environ.copy()
-            if plan.get("threads") is not None:
-                for key in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS"):
-                    env[key] = str(plan["threads"])
-            child_command = [sys.executable, str(CHILD_SCRIPT), plan["executable"]]
-            if plan.get("memory_mib") is not None:
-                child_command.extend(["--memory-mib", str(plan["memory_mib"])])
-            if plan.get("no_core_dumps"):
-                child_command.append("--no-core-dumps")
+            _archive_inputs(run)
+            _prepare_workspace(run)
+            _apply_temporary_controls(run)
+            run.flux_template = ((cwd / "CMF_FLUX_PARAM_INIT").read_bytes()
+                                 if stage == "flux" else None)
+            _install_links(run)
+            run.env, run.command = _native_command(plan)
             timeout = plan.get("timeout")
-            deadline = time.monotonic() + timeout if timeout is not None else None
+            run.deadline = time.monotonic() + timeout if timeout is not None else None
             if stage == "flux":
                 event(
                     "progress",
@@ -582,216 +960,8 @@ def run_plan(plan: dict, emit=None, *, diagnose_main=True, stop_requested=None) 
                     total=len(plan["passes"]),
                 )
             for step_number, step in enumerate(plan["passes"], 1):
-                pass_dir = journal / step["id"]
-                mkdir_readable(pass_dir)
-                previous = pass_dir / "before"
-                mkdir_readable(previous)
-                logs = (("OUTGEN", "WARNINGS") if stage in {"main", "test"} else
-                        ("OUTLTE", "ML_COUNTER") if stage == "lte" else
-                        ("WIND_HYD",) if stage == "hydro" else ("OUT_FLUX",))
-                products = (("MOD_SUM", "RVTJ", "MODEL") if stage in {"main", "test"} else
-                            ("ROSSELAND_LTE_TAB",) if stage == "lte" else
-                            ("RVSIG_COL_NEW",) if stage == "hydro" else ("OBSFRAME",))
-                if stage == "main" and diagnose_main and main_before is None:
-                    from .auto.entry import capture_main_evidence
-                    main_before = capture_main_evidence(model, cwd, plan)
-                    solution_offset = (cwd / "STEQ_VALS").stat().st_size if (cwd / "STEQ_VALS").is_file() else 0
-                retired = (*logs, *plan.get("cache_files", []))
-                native_names = tuple(dict.fromkeys((*retired, *products, "TIMING", "OUT_PARAMS")))
-                for name in native_names:
-                    path = cwd / name
-                    if path.is_symlink() or (path.exists() and (not path.is_file() or path.stat().st_nlink != 1)):
-                        raise RunnerError(f"Refusing unsafe output target: {path}")
-                    if path.is_file():
-                        if name in retired:
-                            retire_recovery(path, previous / name)
-                        else:
-                            copy_recovery(path, previous / name)
-                before = {name: snapshot(cwd / name) for name in products}
-                if history_refresh_before is not None:
-                    before.update({name: snapshot(cwd/name) for name in ('OBSFLUX', 'MEANOPAC')})
-                if step["overrides"] or stage == "flux" or (
-                        cwd / control_name in controls and controls[cwd / control_name].owned):
-                    control = controls[cwd / control_name]
-                    values = dict(step["overrides"])
-                    if stage == "flux":
-                        if (cwd / "CMF_FLUX_PARAM_INIT").read_bytes() != flux_template:
-                            raise RunnerError("CMF_FLUX_PARAM_INIT changed during execution; rebuild the plan")
-                        template_rows = control_occurrences(flux_template.decode())
-                        if step_number == 1:
-                            # Use the reviewed template even when an old active
-                            # file remains from a continuum calculation. Track
-                            # every change so the original can be restored.
-                            original_rows = control_occurrences((control.original or b'').decode())
-                            values = ({key: None for key in original_rows.keys() - template_rows.keys()}
-                                      | {key: rows[0]['value'] for key, rows in template_rows.items()}
-                                      | values)
-                        elif control.effective is not None:
-                            # Reset the preceding pass's overrides without copying the template.
-                            values = {key: template_rows[key][0]["value"] if key in template_rows else None
-                                      for key in control.owned - values.keys()} | values
-                    else:
-                        original_rows = control_occurrences(control.original.decode())
-                        values = {key: original_rows[key][0]["value"]
-                                  for key in control.owned - values.keys()} | values
-                    if plan.get('population_recovery_probe'):
-                        values.update({'DO_LAM_IT': 'T', 'DO_LAM_AUTO': 'F',
-                                       'DO_T_AUTO': 'F', 'DO_GT_AUTO': 'F'})
-                    if plan.get('global_ng_probe'):
-                        values.update({'DO_LAM_IT': 'F', 'DO_LAM_AUTO': 'F',
-                                       'DO_T_AUTO': 'F', 'DO_GT_AUTO': 'F'})
-                    if plan.get('restart_history_probe'):
-                        values.update({'FINAL_OUTPUT_ONLY': 'T', 'DO_LAM_IT': 'F',
-                                       'DO_LAM_AUTO': 'F', 'DO_T_AUTO': 'F', 'DO_GT_AUTO': 'F'})
-                    rendered = control.apply(values, seed=flux_template).decode()
-                    if plan.get('global_ng_probe'):
-                        copy_readable(cwd/control_name, journal/'effective'/control_name)
-                    with open_readable(pass_dir / control_name, "w") as handle:
-                        handle.write(rendered)
-                record = {"id": step["id"], "status": "running", "log": str(pass_dir / "process.log")}
-                result["passes"].append(record)
-                write_json_report(journal / "result.json", result)
-                event("stage_started", stage=step["id"])
-                if deadline is not None and time.monotonic() >= deadline:
-                    record["status"] = result["status"] = "timeout"
-                    record["problems"] = ["Execution budget exhausted before launch"]
-                    event("stage_finished", stage=step["id"], status="timeout", problems=record["problems"])
+                if not _run_pass(run, step_number, step):
                     break
-                if stage == "flux":
-                    input_handle = (cwd / "IN_FILE").open("rb")
-                elif stage == "hydro":
-                    input_path = pass_dir / "stdin.txt"
-                    with open_readable(input_path, "w") as handle:
-                        handle.write(step["stdin"]["text"])
-                    input_handle = input_path.open("rb")
-                else:
-                    input_handle = subprocess.DEVNULL
-                try:
-                    with open_readable(pass_dir / "process.log", "wb") as output:
-                        process = subprocess.Popen(child_command,
-                                                   cwd=cwd, env=env, stdin=input_handle, stdout=output, stderr=subprocess.STDOUT,
-                                                   start_new_session=True, pass_fds=(lock_fd,), umask=0o022)
-                        record["pid"] = process.pid
-                        write_json_report(journal / "result.json", result)
-                        last_report = 0
-                        while process.poll() is None:
-                            now = time.monotonic()
-                            if (stage == 'main' and stop_requested is not None and
-                                    not result.get('stop_after_iteration') and stop_requested()):
-                                # CMFGEN rereads NUM_ITS at iteration boundaries and runs
-                                # a final output iteration. Never use zero (startup test).
-                                controls[cwd / control_name].apply({'NUM_ITS': '1'})
-                                result['stop_after_iteration'] = True
-                                record['stop_after_iteration'] = True
-                                event('iteration_stop_requested', stage='main',
-                                      message='Finish current iteration and native final-output iteration, then stop')
-                            if deadline is not None and now >= deadline:
-                                _stop(process)
-                                record["status"] = "timeout"
-                                break
-                            if now - last_report >= 2:
-                                progress = _progress(stage, cwd)
-                                if result.get('stop_after_iteration'):
-                                    progress.pop('total', None)
-                                    progress['phase'] = 'finishing iterations'
-                                if deadline is not None:
-                                    progress["remaining_seconds"] = round(deadline - now, 1)
-                                event("progress", stage=step["id"], **progress)
-                                last_report = now
-                            time.sleep(0.1)
-                        record["returncode"] = process.wait()
-                finally:
-                    if input_handle != subprocess.DEVNULL:
-                        input_handle.close()
-                if stage == "hydro":
-                    publish_product(pass_dir / "process.log", cwd / "WIND_HYD")
-                if history_refresh_before is not None:
-                    from .auto.entry import validate_history_refresh
-                    problems = validate_history_refresh(model, before, history_refresh_before)
-                else:
-                    problems = _validate(stage, cwd, before)
-                diagnostic_sources = {name: read_tail(cwd / name, 64*1024) for name in logs}
-                diagnostic_sources["process.log"] = read_tail(pass_dir / "process.log", 64*1024)
-                if stage in {"main", "test"} and record["returncode"] < 0:
-                    frames = macos_crash_evidence(record["pid"], plan["executable"], since=datetime.fromisoformat(result["started_at"]).timestamp())
-                    if frames:
-                        diagnostic_sources["process.log"] += "\n" + frames
-                        record["native_crash_evidence"] = frames
-                diagnostic = "\n".join(diagnostic_sources.values())
-                findings = analyze_main_diagnostics(
-                    cwd, diagnostic_sources,
-                    completed=not problems and record["returncode"] == 0,
-                ) if stage in {"main", "test"} else []
-                if stage in {'main', 'test'}:
-                    checkpoint_health = inspect_restart(model)['binary_health']
-                    record['checkpoint_health'] = checkpoint_health
-                    if checkpoint_health['status'] == 'failed':
-                        findings.append({
-                            'code': 'invalid_checkpoint', 'title': 'Invalid saved model checkpoint',
-                            'severity': 'error', 'path': 'SCRTEMP',
-                            'message': checkpoint_health['problem'],
-                            'evidence': checkpoint_health,
-                            'suggestions': ['Preserve the failed state and review a finite checkpoint before restarting; '
-                                            'no automatic rewind or fresh reseeding has been performed.'],
-                        })
-                record["diagnostic_findings"] = findings
-                problems[:0] = [f"{finding['title']}: {finding['message']}" for finding in findings if finding["severity"] == "error"]
-                if record["returncode"] < 0 and record["status"] != "timeout":
-                    number = -record["returncode"]
-                    try:
-                        label = signal.Signals(number).name
-                    except ValueError:
-                        label = f"signal {number}"
-                    problems.insert(0, f"Native executable terminated by {label} (signal {number}).")
-                startup_warnings = []
-                if plan.get("restart"):
-                    record["startup_observed"] = observe_startup(plan["restart"], (cwd / "OUTGEN", pass_dir / "process.log"))
-                    result["startup_observed"] = record["startup_observed"]
-                    if plan["restart"]["mode"] == "continuation" and record["startup_observed"]["mode"] == "fresh":
-                        startup_warnings.append("Expected continuation, but CMFGEN fell back to a fresh *_IN start; inspect native checkpoint diagnostics.")
-                        event("startup_fallback", message=startup_warnings[-1], mode="fresh")
-                    record["restart_after"] = [snapshot(model / name) for name in RESTART_FILES]
-                # Error messages about absent restart pointers/EDDFACTOR can be
-                # recoverable. Preserve them as evidence, not blanket failures.
-                fatal = [line.strip() for line in diagnostic.splitlines() if re.search(r"Fortran runtime error|SIGSEGV|SIGABRT|segmentation fault|unable to allocate|Error in RD_RV_FILE|different number of depth|differnet number of depth", line, re.I)]
-                problems.extend(fatal[-8:])
-                if problems:
-                    native_errors = [line.strip() for line in diagnostic.splitlines()
-                                     if re.search(r"^\s*(?:Error (?:in |with )|Incompatible |Inconsistent |Unable to locate|Routine can't|MIN_FREQ =)", line)]
-                    problems.extend(native_errors[-8:])
-                if record["status"] != "timeout":
-                    record["status"] = "failed" if record["returncode"] != 0 else "invalid_output" if problems else "succeeded"
-                record["problems"] = problems
-                record["diagnostic_warnings"] = startup_warnings + list(dict.fromkeys(line.strip() for line in diagnostic.splitlines() if re.search(r"warning|floating-point exceptions|possible error", line, re.I)))[-20:]
-                record["diagnostic_tail"] = diagnostic[-8000:]
-                for name in native_names:
-                    path = cwd / name
-                    if path.is_file() and not path.is_symlink():
-                        make_readable(path)
-                        copy_recovery(path, pass_dir / name)
-                if record["status"] == "succeeded" and stage in {"main", "lte", "hydro"}:
-                    final_progress = _progress(stage, cwd)
-                    if final_progress.get("total") is not None and not result.get("stop_after_iteration"):
-                        event("progress", stage=step["id"], **final_progress)
-                event("stage_finished", stage=step["id"], status=record["status"], returncode=record["returncode"], problems=problems, diagnostic_findings=findings)
-                if record["status"] != "succeeded":
-                    result["status"] = record["status"]
-                    break
-                if stage == "flux":
-                    destination = cwd / step["output"]
-                    if destination.is_symlink():
-                        raise RunnerError(f"Refusing symlinked spectrum target: {destination}")
-                    if destination.exists():
-                        copy_recovery(destination, previous / destination.name)
-                    publish_product(cwd / "OBSFRAME", destination)
-                    record["output"] = str(destination)
-                    event(
-                        "progress",
-                        stage="flux",
-                        phase="passes",
-                        current=step_number,
-                        total=len(plan["passes"]),
-                    )
             else:
                 result["status"] = "tested" if stage == "test" else "stopped" if result.get("stop_after_iteration") else "succeeded"
         except KeyboardInterrupt:
@@ -800,36 +970,7 @@ def run_plan(plan: dict, emit=None, *, diagnose_main=True, stop_requested=None) 
             result["status"] = "runner_error"
             result["error"] = f"{type(exc).__name__}: {exc}"
         finally:
-            if process is not None and process.poll() is None:
-                _stop(process)
-            for path, control in controls.items():
-                try:
-                    conflicts = control.restore()
-                    if conflicts:
-                        result["status"] = "runner_error"
-                        result.setdefault("restore_errors", []).extend(conflicts)
-                        event("control_restore_conflict", problems=conflicts)
-                except (OSError, RunnerError, UnicodeError) as exc:
-                    result["status"] = "runner_error"
-                    result.setdefault("restore_errors", []).append(str(exc))
-            for record in result["passes"]:
-                if record["status"] == "running":
-                    record["status"] = result["status"]
-            if stage == "main" and diagnose_main and main_before is not None:
-                from .auto.entry import analyze_main_end
-                try:
-                    result["main_diagnostics"] = analyze_main_end(model, plan, result, main_before, solution_offset,
-                                                                  accepted_history=prior_main_history)
-                except Exception as exc:  # Advice must never change native execution status.
-                    result["main_diagnostics"] = {
-                        "mode": "advisory", "evidence_status": "unavailable", "findings": [],
-                        "summary": "End-of-run recommendations unavailable; review native diagnostics.",
-                        "evidence_error": f"{type(exc).__name__}: {exc}"}
-                event("main_diagnostics", report=result["main_diagnostics"])
-            result["recovery"] = compact_recovery(journal)
-            result["finished_at"] = datetime.now(timezone.utc).isoformat()
-            write_json_report(journal / "result.json", result)
-            event("run_finished", stage=stage, status=result["status"], journal=str(journal))
+            _finish_run(run)
         return result
 
 
