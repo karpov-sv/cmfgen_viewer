@@ -351,6 +351,30 @@ def _check_probe(model, plan, stage, probe):
         raise RunnerError(problem)
 
 
+def _new_journal(model, plan):
+    """Create a run journal in the model's .cmfgen-runs archive and record the plan in it."""
+    root = model / ".cmfgen-runs"
+    if root.is_symlink():
+        raise RunnerError("Refusing symlinked run archive")
+    mkdir_readable(root, exist_ok=True)
+    run_id = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ") + "-" + uuid.uuid4().hex[:8]
+    journal = root / run_id
+    mkdir_readable(journal)
+    write_json_report(journal / "plan.json", plan)
+    return run_id, journal
+
+
+def _journal_events(run_id, journal, emit):
+    """An event writer that appends to the journal's events.jsonl and forwards to emit."""
+    def event(kind, **values):
+        item = {"event": kind, "run_id": run_id, "time": datetime.now(timezone.utc).isoformat(), **values}
+        with open_readable(journal / "events.jsonl", "a") as handle:
+            handle.write(json.dumps(item) + "\n")
+        if emit:
+            emit(item)
+    return event
+
+
 @dataclass
 class _NativeRun:
     """State shared by the phases of one native stage run."""
@@ -376,12 +400,8 @@ class _NativeRun:
     history_refresh_before: dict | None = None
     prior_main_history: object = None
 
-    def event(self, kind, **values):
-        item = {"event": kind, "run_id": self.result["run_id"], "time": datetime.now(timezone.utc).isoformat(), **values}
-        with open_readable(self.journal / "events.jsonl", "a") as handle:
-            handle.write(json.dumps(item) + "\n")
-        if self.emit:
-            self.emit(item)
+    def __post_init__(self):
+        self.event = _journal_events(self.result["run_id"], self.journal, self.emit)
 
 
 def _check_inputs_unchanged(plan, cwd):
@@ -400,14 +420,7 @@ def _check_inputs_unchanged(plan, cwd):
 
 def _open_journal(plan, model, stage):
     """Create the run's journal directory and its initial result record."""
-    root = model / ".cmfgen-runs"
-    if root.is_symlink():
-        raise RunnerError("Refusing symlinked run archive")
-    mkdir_readable(root, exist_ok=True)
-    run_id = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ") + "-" + uuid.uuid4().hex[:8]
-    journal = root / run_id
-    mkdir_readable(journal)
-    write_json_report(journal / "plan.json", plan)
+    run_id, journal = _new_journal(model, plan)
     result = {"run_id": run_id, "stage": stage, "status": "running", "journal": str(journal),
               "passes": [], "planned_passes": len(plan["passes"]),
               "native_patch_revision": plan.get("native_patch_revision"),
@@ -982,14 +995,7 @@ def _run_promotion_plan(plan: dict, emit=None) -> dict:
     for old in plan["inputs"]:
         if snapshot(Path(old["path"])) != old:
             raise RunnerError(f"Input changed since preflight: {old['path']}")
-    root = model / ".cmfgen-runs"
-    if root.is_symlink():
-        raise RunnerError("Refusing symlinked run archive")
-    mkdir_readable(root, exist_ok=True)
-    run_id = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ") + "-" + uuid.uuid4().hex[:8]
-    journal = root / run_id
-    mkdir_readable(journal)
-    write_json_report(journal / "plan.json", plan)
+    run_id, journal = _new_journal(model, plan)
     started_at = datetime.now(timezone.utc).isoformat()
     record = {"id": "promote-hydro", "status": "running", "problems": []}
     result = {
@@ -1003,17 +1009,7 @@ def _run_promotion_plan(plan: dict, emit=None) -> dict:
         "started_at": started_at,
     }
 
-    def event(kind, **values):
-        item = {
-            "event": kind,
-            "run_id": run_id,
-            "time": datetime.now(timezone.utc).isoformat(),
-            **values,
-        }
-        with open_readable(journal / "events.jsonl", "a") as handle:
-            handle.write(json.dumps(item) + "\n")
-        if emit:
-            emit(item)
+    event = _journal_events(run_id, journal, emit)
 
     write_json_report(journal / "result.json", result)
     event("stage_started", stage="promote-hydro")
@@ -1063,16 +1059,9 @@ def _run_cleanup_plan(plan: dict, emit=None) -> dict:
     if plan.get("full") or not plan["entry_count"]:
         return _run_unarchived_cleanup_plan(plan, emit)
     model = Path(plan["model"])
-    root = model / ".cmfgen-runs"
-    if root.is_symlink():
-        raise RunnerError("Refusing symlinked run archive")
-    mkdir_readable(root, exist_ok=True)
-    run_id = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ") + "-" + uuid.uuid4().hex[:8]
-    journal = root / run_id
-    mkdir_readable(journal)
+    run_id, journal = _new_journal(model, plan)
     archive = journal / "removed"
     mkdir_readable(archive)
-    write_json_report(journal / "plan.json", plan)
     record = {"id": "cleanup", "status": "running", "problems": []}
     result = {
         "run_id": run_id,
@@ -1085,17 +1074,7 @@ def _run_cleanup_plan(plan: dict, emit=None) -> dict:
         "started_at": datetime.now(timezone.utc).isoformat(),
     }
 
-    def event(kind, **values):
-        item = {
-            "event": kind,
-            "run_id": run_id,
-            "time": datetime.now(timezone.utc).isoformat(),
-            **values,
-        }
-        with open_readable(journal / "events.jsonl", "a") as handle:
-            handle.write(json.dumps(item) + "\n")
-        if emit:
-            emit(item)
+    event = _journal_events(run_id, journal, emit)
 
     write_json_report(journal / "result.json", result)
     event("stage_started", stage="cleanup")
@@ -1189,14 +1168,7 @@ def _run_sequence_plan(plan: dict, emit=None, *, stop_requested=None) -> dict:
             for old in [*initial['inputs'], initial['executable_snapshot']]:
                 if snapshot(Path(old['path'])) != old:
                     raise RunnerError(f"Input changed since automatic sequence preview: {old['path']}")
-    root = model / ".cmfgen-runs"
-    if root.is_symlink():
-        raise RunnerError("Refusing symlinked run archive")
-    mkdir_readable(root, exist_ok=True)
-    run_id = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ") + "-" + uuid.uuid4().hex[:8]
-    journal = root / run_id
-    mkdir_readable(journal)
-    write_json_report(journal / "plan.json", plan)
+    run_id, journal = _new_journal(model, plan)
     stages = list(plan["stages"])
     result = {
         "run_id": run_id,
@@ -1211,17 +1183,7 @@ def _run_sequence_plan(plan: dict, emit=None, *, stop_requested=None) -> dict:
         "started_at": datetime.now(timezone.utc).isoformat(),
     }
 
-    def event(kind, **values):
-        item = {
-            "event": kind,
-            "run_id": run_id,
-            "time": datetime.now(timezone.utc).isoformat(),
-            **values,
-        }
-        with open_readable(journal / "events.jsonl", "a") as handle:
-            handle.write(json.dumps(item) + "\n")
-        if emit:
-            emit(item)
+    event = _journal_events(run_id, journal, emit)
 
     write_json_report(journal / "result.json", result)
     configured_timeout = plan["stage_options"].get("timeout")
