@@ -8,11 +8,7 @@ import multiprocessing as mp
 import secrets
 import time
 
-from .grid_catalog import (
-    empty_tlusty_confidence_profiles,
-    summarize_tlusty_confidence_profiles,
-    update_tlusty_confidence_profiles,
-)
+from .grid_confidence import empty_tlusty_confidence_profiles, summarize_tlusty_confidence_profiles, update_tlusty_confidence_profiles
 from .grid_config import GRID_FIT_SOURCE_TLUSTY, NPZ_GRID_FIT_SOURCES, grid_fit_source_label, normalize_grid_fit_source
 from .grid_fitting import (
     fit_bounds_payload,

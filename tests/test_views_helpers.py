@@ -5,7 +5,7 @@ from pathlib import Path
 from flask import Flask
 
 from cmfgen_viewer.web import documentation, view_common, views
-from cmfgen_viewer.spectra import grid_catalog, grid_config, options as spectrum_options
+from cmfgen_viewer.spectra import grid_catalog, grid_confidence, grid_config, options as spectrum_options
 from cmfgen_viewer.model import summary as model_summary
 
 
@@ -191,14 +191,14 @@ def test_tlusty_confidence_uses_strict_delta_chi2_for_well_fit_weighted_photomet
             "vturb_km_s": 2,
         },
     }
-    profiles = grid_catalog.empty_tlusty_confidence_profiles()
+    profiles = grid_confidence.empty_tlusty_confidence_profiles()
     teff_profile = profiles.get("teff_k")
     assert isinstance(teff_profile, dict)
     teff_profile[23000] = {"chi2": 19.5, "points": 21}
     teff_profile[24000] = {"chi2": 17.0, "points": 21}
     teff_profile[25000] = {"chi2": 17.7, "points": 21}
 
-    summary = grid_catalog.summarize_tlusty_confidence_profiles(
+    summary = grid_confidence.summarize_tlusty_confidence_profiles(
         best_model=best_model,
         profiles=profiles,
         mode="both",
@@ -228,14 +228,14 @@ def test_tlusty_confidence_uses_profile_jitter_for_misspecified_weighted_photome
             "vturb_km_s": 2,
         },
     }
-    profiles = grid_catalog.empty_tlusty_confidence_profiles()
+    profiles = grid_confidence.empty_tlusty_confidence_profiles()
     teff_profile = profiles.get("teff_k")
     assert isinstance(teff_profile, dict)
     teff_profile[23000] = {"chi2": 1200.0, "points": 21}
     teff_profile[24000] = {"chi2": 1142.0, "points": 21}
     teff_profile[25000] = {"chi2": 1150.0, "points": 21}
 
-    summary = grid_catalog.summarize_tlusty_confidence_profiles(
+    summary = grid_confidence.summarize_tlusty_confidence_profiles(
         best_model=best_model,
         profiles=profiles,
         mode="both",
@@ -263,10 +263,10 @@ def test_tlusty_confidence_uses_reported_free_parameter_count() -> None:
             "vturb_km_s": 2,
         },
     }
-    profiles = grid_catalog.empty_tlusty_confidence_profiles()
+    profiles = grid_confidence.empty_tlusty_confidence_profiles()
     profiles["teff_k"][24000] = {"chi2": 12.0, "points": 8}
 
-    summary = grid_catalog.summarize_tlusty_confidence_profiles(
+    summary = grid_confidence.summarize_tlusty_confidence_profiles(
         best_model=best_model,
         profiles=profiles,
         mode="both",

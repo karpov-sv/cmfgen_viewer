@@ -2,7 +2,7 @@
 
 from io import BytesIO
 
-from cmfgen_viewer.spectra.observed_spectrum import list_upload_manifests
+from cmfgen_viewer.spectra.upload_store import list_upload_manifests
 from cmfgen_viewer.spectra.upload_loading import (
     OVERLAY_MEDIUM_CONFLICT,
     load_observed_overlays,

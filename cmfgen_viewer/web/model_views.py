@@ -13,7 +13,7 @@ from ..core.paths import resolve_path
 from ..model.detection import is_model_context_path
 from ..spectra.hr_diagram import load_mamajek_hr_overlay
 from ..model.summary import SUMMARY_COLUMNS, summary_table_row
-from ..spectra.observed_spectrum import list_upload_manifests
+from ..spectra.upload_store import list_upload_manifests
 from ..spectra.upload_loading import load_observed_overlays
 from ..spectra.io import discover_final_spectrum_files, load_obs_spectrum
 from ..spectra.options import normalize_spectrum_mode, spectrum_lambda_bounds

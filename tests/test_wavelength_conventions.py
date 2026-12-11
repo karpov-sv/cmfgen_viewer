@@ -4,7 +4,8 @@ import numpy as np
 import pytest
 
 from cmfgen_viewer.web.app import create_app
-from cmfgen_viewer.spectra.observed_spectrum import parse_uploaded_spectrum, read_upload_manifest
+from cmfgen_viewer.spectra.observed_spectrum import parse_uploaded_spectrum
+from cmfgen_viewer.spectra.upload_store import read_upload_manifest
 from cmfgen_viewer.spectra.fitting import fit_model_to_observed
 from cmfgen_viewer.spectra.transforms import _apply_transform_arrays, PreparedSpectrumTransform
 from cmfgen_viewer.spectra.upload_service import create_upload_bundle
@@ -120,7 +121,7 @@ def test_upload_form_persists_medium(tmp_path, medium):
         "flux_mode": "normalized", "wavelength_medium": medium,
     })
     assert response.status_code == 302
-    from cmfgen_viewer.spectra.observed_spectrum import list_upload_manifests
+    from cmfgen_viewer.spectra.upload_store import list_upload_manifests
     entries = list_upload_manifests(tmp_path / "uploads")
     assert len(entries) == 1 and entries[0]["wavelength_medium"] == medium
 

@@ -9,16 +9,8 @@ from dataclasses import replace
 from flask import abort, redirect, request
 from werkzeug.utils import secure_filename
 
-from ..spectra.observed_spectrum import (
-    is_valid_upload_token,
-    list_upload_manifests,
-    normalize_photometry_table,
-    parse_uploaded_spectrum,
-    read_upload_manifest,
-    remove_all_upload_bundles,
-    remove_upload_bundle,
-    write_upload_manifest,
-)
+from ..spectra.observed_spectrum import normalize_photometry_table, parse_uploaded_spectrum
+from ..spectra.upload_store import is_valid_upload_token, list_upload_manifests, read_upload_manifest, remove_all_upload_bundles, remove_upload_bundle, write_upload_manifest
 from ..formats.tokens import format_number
 from ..spectra.options import spectrum_lambda_bounds
 from ..spectra.photometry_tables import merge_photometry_table_text

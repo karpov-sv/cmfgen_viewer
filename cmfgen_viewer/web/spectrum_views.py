@@ -10,12 +10,7 @@ from flask import abort, jsonify, render_template, request
 from .browser import make_breadcrumb
 from ..core.paths import resolve_path
 from ..model.metadata import build_model_summary_sections, read_model
-from ..spectra.observed_spectrum import (
-    is_valid_upload_token,
-    list_upload_manifests,
-    read_upload_manifest,
-    remove_upload_bundle,
-)
+from ..spectra.upload_store import is_valid_upload_token, list_upload_manifests, read_upload_manifest, remove_upload_bundle
 from ..spectra.upload_loading import load_observed_overlays, load_upload, upload_source_path
 from ..formats.tokens import format_number
 from ..spectra.fitting import fit_model_to_observed

@@ -22,7 +22,7 @@ from ..spectra.grid_fitting import (
 )
 from ..spectra.grid_jobs import grid_search_job_create, run_upload_grid_search_job
 from ..spectra.grid_overlays import build_upload_grid_overlay_trace
-from ..spectra.observed_spectrum import is_valid_upload_token, list_upload_manifests
+from ..spectra.upload_store import is_valid_upload_token, list_upload_manifests
 from ..spectra.upload_loading import load_upload, upload_source_path
 from ..spectra.options import (
     normalize_fit_bounds,

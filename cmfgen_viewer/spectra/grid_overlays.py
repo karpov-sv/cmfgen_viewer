@@ -16,7 +16,7 @@ from .grid_config import (
 )
 from .grid_fitting import build_tlusty_model_series
 from .io import discover_final_spectrum_files, load_obs_spectrum
-from .observed_spectrum import is_valid_upload_token, list_upload_manifests
+from .upload_store import is_valid_upload_token, list_upload_manifests
 from .options import normalize_transform_params, spectrum_lambda_bounds
 from .plots import build_final_model_series
 from .transforms import apply_spectrum_transform
