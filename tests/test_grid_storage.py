@@ -3,9 +3,7 @@ import json
 import numpy as np
 import pytest
 
-from cmfgen_viewer.grid_storage import (
-    PHOENIX_FLUX_FACTOR, atomic_npz, load_spectrum, write_compact_spectrum,
-)
+from cmfgen_viewer.spectra.grid_storage import PHOENIX_FLUX_FACTOR, atomic_npz, load_spectrum, write_compact_spectrum
 from scripts.compact_imported_grids import compact_grid
 
 

@@ -1,10 +1,9 @@
-from pathlib import Path
 import os
 
 import pytest
 
-from cmfgen_viewer.native_diagnostics import analyze_main_diagnostics
-from cmfgen_viewer.model_run_diagnostics import diagnose_main_run
+from cmfgen_viewer.runner.native_diagnostics import analyze_main_diagnostics
+from cmfgen_viewer.runner.run_diagnostics import diagnose_main_run
 
 
 OPTICAL = (

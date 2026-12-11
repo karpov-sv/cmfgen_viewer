@@ -6,8 +6,8 @@ from pathlib import Path
 
 import pytest
 
-from cmfgen_viewer import runner
-from cmfgen_viewer.runner_recipe import RunnerError
+from cmfgen_viewer.runner import run as runner
+from cmfgen_viewer.core.errors import RunnerError
 
 
 def _sequence(model: Path, stages: list[str]) -> dict[str, object]:
@@ -59,7 +59,7 @@ def _stage_result(stage: str, status: str = "succeeded") -> dict[str, object]:
 
 
 def test_empty_cleanup_advances_sequence(tmp_path, monkeypatch):
-    from cmfgen_viewer.runner_cleanup import build_cleanup_plan
+    from cmfgen_viewer.runner.cleanup import build_cleanup_plan
 
     (tmp_path / 'VADAT').write_text('1 [RSTAR]\n')
     (tmp_path / 'MODEL_SPEC').write_text('2 [ND]\n')
@@ -88,7 +88,7 @@ def test_sequence_build_is_serializable_and_only_preflights_first_stage(
         built.append((stage, options["fresh_start"]))
         return {**_ready_stage(stage), "model": str(model)}
 
-    monkeypatch.setattr(runner, "_build_requested_stage_plan", build)
+    monkeypatch.setattr(runner, "build_requested_stage_plan", build)
 
     plan = runner.build_sequence_plan(
         model,
@@ -316,7 +316,7 @@ def test_fresh_start_applies_only_to_first_cmfgen_stage(
         observed.append((stage, options["fresh_start"]))
         return _ready_stage(stage)
 
-    monkeypatch.setattr(runner, "_build_requested_stage_plan", build)
+    monkeypatch.setattr(runner, "build_requested_stage_plan", build)
 
     runner._sequence_stage_plan(plan, "test", timeout=None)
     runner._sequence_stage_plan(plan, "main", timeout=None)

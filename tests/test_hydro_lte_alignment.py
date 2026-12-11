@@ -1,17 +1,16 @@
 import os
-from pathlib import Path
 
 import pytest
 
-from cmfgen_viewer.hydro_lte_alignment import preview_lte_hydro_alignment
-from cmfgen_viewer.model_workflow import align_hydro_lte_composition, ModelWorkflowError
-from cmfgen_viewer.app import create_app
+from cmfgen_viewer.runner.hydro_lte_alignment import preview_lte_hydro_alignment
+from cmfgen_viewer.runner.lte_hydro_workflow import align_hydro_lte_composition, ModelWorkflowError
+from cmfgen_viewer.web.app import create_app
 
 
 @pytest.fixture
 def workspace(tmp_path):
     from tests.test_model_workflow import _write_model, _write_templates, _make_outputs_fresh
-    from cmfgen_viewer.model_workflow import prepare_lte_hydro_workspace
+    from cmfgen_viewer.runner.lte_hydro_workflow import prepare_lte_hydro_workspace
     model = _write_model(tmp_path)
     _write_templates(tmp_path)
     prepare_lte_hydro_workspace(str(tmp_path), model_relpath=model.name)
@@ -74,7 +73,7 @@ def test_reject_stale_table(workspace):
 
 
 def test_alignment_refuses_active_workspace(workspace, monkeypatch):
-    from cmfgen_viewer import model_activity
+    from cmfgen_viewer.model import activity as model_activity
     preview = preview_lte_hydro_alignment(workspace)
     before = (workspace / 'lte/HYDRO_PARAMS').read_bytes()
     monkeypatch.setattr(model_activity, 'inspect_model_activity',

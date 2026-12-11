@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from cmfgen_viewer.model_preflight import inspect_model_preflight
+from cmfgen_viewer.model.preflight import inspect_model_preflight
 
 
 def _write_valid_model(root: Path) -> Path:

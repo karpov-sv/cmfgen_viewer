@@ -1,10 +1,13 @@
 import numpy as np
 import pytest
 
-from cmfgen_viewer.fit_regions import (
-    fit_region_mask, format_fit_regions, parse_fit_regions, validate_fit_region_samples,
+from cmfgen_viewer.spectra.fit_regions import (
+    fit_region_mask,
+    format_fit_regions,
+    parse_fit_regions,
+    validate_fit_region_samples,
 )
-from cmfgen_viewer.spectrum_fitting import fit_model_to_observed
+from cmfgen_viewer.spectra.fitting import fit_model_to_observed
 
 
 @pytest.mark.parametrize("text", ["line, 1", "nan, 4", "2, inf", "4, 2", "0, 5", "a, b, c"])

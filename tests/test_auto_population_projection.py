@@ -1,5 +1,4 @@
 """Complete subprocess lifecycle for the provisional checkpoint mutation."""
-import json
 import shutil
 import sys
 
@@ -7,11 +6,11 @@ import pytest
 
 from test_runner_auto import auto_workspace
 from test_population_projection import projection_model, _pops
-from cmfgen_viewer import auto_policies as policies
-from cmfgen_viewer.checkpoint_physics import checkpoint_physics
-from cmfgen_viewer.checkpoint_health import RECORD_BYTES
-from cmfgen_viewer.population_projection import localized_population_projection, propose_projection
-from cmfgen_viewer.runner import run_plan
+from cmfgen_viewer.runner.auto import policies
+from cmfgen_viewer.runner.checkpoint_physics import checkpoint_physics
+from cmfgen_viewer.model.checkpoint_health import RECORD_BYTES
+from cmfgen_viewer.runner.auto.population_projection import propose_projection
+from cmfgen_viewer.runner.run import run_plan
 
 pytestmark = [pytest.mark.slow, pytest.mark.stub_process_scan]
 
@@ -214,7 +213,7 @@ def test_cancel_after_projection_rolls_back_the_entire_provisional_action(projec
 
 @pytest.mark.parametrize('cancel', [False, True])
 def test_failure_or_cancel_after_settling_restores_the_original_spike(projection_workspace, cancel):
-    from cmfgen_viewer.runner_restart import inspect_restart
+    from cmfgen_viewer.model.checkpoint_state import inspect_restart
     model, plan = projection_workspace
     _set_contrast(model, 81.5)
     if not cancel:
@@ -250,9 +249,9 @@ def test_ordinary_run_reports_projection_without_applying_it(projection_workspac
 
 def test_authenticated_cross_build_projection_starts_with_provisional_native_verification(projection_workspace):
     from pathlib import Path
-    from cmfgen_viewer import auto_history
-    from cmfgen_viewer.auto_diagnostics import assess
-    from cmfgen_viewer.runner_recipe import snapshot
+    from cmfgen_viewer.runner.auto import history as auto_history
+    from cmfgen_viewer.runner.auto.diagnostics import assess
+    from cmfgen_viewer.core.file_snapshot import snapshot
 
     model, plan = projection_workspace
     native = plan('projection')

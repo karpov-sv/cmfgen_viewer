@@ -4,11 +4,12 @@ from pathlib import Path
 
 import pytest
 
-from cmfgen_viewer import model_activity, model_full_cleanup
-from cmfgen_viewer.model_cli import main
-from cmfgen_viewer.model_full_cleanup import build_full_cleanup_plan, run_full_cleanup, FullCleanupError
-from cmfgen_viewer.model_editor import MODEL_INPUT_MODIFIED_MARKER
-from cmfgen_viewer.detached_jobs import JOB_DIR
+from cmfgen_viewer.model import activity as model_activity
+from cmfgen_viewer.runner import full_cleanup as model_full_cleanup
+from cmfgen_viewer.web.model_cli import main
+from cmfgen_viewer.runner.full_cleanup import build_full_cleanup_plan, run_full_cleanup, FullCleanupError
+from cmfgen_viewer.model.editor import MODEL_INPUT_MODIFIED_MARKER
+from cmfgen_viewer.runner.detached_jobs import JOB_DIR
 from test_model_cli import solution, isolated_config
 
 
@@ -164,7 +165,7 @@ def test_full_cleanup_preserves_unidentifiable_job_records(solution, tmp_path):
 
 
 def _client(model):
-    from cmfgen_viewer.app import create_app
+    from cmfgen_viewer.web.app import create_app
     app = create_app(basepath=str(model.parent), read_write_enabled=True, secret_key='full-cleanup-tests')
     app.testing = True
     app.config['CMFGEN_VIEWER']['summary_cache_db'] = str(model.parent / 'summary.sqlite')
@@ -228,7 +229,7 @@ def test_ui_full_cleanup_preview_is_bound_to_model(solution, tmp_path):
 
 
 def test_ui_full_cleanup_is_blocked_for_readonly_and_active_models(solution, monkeypatch):
-    from cmfgen_viewer.app import create_app
+    from cmfgen_viewer.web.app import create_app
     _populate(solution)
     url = '/model-actions/cleanup/' + solution.name
     readonly = create_app(basepath=str(solution.parent)).test_client()

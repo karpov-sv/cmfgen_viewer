@@ -2,8 +2,8 @@ from pathlib import Path
 
 import pytest
 
-from cmfgen_viewer.app import create_app
-from cmfgen_viewer.model_navigation import model_navigation_context
+from cmfgen_viewer.web.app import create_app
+from cmfgen_viewer.web.model_navigation import model_navigation_context
 
 
 def make_model(path: Path):

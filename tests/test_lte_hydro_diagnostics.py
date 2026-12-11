@@ -3,10 +3,7 @@ from __future__ import annotations
 import os
 from pathlib import Path
 
-from cmfgen_viewer.lte_hydro_diagnostics import (
-    inspect_lte_diagnostics,
-    inspect_wind_hyd_diagnostics,
-)
+from cmfgen_viewer.model.lte_hydro_diagnostics import inspect_lte_diagnostics, inspect_wind_hyd_diagnostics
 from cmfgen_viewer.parsers.lte_hydro_logs import parse_outlte, parse_wind_hyd
 
 

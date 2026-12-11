@@ -190,7 +190,7 @@ above target, so this handoff is explicitly not a convergence certification.
 
 ### Implementation and acceptance boundaries
 
-The generic primitive is `population_projection.py`. Following the successful
+The generic primitive is `runner/auto/population_projection.py`. Following the successful
 native verification, `localized_population_projection` is registered as a
 one-application automatic policy before population bootstrap. It requires two
 fresh, free-temperature full solves in one validated invocation, each predicting

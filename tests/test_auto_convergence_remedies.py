@@ -1,7 +1,4 @@
 """Measured population-cycle diagnostics and provisional native recovery recipes."""
-from dataclasses import replace
-import hashlib
-import json
 from pathlib import Path
 
 import pytest
@@ -9,10 +6,11 @@ import pytest
 from test_runner_auto import auto_workspace
 from test_auto_recovery import population_workspace, authenticate, unidentify
 from test_auto_performance import performance_workspace
-from cmfgen_viewer import auto_history
-from cmfgen_viewer.auto_diagnostics import assess, population_cycle, control_value, recent_population_cycle
-from cmfgen_viewer.runner import run_plan
-from cmfgen_viewer.runner_recipe import build_run_plan, snapshot
+from cmfgen_viewer.runner.auto import history as auto_history
+from cmfgen_viewer.runner.auto.diagnostics import assess, population_cycle, control_value, recent_population_cycle
+from cmfgen_viewer.runner.run import run_plan
+from cmfgen_viewer.core.file_snapshot import snapshot
+from cmfgen_viewer.runner.recipe import build_run_plan
 
 pytestmark = [pytest.mark.slow, pytest.mark.stub_process_scan]
 
@@ -201,8 +199,8 @@ def test_changed_raw_log_cannot_trigger_thermal_remedy_at_restart(convergence_wo
 
 @pytest.mark.parametrize('boundary', ['gap', 'source', 'fallback', 'reused_matrix'])
 def test_population_bootstrap_cannot_join_incompatible_increases(tmp_path, boundary):
-    from cmfgen_viewer.auto_policies import Context
-    from cmfgen_viewer.auto_recovery import population_bootstrap
+    from cmfgen_viewer.runner.auto.policies import Context
+    from cmfgen_viewer.runner.auto.recovery import population_bootstrap
 
     def evidence(iteration):
         return {'checkpoint': iteration, 'counts': {'nd': 3, 'nt': 4},
@@ -313,7 +311,7 @@ def test_output_only_mode_cannot_be_run_as_main_success(auto_workspace):
     model,make_plan=auto_workspace
     (model/'IN_ITS').write_text((model/'IN_ITS').read_text()+'T [FINAL_OUTPUT_ONLY]\n')
     # build_run_plan returns a reviewable refusal before any native process.
-    from cmfgen_viewer.runner_recipe import build_run_plan
+    from cmfgen_viewer.runner.recipe import build_run_plan
     plan=build_run_plan(model,stage='main',cmfgen_root=model.parent/'cmf',atomic_root=model.parent/'atomic')
     assert not plan['ready']
     assert any('output-only native mode' in e for e in plan['errors'])
@@ -358,9 +356,9 @@ def test_interrupted_convergence_trial_restores_accepted_state(convergence_works
 
 
 def test_source_comparison_reset_requires_audited_physical_baseline(tmp_path):
-    from cmfgen_viewer.auto_convergence_remedies import _validate
-    from cmfgen_viewer.auto_policies import Context
-    from cmfgen_viewer.runner_recipe import RunnerError
+    from cmfgen_viewer.runner.auto.convergence_remedies import _validate
+    from cmfgen_viewer.runner.auto.policies import Context
+    from cmfgen_viewer.core.errors import RunnerError
     context=Context(tmp_path,'success',{}, {}, {}, {'records':[{},{}],'source_changed':True}, [],'iterate',[],'')
     with pytest.raises(RunnerError,match='audited physical baseline'):
         _validate(context,{})

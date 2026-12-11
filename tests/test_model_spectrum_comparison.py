@@ -6,9 +6,9 @@ from pathlib import Path
 
 import pytest
 
-from cmfgen_viewer.app import create_app
-from cmfgen_viewer.model_summary import ModelSummary
-from cmfgen_viewer.summary_cache import upsert_model_summary
+from cmfgen_viewer.web.app import create_app
+from cmfgen_viewer.model.summary import ModelSummary
+from cmfgen_viewer.spectra.summary_cache import upsert_model_summary
 
 
 @pytest.fixture
@@ -34,7 +34,7 @@ def test_summary_has_lazy_comparison_without_altering_table_columns(comparison, 
     _, client, _ = comparison
     def unexpected(*args, **kwargs):
         raise AssertionError("The Models page must not parse spectra before selection")
-    monkeypatch.setattr("cmfgen_viewer.spectrum_views.load_obs_spectrum", unexpected)
+    monkeypatch.setattr("cmfgen_viewer.web.spectrum_views.load_obs_spectrum", unexpected)
     response = client.get("/models/")
     assert response.status_code == 200
     html = response.get_data(as_text=True)

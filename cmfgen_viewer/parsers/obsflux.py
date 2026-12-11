@@ -4,7 +4,8 @@ import math
 import re
 from pathlib import Path
 
-from .common import build_plotly_line_plot, format_number, parse_float_token, parse_numeric_tokens
+from ..core.plot_data import build_plotly_line_plot
+from ..formats.tokens import format_number, parse_float_token, parse_numeric_tokens
 
 OBSFLUX_VECTOR_HEADINGS: list[tuple[str, str]] = [
     ("Continuum Frequencies", "continuum_frequencies"),

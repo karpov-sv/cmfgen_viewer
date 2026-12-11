@@ -5,7 +5,7 @@ from pathlib import Path
 
 from astropy.table import Table
 
-from cmfgen_viewer import vizier_photometry as vp
+from cmfgen_viewer.spectra import vizier_photometry as vp
 
 
 def test_normalize_center_query_supports_decimal_and_sexagesimal() -> None:

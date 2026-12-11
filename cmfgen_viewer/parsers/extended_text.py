@@ -3,14 +3,9 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
-from ..control_files import KEYWORD_ROW_RE
-from .common import (
-    build_plotly_line_plot,
-    format_number,
-    normalize_space,
-    parse_float_token,
-    parse_numeric_tokens,
-)
+from ..model.control_files import KEYWORD_ROW_RE
+from ..core.plot_data import build_plotly_line_plot
+from ..formats.tokens import format_number, normalize_space, parse_float_token, parse_numeric_tokens
 from .diagnostic_text import (
     MAX_TABLE_ROWS,
     parse_log_diagnostic,

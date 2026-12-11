@@ -3,8 +3,8 @@ from pathlib import Path
 
 import pytest
 
-from cmfgen_viewer import runner
-from cmfgen_viewer.runner_preparation import build_preparation_plan
+from cmfgen_viewer.runner import run as runner
+from cmfgen_viewer.runner.preparation import build_preparation_plan
 from test_model_workflow import _write_initializable_workspace_inputs
 
 

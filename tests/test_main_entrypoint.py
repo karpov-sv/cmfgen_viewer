@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import runpy
 
-from cmfgen_viewer import cli
+from cmfgen_viewer.web import cli
 
 
 def test_main_module_invokes_cli_main(monkeypatch) -> None:

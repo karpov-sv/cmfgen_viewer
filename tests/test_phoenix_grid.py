@@ -6,14 +6,14 @@ from astropy.io import fits
 import numpy as np
 import pytest
 
-from cmfgen_viewer.app import create_app
-from cmfgen_viewer.grid_storage import load_spectrum
-from cmfgen_viewer.grid_catalog import _discover_grid_fit_candidates
-from cmfgen_viewer.grid_config import _grid_fit_source_label
-from cmfgen_viewer.grid_fitting import _fit_single_grid_candidate
-from cmfgen_viewer.spectrum_fitting import _sample_model_on_observed_grid
-from cmfgen_viewer.spectrum_options import _normalize_fit_bounds
-from cmfgen_viewer.upload_service import create_upload_bundle
+from cmfgen_viewer.web.app import create_app
+from cmfgen_viewer.spectra.grid_storage import load_spectrum
+from cmfgen_viewer.spectra.grid_catalog import discover_grid_fit_candidates
+from cmfgen_viewer.spectra.grid_config import grid_fit_source_label
+from cmfgen_viewer.spectra.grid_fitting import fit_single_grid_candidate
+from cmfgen_viewer.spectra.fitting import sample_model_on_observed_grid
+from cmfgen_viewer.spectra.options import normalize_fit_bounds
+from cmfgen_viewer.spectra.upload_service import create_upload_bundle
 from scripts.import_phoenix_spectra import FLUX_FACTOR, PRODUCT, import_grid, read_spectrum
 
 
@@ -52,7 +52,7 @@ def phoenix_case(tmp_path_factory):
 
 
 def discover(root, **kwargs):
-    return _discover_grid_fit_candidates(
+    return discover_grid_fit_candidates(
         {"phoenix_root": str(root)}, fit_source="phoenix", mode=kwargs.pop("mode", "both"),
         basepath="unused", summary_cache_db="unused", model_name_pattern=kwargs.pop("model_name_pattern", ""),
         **kwargs,
@@ -60,7 +60,7 @@ def discover(root, **kwargs):
 
 
 def fit(candidate, observed, **kwargs):
-    return _fit_single_grid_candidate(
+    return fit_single_grid_candidate(
         fit_source="phoenix", candidate=candidate, mode=kwargs.pop("mode", "both"), observed=observed,
         fit_bounds={"redshift": (0, 0), "broadening_km_s": (0, 0), "ebv": (0, 0)},
         lambda_min=3000, lambda_max=25000, **kwargs,
@@ -143,8 +143,8 @@ def test_discovery_quality_modes_and_coverage(phoenix_case):
     assert len(discover(root, observed=observed)[0]) == 2
     observed["wavelength"][-1] = 26000
     assert not discover(root, observed=observed)[0]
-    assert _grid_fit_source_label("phoenix") == "PHOENIX Grid"
-    assert "distance_kpc" not in _normalize_fit_bounds({}, mode="both", fit_source="phoenix")
+    assert grid_fit_source_label("phoenix") == "PHOENIX Grid"
+    assert "distance_kpc" not in normalize_fit_bounds({}, mode="both", fit_source="phoenix")
 
 
 def test_worker_keeps_native_sampling_and_rejects_normalized(phoenix_case, monkeypatch):
@@ -156,7 +156,7 @@ def test_worker_keeps_native_sampling_and_rejects_normalized(phoenix_case, monke
         captured.update(kwargs)
         return None, None, "stop"
 
-    monkeypatch.setattr("cmfgen_viewer.grid_fitting._build_tlusty_model_series", load)
+    monkeypatch.setattr("cmfgen_viewer.spectra.grid_fitting.build_tlusty_model_series", load)
     assert fit(candidate, {}, mode="normalized")["status"] == "failed"
     assert not captured
     fit(candidate, {})
@@ -170,7 +170,7 @@ def test_photometry_fit_and_cancel(phoenix_case):
     widths = np.full(5, 100.0)
     observed = {
         "wavelength": centers.tolist(), "band_width": widths.tolist(),
-        "flux": (_sample_model_on_observed_grid(wave, flux, centers, widths) * 2e-20).tolist(),
+        "flux": (sample_model_on_observed_grid(wave, flux, centers, widths) * 2e-20).tolist(),
         "flux_mode": "absolute", "observation_type": "photometry",
     }
     candidates = discover(root, observed=observed)[0]
@@ -206,7 +206,7 @@ def test_fit_overlay_api_and_mode_guard(phoenix_case, tmp_path, monkeypatch, nor
         def start(self):
             self.target(**self.kwargs)
 
-    monkeypatch.setattr("cmfgen_viewer.grid_views.Thread", InlineThread)
+    monkeypatch.setattr("cmfgen_viewer.web.grid_views.Thread", InlineThread)
     client = app.test_client()
     token = manifest["token"]
     page = client.get(f"/uploads/view/{token}?fit_source=phoenix").get_data(as_text=True)

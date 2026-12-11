@@ -1,8 +1,7 @@
 import json
-from pathlib import Path
 
-from cmfgen_viewer.correction_history import correction_history
-from cmfgen_viewer.model_convergence import inspect_model_convergence, _parse_iteration_records
+from cmfgen_viewer.model.correction_history import correction_history
+from cmfgen_viewer.model.convergence import inspect_model_convergence, parse_iteration_records
 
 
 def run(day, rows):
@@ -30,10 +29,10 @@ def test_history_preserves_rewinds_and_rollback_and_deduplicates_sources(tmp_pat
     auto=tmp_path/'.cmfgen-runs/20260101T000000Z-auto-dddddddd';auto.mkdir()
     (auto/'result.json').write_text(json.dumps({'attempts':[
         {'journal':'/other/machine/'+a,'status':'succeeded','phase':'iterate',
-         'evidence':{'records':_parse_iteration_records(first)}},
+         'evidence':{'records':parse_iteration_records(first)}},
         {'journal':'/other/machine/'+b,'status':'succeeded','phase':'ba_reuse_check','checkpoint_restored':True,
-         'evidence':{'records':_parse_iteration_records(second)}},
-        {'journal':'/other/machine/'+c,'status':'succeeded','evidence':{'records':_parse_iteration_records(current)}}]}))
+         'evidence':{'records':parse_iteration_records(second)}},
+        {'journal':'/other/machine/'+c,'status':'succeeded','evidence':{'records':parse_iteration_records(current)}}]}))
     before={str(p):p.read_bytes() for p in tmp_path.rglob('*') if p.is_file()}
     result=correction_history(tmp_path)
     assert result['run_count']==2
@@ -52,7 +51,7 @@ def test_auto_evidence_survives_log_compaction(tmp_path):
     auto=tmp_path/'.cmfgen-runs/20260101T000000Z-auto-aaaaaaaa';auto.mkdir(parents=True)
     (auto/'result.json').write_text(json.dumps({'attempts':[{
         'journal':'/foreign/model/.cmfgen-runs/20260101T000000Z-bbbbbbbb',
-        'phase':'verify','status':'succeeded','evidence':{'records':_parse_iteration_records(run(1,[(1,2),(2,1)]))}}]}))
+        'phase':'verify','status':'succeeded','evidence':{'records':parse_iteration_records(run(1,[(1,2),(2,1)]))}}]}))
     assert correction_history(tmp_path)['record_count']==2
 
 
@@ -79,7 +78,7 @@ def test_symlinks_and_malformed_records_are_not_followed(tmp_path):
 
 
 def test_history_is_bounded_and_optional(tmp_path,monkeypatch):
-    import cmfgen_viewer.correction_history as module
+    import cmfgen_viewer.model.correction_history as module
     assert correction_history(tmp_path)['data']==[]
     archive(tmp_path,'20260101T000000Z-aaaaaaaa',run(1,[(1,20),(2,10)]))
     monkeypatch.setattr(module,'MAX_BYTES',10)
@@ -97,7 +96,7 @@ def test_new_run_keeps_empty_history_plot_available(tmp_path):
 
 
 def test_history_route_permissions_and_payload(tmp_path):
-    from cmfgen_viewer.app import create_app
+    from cmfgen_viewer.web.app import create_app
     model=tmp_path/'model';model.mkdir()
     (model/'MODEL_SPEC').write_text('2 [ND]\n1 [NC]\n3 [NP]\n')
     (model/'VADAT').write_text('0.02 [EPS_TERM]\n')
@@ -123,7 +122,7 @@ def test_history_route_permissions_and_payload(tmp_path):
 
 def test_provisional_recipe_rollback_labels_successful_intermediate_steps(tmp_path):
     root=tmp_path/'.cmfgen-runs/20260101T000000Z-auto-aaaaaaaa';root.mkdir(parents=True)
-    first=_parse_iteration_records(run(1,[(1,20)]));second=_parse_iteration_records(run(2,[(2,10)]))
+    first=parse_iteration_records(run(1,[(1,20)]));second=parse_iteration_records(run(2,[(2,10)]))
     (root/'result.json').write_text(json.dumps({'provisional_recovery_rolled_back':'population_bootstrap',
         'attempts':[{'journal':'/foreign/20260101T000000Z-bbbbbbbb','status':'succeeded',
                     'evidence':{'records':first},'decision':{'policy_id':'population_bootstrap',
@@ -142,7 +141,7 @@ def test_luminosity_history_from_logs_and_compacted_auto_evidence(tmp_path):
     archive(tmp_path, '20260101T000000Z-aaaaaaaa', first)
     auto = tmp_path/'.cmfgen-runs/20260102T000000Z-auto-bbbbbbbb'
     auto.mkdir()
-    rows = _parse_iteration_records(run(2, [(3, 2), (4, 1)]))
+    rows = parse_iteration_records(run(2, [(3, 2), (4, 1)]))
     rows[0]['luminosity_difference_percent'] = 2.5
     rows[1]['luminosity_difference_percent'] = float('inf')
     (auto/'result.json').write_text(json.dumps({'attempts': [{

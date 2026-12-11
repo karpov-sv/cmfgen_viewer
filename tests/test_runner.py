@@ -5,10 +5,12 @@ import sys
 
 import pytest
 
-from cmfgen_viewer import runner, runner_recipe, runner_status
-from cmfgen_viewer.native_version import MINIMUM_PATCH_REVISION
-from cmfgen_viewer.runner import run_plan, _progress, _validate
-from cmfgen_viewer.runner_recipe import RunnerError, build_run_plan, override_controls, snapshot
+from cmfgen_viewer.runner import run as runner, recipe as runner_recipe, status as runner_status
+from cmfgen_viewer.runner.native_version import MINIMUM_PATCH_REVISION
+from cmfgen_viewer.runner.run import run_plan, _progress, _validate
+from cmfgen_viewer.core.errors import RunnerError
+from cmfgen_viewer.core.file_snapshot import snapshot
+from cmfgen_viewer.runner.recipe import build_run_plan, override_controls
 from test_checkpoint_health import write_checkpoint
 
 
@@ -849,7 +851,7 @@ def test_atomic_extraction_ignores_nonlink_continuations(workspace):
 
 
 def test_packaged_lte_recipe_runs_after_preparation(workspace):
-    from cmfgen_viewer.model_workflow import prepare_lte_hydro_workspace
+    from cmfgen_viewer.runner.lte_hydro_workflow import prepare_lte_hydro_workspace
 
     model, make_plan = workspace
     (model / 'VADAT').write_text(
@@ -906,7 +908,7 @@ def test_missing_scripts_use_packaged_atomic_data_declarations(workspace):
 
 @pytest.mark.parametrize("fallback_target", ["test.dat", "other.dat"])
 def test_legacy_atomicnew_link_takes_precedence_over_packaged_fallback(workspace, monkeypatch, fallback_target):
-    from cmfgen_viewer import model_templates
+    from cmfgen_viewer.model import templates as model_templates
 
     model, make_plan = workspace
     (model / "batch.sh").write_text(
@@ -983,7 +985,7 @@ def test_native_products_and_journals_readable_under_restrictive_umask(workspace
     (1, False, 0), (1, True, 1), (2, False, 1), (5, False, 4), (5, True, 5),
 ])
 def test_cli_and_workflow_count_completed_main_iterations(tmp_path, started, finished, completed):
-    from cmfgen_viewer.model_runtime import _main_progress
+    from cmfgen_viewer.runner.runtime import _main_progress
 
     (tmp_path / "IN_ITS").write_text("5 [NUM_ITS]\n")
     text = ("Model started on: 01-Jan-2026 10:00:00\n"

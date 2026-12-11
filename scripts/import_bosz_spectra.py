@@ -25,7 +25,7 @@ import numpy as np
 
 # Support direct invocation as well as importing the converter in tests.
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from cmfgen_viewer.grid_storage import STORAGE_FORMAT, write_compact_spectrum
+from cmfgen_viewer.spectra.grid_storage import STORAGE_FORMAT, write_compact_spectrum
 
 
 DEFAULT_OUTPUT = Path(__file__).resolve().parents[1] / "data" / "bosz"

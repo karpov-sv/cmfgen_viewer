@@ -15,7 +15,6 @@ import runpy
 import shutil
 import subprocess
 import tempfile
-import numpy as np
 
 HERE=Path(__file__).resolve().parent
 M=runpy.run_path(str(HERE/'check_moment_grid_jacobian.py'))

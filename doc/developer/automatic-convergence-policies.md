@@ -7,20 +7,20 @@ after investigation, the validated remedy becomes another registered policy.
 
 ## Components
 
-- `auto_diagnostics.py`: invocation-specific correction evidence, raw temperature
+- `runner/auto/diagnostics.py`: invocation-specific correction evidence, raw temperature
   vectors, finite-core/restart validation, and convergence candidates.
-- `pop_initialization.py`: executable capability and original saved-source grid/level checks for the bounded POP trial.
-- `auto_recovery.py`: refined formal rays, superlevel T derivatives, physical Lambda bootstrap and first-Ng batch cadence.
-- `checkpoint_physics.py`: recognized binary/ion metadata, charge, element sums, geometry and fixed-T recovery checks.
-- `population_projection.py`: checksum-bound conservative repair of a diagnosed isolated ionization spike and full native response verification.
-- `moment_diagnostics.py`: fresh, complete compact negative-intensity evidence on the native transfer grid.
-- `auto_hydro.py`: native hydro handoff evidence and profile/scheduling checks.
-- `radiation_cache.py`: bounded inspection of supported native EDDFACTOR layouts.
-- `auto_policies.py`: ordered, versioned `POLICIES` and read-only decision functions.
-- `runner_auto.py`: shared execution engine, locks, budgets, recovery snapshots,
+- `model/pop_initialization.py`: executable capability and original saved-source grid/level checks for the bounded POP trial.
+- `runner/auto/recovery.py`: refined formal rays, superlevel T derivatives, physical Lambda bootstrap and first-Ng batch cadence.
+- `runner/checkpoint_physics.py`: recognized binary/ion metadata, charge, element sums, geometry and fixed-T recovery checks.
+- `runner/auto/population_projection.py`: checksum-bound conservative repair of a diagnosed isolated ionization spike and full native response verification.
+- `runner/auto/moment_diagnostics.py`: fresh, complete compact negative-intensity evidence on the native transfer grid.
+- `runner/auto/hydro.py`: native hydro handoff evidence and profile/scheduling checks.
+- `runner/radiation_cache.py`: bounded inspection of supported native EDDFACTOR layouts.
+- `runner/auto/policies.py`: ordered, versioned `POLICIES` and read-only decision functions.
+- `runner/auto/controller.py`: shared execution engine, locks, budgets, recovery snapshots,
   guarded mutations, provisional procedures, policy events, and issue reports.
-- `runner.py`: native process execution and temporary-control restoration.
-- `checkpoint_health.py`: bounded read-only inspection of the selected `SCRTEMP` record for recognized native binary layouts; unsupported layouts are explicitly unverified.
+- `runner/run.py`: native process execution and temporary-control restoration.
+- `model/checkpoint_health.py`: bounded read-only inspection of the selected `SCRTEMP` record for recognized native binary layouts; unsupported layouts are explicitly unverified.
 
 ## Adding a diagnosed problem and debugged remedy
 
@@ -152,7 +152,7 @@ Only the selected population record is streamed; record padding and unselected
 history are ignored. Nonfinite populations/geometry and nonpositive T/Ne fail
 validation, regardless of an older finite `RVTJ`. Unsupported layouts retain
 an explicit unverified warning and the existing text checks.
-`native_diagnostics.py` also recognizes specific NaN/Infinity numerical-state
+`runner/native_diagnostics.py` also recognizes specific NaN/Infinity numerical-state
 messages. These errors remain fatal even with native completion markers.
 The first failure policy, `invalid_numerical_state`, stops before recovery
 policies; the controller retains its normal rollback behavior. It never chooses
@@ -192,7 +192,7 @@ bounded evidence for investigation, not a complete copy of all scientific
 outputs or authentication of binary populations.
 
 
-Ordinary main runs reuse each registered evaluator through `main_recommendations.py` in advisory mode. Evaluators must remain read-only: recommendations are persisted and displayed but never executed. Success rules run only on validated fresh evidence; trend rules receive consecutive compatible batch summaries, not synthetic subdivisions of one invocation. Native children of an automatic run suppress this extra advisory assessment because the controller already owns diagnosis and recovery. Add coverage for both automatic selection and ordinary-run advice when introducing a rule.
+Ordinary main runs reuse each registered evaluator through `runner/auto/main_recommendations.py` in advisory mode. Evaluators must remain read-only: recommendations are persisted and displayed but never executed. Success rules run only on validated fresh evidence; trend rules receive consecutive compatible batch summaries, not synthetic subdivisions of one invocation. Native children of an automatic run suppress this extra advisory assessment because the controller already owns diagnosis and recovery. Add coverage for both automatic selection and ordinary-run advice when introducing a rule.
 
 `tests/test_auto_pop.py` covers temporary POP recovery, native compatibility refusals, missing capability/source inputs, coefficient formats, original-control restoration, full rollback, and ordinary-run recommendations. A compiled POP success marker establishes capability; native completion evidence is still required at runtime. Source files are checked against the pre-failure plan so AUTO_ADD-created or changed estimates cannot silently qualify as original inputs.
 

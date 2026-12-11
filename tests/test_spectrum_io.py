@@ -3,7 +3,7 @@
 import numpy as np
 import pytest
 
-from cmfgen_viewer import spectrum_io, spectrum_transforms
+from cmfgen_viewer.spectra import io as spectrum_io, transforms as spectrum_transforms
 
 
 @pytest.mark.parametrize("contents", [
@@ -94,7 +94,7 @@ def test_model_preparation_accepts_loader_arrays_without_changing_values(tmp_pat
     )
     arrays = spectrum_io.load_obs_spectrum(path, as_arrays=True)
     lists = spectrum_io.load_obs_spectrum(path)
-    actual = spectrum_transforms._build_model_series_for_fit(arrays, arrays, mode=mode)
-    expected = spectrum_transforms._build_model_series_for_fit(lists, lists, mode=mode)
+    actual = spectrum_transforms.build_model_series_for_fit(arrays, arrays, mode=mode)
+    expected = spectrum_transforms.build_model_series_for_fit(lists, lists, mode=mode)
     np.testing.assert_array_equal(actual[0], expected[0])
     np.testing.assert_array_equal(actual[1], expected[1])

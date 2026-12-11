@@ -8,10 +8,10 @@ import pytest
 from test_runner_auto import auto_workspace
 from test_auto_lte import lte_workspace
 from test_auto_hydro import hydro_workspace
-from cmfgen_viewer import auto_policies as policies
-from cmfgen_viewer.main_recommendations import current_main_recommendations
-from cmfgen_viewer.runner import run_plan
-from cmfgen_viewer.runner_output import TerminalOutput
+from cmfgen_viewer.runner.auto import policies
+from cmfgen_viewer.runner.auto.main_recommendations import current_main_recommendations
+from cmfgen_viewer.runner.run import run_plan
+from cmfgen_viewer.runner.output import TerminalOutput
 
 
 def ordinary(plan):
@@ -100,7 +100,7 @@ def test_lte_failure_recommendation_preserves_fresh_controls(lte_workspace):
     assert len(finding['proposal']['steps']) == 2
     assert (model/'VADAT').read_bytes() == original
     assert (model/'attempts.txt').read_text() == '1'
-    from cmfgen_viewer.app import create_app
+    from cmfgen_viewer.web.app import create_app
     app = create_app(basepath=str(model.parent),read_write_enabled=True,secret_key='test')
     with app.test_client() as client:
         page = client.get('/model-actions/main-computation/model')
@@ -239,7 +239,7 @@ def test_unknown_advisory_error_cannot_change_execution_success(auto_workspace,m
 
 
 def test_detached_main_job_displays_recommendations(auto_workspace):
-    from cmfgen_viewer.app import create_app
+    from cmfgen_viewer.web.app import create_app
     from test_detached_jobs import launch, wait_for
     model, make = auto_workspace
     job_id = launch(model, ordinary(make()))
@@ -255,8 +255,8 @@ def test_detached_main_job_displays_recommendations(auto_workspace):
 
 @pytest.mark.parametrize('options',[[],['--plan'],['--json']])
 def test_no_stage_summary_displays_current_recommendations_without_mutation(auto_workspace,monkeypatch,capsys,options):
-    from cmfgen_viewer import runner
-    from cmfgen_viewer.runner_recipe import snapshot
+    from cmfgen_viewer.runner import run as runner
+    from cmfgen_viewer.core.file_snapshot import snapshot
     model, make=auto_workspace
     result=run_plan(ordinary(make()))
     before={p.relative_to(model):snapshot(p) for p in model.rglob('*')}
@@ -278,7 +278,7 @@ def test_no_stage_summary_displays_current_recommendations_without_mutation(auto
 
 
 def test_status_hides_recommendations_after_output_change(auto_workspace):
-    from cmfgen_viewer.runner_status import inspect_model_status
+    from cmfgen_viewer.runner.status import inspect_model_status
     model, make=auto_workspace
     run_plan(ordinary(make()))
     assert inspect_model_status(model)['state']['main_diagnostics']
@@ -288,7 +288,7 @@ def test_status_hides_recommendations_after_output_change(auto_workspace):
 
 @pytest.mark.parametrize('activity',['active','unknown'])
 def test_status_hides_recommendations_unless_idle(auto_workspace,monkeypatch,activity):
-    from cmfgen_viewer import runner_status
+    from cmfgen_viewer.runner import status as runner_status
     model, make=auto_workspace
     run_plan(ordinary(make()))
     monkeypatch.setattr(runner_status,'inspect_model_activity',lambda model:{'state':activity})

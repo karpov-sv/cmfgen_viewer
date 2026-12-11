@@ -6,9 +6,9 @@ import shutil
 
 import pytest
 
-from cmfgen_viewer import model_activity
+from cmfgen_viewer.model import activity as model_activity
 
-from cmfgen_viewer.model_staging import (
+from cmfgen_viewer.model.staging import (
     ModelStagingError,
     cleanup_model_directory,
     create_model_from_solution,
@@ -254,7 +254,7 @@ def test_model_creation_removes_staging_directory_after_copy_failure(tmp_path: P
             raise OSError("simulated copy failure")
         return real_copy2(source, destination, follow_symlinks=follow_symlinks)
 
-    monkeypatch.setattr("cmfgen_viewer.model_staging.shutil.copy2", failing_copy2)
+    monkeypatch.setattr("cmfgen_viewer.model.staging.shutil.copy2", failing_copy2)
     with pytest.raises(ModelStagingError, match="simulated copy failure"):
         create_model_from_solution(
             str(tmp_path),
@@ -339,7 +339,7 @@ def test_rename_model_directory_falls_back_to_cross_filesystem_move(tmp_path: Pa
     def fail_cross_device(_source, _destination):
         raise OSError(errno.EXDEV, "Invalid cross-device link")
 
-    monkeypatch.setattr("cmfgen_viewer.model_staging.os.rename", fail_cross_device)
+    monkeypatch.setattr("cmfgen_viewer.model.staging.os.rename", fail_cross_device)
     renamed = rename_model_directory(
         str(tmp_path),
         source_relpath="model_a",
@@ -454,7 +454,7 @@ def test_copy_readonly_source_never_creates_or_writes_source_lock(tmp_path, exis
 
 @pytest.mark.parametrize('change', ['rewrite','new_output','lock_appeared'])
 def test_copy_refuses_source_changes_before_publishing(tmp_path, monkeypatch, change):
-    from cmfgen_viewer import model_staging
+    from cmfgen_viewer.model import staging as model_staging
     source = tmp_path/'source';_write_solution(source)
     original = model_staging.copy_readable
     triggered = False

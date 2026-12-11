@@ -2,7 +2,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from .common import format_number
+from ..formats.tokens import format_number
+from ..model.convergence import inspect_model_convergence
 
 
 def _record_value(record: dict[str, object], key: str, *, suffix: str = "") -> str:
@@ -49,10 +50,6 @@ def _iteration_rows(records: list[dict[str, object]]) -> list[list[str]]:
 
 def parse_outgen(path: Path) -> dict[str, object]:
     """Build a structured view of the latest appended CMFGEN run."""
-    # Imported lazily to keep the parser registry independent from the workflow
-    # module while both views share exactly the same convergence analysis.
-    from ..model_convergence import inspect_model_convergence
-
     state = inspect_model_convergence(path.parent, outgen_path=path)
     records = state.get("iterations", [])
     cards = state.get("cards", [])

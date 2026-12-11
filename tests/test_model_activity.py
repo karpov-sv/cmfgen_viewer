@@ -1,4 +1,3 @@
-from pathlib import Path
 import errno
 import os
 import subprocess
@@ -6,7 +5,7 @@ import sys
 
 import pytest
 
-from cmfgen_viewer import model_activity as activity
+from cmfgen_viewer.model import activity
 
 
 def _proc(tmp_path, model, *, name="main_lte.exe", state="S"):

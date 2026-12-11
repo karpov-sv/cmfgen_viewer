@@ -2,6 +2,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from ..model.lte_hydro_diagnostics import inspect_lte_diagnostics, inspect_wind_hyd_diagnostics
+
 
 def _diagnostic_tables(state: dict[str, object]) -> list[dict[str, object]]:
     tables: list[dict[str, object]] = []
@@ -64,8 +66,6 @@ def _display(value: object, fallback: str = "n/a") -> str:
 
 
 def parse_outlte(path: Path) -> dict[str, object]:
-    from ..lte_hydro_diagnostics import inspect_lte_diagnostics
-
     state = inspect_lte_diagnostics(path.parent)
     summary_rows = [
         ["status", str(state.get("status_label") or "unknown")],
@@ -91,8 +91,6 @@ def parse_outlte(path: Path) -> dict[str, object]:
 
 
 def parse_wind_hyd(path: Path) -> dict[str, object]:
-    from ..lte_hydro_diagnostics import inspect_wind_hyd_diagnostics
-
     state = inspect_wind_hyd_diagnostics(path.parent)
     return {
         "parser": "WIND_HYD",

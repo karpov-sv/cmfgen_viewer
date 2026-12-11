@@ -1,5 +1,4 @@
 """Normal native transitions must defer acceptance rather than terminate progress."""
-from pathlib import Path
 
 import pytest
 
@@ -8,11 +7,11 @@ from test_auto_stall import _evidence, _context
 from test_auto_convergence_remedies import convergence_workspace
 from test_auto_performance import performance_workspace
 from test_auto_recovery import population_workspace
-from cmfgen_viewer import auto_policies as policies
-from cmfgen_viewer.auto_hydro import capture_controls, native_updates
-from cmfgen_viewer.auto_native_events import grid_revisions, checkpoint_updates
-from cmfgen_viewer.runner import run_plan
-from cmfgen_viewer.runner_recipe import RunnerError
+from cmfgen_viewer.runner.auto import policies
+from cmfgen_viewer.runner.auto.hydro import capture_controls, native_updates
+from cmfgen_viewer.runner.auto.native_events import grid_revisions, checkpoint_updates
+from cmfgen_viewer.runner.run import run_plan
+from cmfgen_viewer.core.errors import RunnerError
 
 pytestmark = [pytest.mark.slow, pytest.mark.stub_process_scan]
 
@@ -312,7 +311,7 @@ def test_averaging_counter_requires_unique_matching_completed_evidence(tmp_path,
 
 @pytest.mark.parametrize('remaining,expected', [(None, False), (1, False), (0, True)])
 def test_fixed_geometry_remedies_wait_for_native_grid_schedule(tmp_path, remaining, expected):
-    from cmfgen_viewer.auto_hydro import structure_fixed
+    from cmfgen_viewer.runner.auto.hydro import structure_fixed
     (tmp_path/'VADAT').write_text('F [DO_HYDRO]\nT [REV_RGRID]\n')
     if remaining is not None:
         (tmp_path/'ADJUST_R_DEFAULTS').write_text(f'{remaining} [N_ITS]\n')
@@ -335,7 +334,7 @@ def test_grid_logs_without_native_entry_cannot_authorize_a_checkpoint(tmp_path):
 
 @pytest.mark.parametrize('indent', ['', '  '])
 def test_native_iteration_cycle_replays_rotation_and_grid_requests(indent):
-    from cmfgen_viewer.auto_native_cycle import replay
+    from cmfgen_viewer.runner.auto.native_cycle import replay
     before = f'{indent}! cycle\n{indent}REVISE_R\n{indent}FULL 2\nLAM 1\n'
     after = f"{'LAM 1'}\n! cycle\nREVISE_R\n{'FULL':<20}{2:4d}\n"
     assert replay(before, after, [1, 2]) == {1: 2}
@@ -369,7 +368,7 @@ def test_native_grid_rescheduling_by_iteration_cycle_matches_completed_work(tmp_
     ('LAM 20\nNORM\nFULL 3\n', False, False), ('LAM 20\nFULL(FIXT) 3\n', False, False),
     ('LAM 20\nFULL 3\n', True, False)])
 def test_scripted_temperature_release_must_be_reachable_and_not_overridden(tmp_path, cycle, lambda_it, expected):
-    from cmfgen_viewer.auto_native_cycle import allows_full
+    from cmfgen_viewer.runner.auto.native_cycle import allows_full
     (tmp_path/'IN_ITS').write_text(f"{'T' if lambda_it else 'F'} [DO_LAM_IT]\nF [DO_LAM_AUTO]\n")
     (tmp_path/'IT_SPECIFIER').write_text(cycle)
     assert allows_full(tmp_path) == expected

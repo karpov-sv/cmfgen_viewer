@@ -3,9 +3,9 @@ from pathlib import Path
 
 import pytest
 
-from cmfgen_viewer import runner
-from cmfgen_viewer.runner_config import resolve_runner_config, resolve_viewer_defaults
-from cmfgen_viewer.runner_recipe import RunnerError
+from cmfgen_viewer.runner import run as runner
+from cmfgen_viewer.runner.config import resolve_runner_config, resolve_viewer_defaults
+from cmfgen_viewer.core.errors import RunnerError
 
 
 @pytest.fixture

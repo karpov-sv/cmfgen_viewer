@@ -2,16 +2,15 @@
 from datetime import datetime, timedelta
 import json
 import os
-from pathlib import Path
 import shutil
 
 import pytest
 
 from test_runner_auto import auto_workspace
 from test_main_recommendations import ordinary
-from cmfgen_viewer.runner import run_plan
-from cmfgen_viewer.runner_recipe import snapshot
-from cmfgen_viewer.retrospective_diagnostics import inspect_main_recommendations
+from cmfgen_viewer.runner.run import run_plan
+from cmfgen_viewer.core.file_snapshot import snapshot
+from cmfgen_viewer.runner.auto.retrospective_diagnostics import inspect_main_recommendations
 
 
 @pytest.fixture
@@ -79,7 +78,7 @@ def test_legacy_known_initialization_failure_has_conditional_suggestions(tmp_pat
 
 @pytest.mark.parametrize('options',[[],['--diagnose'],['--diagnose','--json']])
 def test_cli_legacy_fallback_and_explicit_recheck_are_read_only(legacy_model,monkeypatch,capsys,options):
-    from cmfgen_viewer import runner
+    from cmfgen_viewer.runner import run as runner
     model=legacy_model('never')
     before={p.relative_to(model):snapshot(p) for p in model.rglob('*')}
     monkeypatch.setattr(runner,'run_plan',lambda *a,**kw:pytest.fail('must not run a model'))
@@ -105,14 +104,14 @@ def test_explicit_recheck_bypasses_valid_saved_report(auto_workspace):
 
 
 def test_diagnose_rejects_execution_stage(tmp_path,monkeypatch,capsys):
-    from cmfgen_viewer import runner
+    from cmfgen_viewer.runner import run as runner
     monkeypatch.setattr(runner,'run_plan',lambda *a,**kw:pytest.fail('must not execute'))
     assert runner.main([str(tmp_path),'--diagnose','--stage','main'])==2
     assert 'cannot be combined with --stage' in capsys.readouterr().err
 
 
 def test_workflow_uses_legacy_fallback(legacy_model):
-    from cmfgen_viewer.app import create_app
+    from cmfgen_viewer.web.app import create_app
     model=legacy_model('never')
     with create_app(basepath=str(model.parent),read_write_enabled=True).test_client() as client:
         page=client.get('/model-actions/main-computation/model')
@@ -132,8 +131,8 @@ def test_legacy_cache_signature_gets_conditional_remedy(tmp_path):
 
 def test_legacy_fresh_native_convergence_is_visible_with_quality_warnings(legacy_model):
     import io
-    from cmfgen_viewer.app import create_app
-    from cmfgen_viewer.runner_output import TerminalOutput
+    from cmfgen_viewer.web.app import create_app
+    from cmfgen_viewer.runner.output import TerminalOutput
     model = legacy_model()
     log = (model/'OUTGEN').read_text().replace('BA matrix **NOT** computed', 'BA matrix computed')
     (model/'OUTGEN').write_text(log)
@@ -157,7 +156,7 @@ def test_legacy_fresh_native_convergence_is_visible_with_quality_warnings(legacy
 
 
 def test_display_native_criterion_does_not_weaken_auto_acceptance():
-    from cmfgen_viewer.auto_diagnostics import convergence_status
+    from cmfgen_viewer.runner.auto.diagnostics import convergence_status
     evidence = {'candidate': False, 'epsilon_percent': 0.02, 'checkpoint': 272,
                 'counts': {'totals': {'0.1%': 0, '0.01%': 213}},
                 'records': [dict(global_iteration=271, solver_maximum_change=0.0147,

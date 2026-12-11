@@ -3,8 +3,8 @@ from __future__ import annotations
 import os
 from pathlib import Path
 
-from cmfgen_viewer.app import create_app
-from cmfgen_viewer.model_run_workflow import inspect_main_model_workflow
+from cmfgen_viewer.web.app import create_app
+from cmfgen_viewer.runner.main_workflow import inspect_main_model_workflow
 
 
 def _write_model(root: Path) -> Path:
@@ -285,7 +285,7 @@ def test_main_computation_requires_promoted_structure_when_lte_workspace_exists(
 
 def test_status_view_walks_host_processes_once(tmp_path, monkeypatch):
     _write_model(tmp_path)
-    from cmfgen_viewer import process_monitor
+    from cmfgen_viewer.model import process_monitor
     walks = []
     monkeypatch.setattr(process_monitor.psutil, "process_iter", lambda *a, **k: walks.append(1) or iter(()))
     inspect_main_model_workflow(str(tmp_path), model_relpath="model_a")

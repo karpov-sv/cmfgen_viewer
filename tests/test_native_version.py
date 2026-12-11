@@ -1,11 +1,10 @@
 """Executable version queries are isolated from models and identify our stream."""
-from pathlib import Path
 import sys
 import time
 
 import pytest
 
-from cmfgen_viewer.native_version import executable_revision, supports_revision
+from cmfgen_viewer.runner.native_version import executable_revision, supports_revision
 
 
 def executable(tmp_path, body):
@@ -62,7 +61,7 @@ def test_remedy_can_require_a_later_same_day_revision(tmp_path):
 
 
 def test_output_stamp_is_historical_identity_only(tmp_path):
-    from cmfgen_viewer.native_version import output_revision
+    from cmfgen_viewer.runner.native_version import output_revision
     summary = tmp_path/'MOD_SUM'
     summary.write_text('Main program last changed on: 31-Oct-2026\nCMFGEN viewer patch revision: 2026-10-31.1\n')
     assert output_revision(summary) == '2026-10-31.1'
@@ -72,7 +71,7 @@ def test_output_stamp_is_historical_identity_only(tmp_path):
 
 
 def test_mod_sum_keeps_upstream_and_patch_revision_separate(tmp_path):
-    from cmfgen_viewer.parsers.mod_sum import read_mod_sum
+    from cmfgen_viewer.formats.mod_sum import read_mod_sum
     path = tmp_path/'MOD_SUM'
     path.write_text('Main program last changed on: 31-Oct-2026\n'
                     'CMFGEN viewer patch revision: 2026-10-31.1\n'
@@ -84,7 +83,7 @@ def test_mod_sum_keeps_upstream_and_patch_revision_separate(tmp_path):
 
 
 def test_rvtj_revision_can_share_the_fixed_program_date_row(tmp_path):
-    from cmfgen_viewer.native_version import output_revision
+    from cmfgen_viewer.runner.native_version import output_revision
     path = tmp_path/'RVTJ'
     path.write_text(' Output format date:         15-Aug-2019\n'
                     ' Completion of Model:        31-Oct-2026 02:44:09\n'
@@ -105,7 +104,7 @@ def test_legacy_build_record_cannot_authorize_an_unidentified_binary(tmp_path):
 
 
 def test_executable_ignoring_version_query_is_stopped_and_unidentified(tmp_path, monkeypatch):
-    from cmfgen_viewer import native_version
+    from cmfgen_viewer.runner import native_version
     monkeypatch.setattr(native_version, 'VERSION_QUERY_TIMEOUT', 0.3)
     exe = executable(tmp_path, "import time\ntime.sleep(30)\nprint('CMFGEN_VIEWER_PATCH 2026-10-31.1')\n")
     started = time.monotonic()

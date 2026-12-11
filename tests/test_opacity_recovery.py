@@ -5,11 +5,11 @@ import pytest
 
 from test_runner_auto import auto_workspace
 from test_auto_recovery import population_workspace
-from cmfgen_viewer.native_diagnostics import analyze_main_diagnostics
-from cmfgen_viewer.opacity_recovery import SOURCE_FLOOR_MARKER, source_floor_measurements
-from cmfgen_viewer.auto_policies import Context, choose
-from cmfgen_viewer.auto_diagnostics import control_value
-from cmfgen_viewer.runner import run_plan
+from cmfgen_viewer.runner.native_diagnostics import analyze_main_diagnostics
+from cmfgen_viewer.runner.native_diagnostics import SOURCE_FLOOR_MARKER, source_floor_measurements
+from cmfgen_viewer.runner.auto.policies import Context, choose
+from cmfgen_viewer.runner.auto.diagnostics import control_value
+from cmfgen_viewer.runner.run import run_plan
 
 pytestmark = [pytest.mark.slow, pytest.mark.stub_process_scan]
 
@@ -151,7 +151,7 @@ if seed:
  assert get('VADAT','LIN_INT','')=='F'
  assert get('VADAT','IT_ON_T','')=='F'
  (p/'bootstrap-seen').touch()
-""" % (__import__('cmfgen_viewer.pop_initialization',fromlist=['POP_MARKER']).POP_MARKER,report)
+""" % (__import__('cmfgen_viewer.model.pop_initialization',fromlist=['POP_MARKER']).POP_MARKER,report)
     code=exe.read_text().replace("count=int(get('IN_ITS'",prefix+"\ncount=int(get('IN_ITS'")
     code=code.replace("count=int(get('IN_ITS','NUM_ITS','2'))", "count=1 if seed else int(get('IN_ITS','NUM_ITS','2'))")
     code=code.replace("range(start,start+count)","range(start,start+(0 if seed else count))")
@@ -212,13 +212,14 @@ def test_cancelled_seed_recipe_preserves_pre_seed_checkpoint_and_controls(opacit
                                   'T [FLUX_CAL_ONLY]\n','T [USE_FIXED_J]\n',
                                   'F [T_ON_R]\n','T [LTE_EST]\n'])
 def test_opacity_seed_declines_unvalidated_initialization_modes(extra):
-    from cmfgen_viewer.model_initialization import opacity_lte_seed_controls
+    from cmfgen_viewer.model.initialization import opacity_lte_seed_controls
     with pytest.raises(ValueError):
         opacity_lte_seed_controls('POP [DC_METH]\nT [LIN_INT]\n'+extra)
 
 
 def test_opacity_seed_mode_does_not_relax_the_public_lte_flag(opacity_seed_workspace):
-    from cmfgen_viewer.runner_recipe import RunnerError,build_run_plan
+    from cmfgen_viewer.core.errors import RunnerError
+    from cmfgen_viewer.runner.recipe import build_run_plan
     model,make=opacity_seed_workspace
     root=model.parent/'cmf';atomic=model.parent/'atomic'
     normal=build_run_plan(model,stage='test',cmfgen_root=root,atomic_root=atomic,
@@ -244,7 +245,6 @@ def test_lte_seed_is_not_selected_for_a_crash_with_a_guard_message(opacity_seed_
 
 @pytest.fixture
 def structure_seed_workspace(opacity_seed_workspace):
-    import shutil
     model,make=opacity_seed_workspace
     extra='1.5 [TEFF]\n2.05 [LOGG]\n84000 [LSTAR]\n6e-7 [MDOT]\n'
     (model/'VADAT').write_text((model/'VADAT').read_text()+extra)
@@ -278,7 +278,7 @@ def test_matching_lte_structure_is_preferred_and_temporary_file_is_restored(stru
                                    'electron_underflow','linked_hydro_controls','extra_lte_abundance'])
 def test_incompatible_lte_structure_is_declined(structure_seed_workspace,change):
     import os
-    from cmfgen_viewer.lte_structure_seed import lte_structure_source
+    from cmfgen_viewer.model.lte_structure_seed import lte_structure_source
     model,_=structure_seed_workspace
     file=model/'lte/FIN_CAL_GRID'
     if change=='grid':file.write_text(file.read_text().replace('1 2 .1','1 3 .1'))
@@ -299,7 +299,7 @@ def test_incompatible_lte_structure_is_declined(structure_seed_workspace,change)
 
 
 def test_temporary_seed_file_preserves_external_edits(tmp_path):
-    from cmfgen_viewer.runner_controls import TemporaryInput
+    from cmfgen_viewer.model.control_patches import TemporaryInput
     path=tmp_path/'FIN_CAL_GRID';path.write_bytes(b'original')
     def write(p,data,mode):p.write_bytes(data)
     temp=TemporaryInput(path,write);temp.install(b'reviewed seed')
@@ -308,7 +308,7 @@ def test_temporary_seed_file_preserves_external_edits(tmp_path):
 
 
 def test_temporary_seed_file_recovers_a_partial_writer_failure(tmp_path):
-    from cmfgen_viewer.runner_controls import TemporaryInput
+    from cmfgen_viewer.model.control_patches import TemporaryInput
     path=tmp_path/'FIN_CAL_GRID';path.write_bytes(b'original')
     failed=False
     def write(p,data,mode):
@@ -322,7 +322,6 @@ def test_temporary_seed_file_recovers_a_partial_writer_failure(tmp_path):
 
 @pytest.mark.parametrize('phase', ['lambda', 'full'])
 def test_seed_recovery_rolls_back_element_loss_in_later_steps(opacity_seed_workspace, phase):
-    import json
     from test_auto_recovery import authenticate
 
     model, make = opacity_seed_workspace
@@ -348,9 +347,8 @@ if not seed and ({condition}):
 
 @pytest.fixture
 def lte_thermal_workspace(structure_seed_workspace):
-    import json
     from test_auto_recovery import authenticate
-    from cmfgen_viewer.pop_initialization import POP_MARKER
+    from cmfgen_viewer.model.pop_initialization import POP_MARKER
 
     model, make = structure_seed_workspace
     p = model/'VADAT'
@@ -384,7 +382,7 @@ def test_fresh_lte_guard_uses_matching_thermal_seed_and_existing_bootstrap(lte_t
     assert result['attempts'][2]['checkpoint_physics']['element_density_max_relative_change'] == 0
     assert result['attempts'][3]['recovery_verified'] == 'opacity_lte_seed'
     for key in ['DC_METH', 'LIN_INT', 'IT_ON_T', 'T_EXC', 'NEG_OPAC_OPT']:
-        from cmfgen_viewer.control_files import control_occurrences
+        from cmfgen_viewer.model.control_files import control_occurrences
         assert control_value(model, 'VADAT', key) == control_occurrences(original)[key][0]['value']
     if already_reads_profile:
         assert control_value(model, 'VADAT', 'LTE_EST') == 'T'
@@ -397,7 +395,6 @@ def test_fresh_lte_guard_uses_matching_thermal_seed_and_existing_bootstrap(lte_t
 @pytest.mark.parametrize('change', ['no_structure', 'no_lte_marker', 'no_charge_marker',
                                     'already_using_profile', 'interpolated_lte', 'continuation'])
 def test_fresh_lte_thermal_recovery_refuses_unproven_or_repeated_seed(lte_thermal_workspace, change):
-    import json
     from test_auto_recovery import authenticate
 
     model, make = lte_thermal_workspace
@@ -445,7 +442,6 @@ def test_interrupted_lte_thermal_recovery_restores_original_lte_controls(lte_the
 
 
 def test_lte_thermal_recipe_can_apply_typed_opacity_fix_without_reseeding(lte_thermal_workspace):
-    import json
     from test_auto_recovery import authenticate
 
     model, make = lte_thermal_workspace

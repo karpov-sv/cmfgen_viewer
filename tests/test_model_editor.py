@@ -5,9 +5,9 @@ from pathlib import Path
 
 import pytest
 
-from cmfgen_viewer import model_activity
+from cmfgen_viewer.model import activity as model_activity
 
-from cmfgen_viewer.model_editor import (
+from cmfgen_viewer.model.editor import (
     ConcurrentModelEditError,
     MODEL_EDITOR_BACKUP_DIR,
     MODEL_INPUT_MODIFIED_MARKER,
@@ -20,7 +20,7 @@ from cmfgen_viewer.model_editor import (
     review_model_parameter_edit,
     save_model_parameter_edit,
 )
-from cmfgen_viewer.model_quick_editor import (
+from cmfgen_viewer.model.quick_editor import (
     load_quick_model_parameter_cards,
     review_quick_model_parameter_edit,
     save_quick_model_parameter_edit,
@@ -403,7 +403,7 @@ def test_solver_editor_rejects_invalid_controls(tmp_path, key, value):
 
 
 def test_solver_editor_renders_basic_and_collapsed_advanced_controls(tmp_path):
-    from cmfgen_viewer.app import create_app
+    from cmfgen_viewer.web.app import create_app
     _solver_editor(tmp_path)
     app = create_app(basepath=str(tmp_path), read_write_enabled=True, secret_key="test")
     response = app.test_client().get("/model-actions/edit/model_a")
@@ -520,7 +520,7 @@ def test_luminosity_scaling_unchecked_allows_independent_radius_mass_and_gravity
     ('F','0','0',False), ('T','invalid','0',False),
 ])
 def test_editor_explains_disabled_ba_reuse(tmp_path, compute, reuse, threshold, disabled):
-    from cmfgen_viewer.app import create_app
+    from cmfgen_viewer.web.app import create_app
     model, original, _, _ = _solver_editor(tmp_path)
     (model/'VADAT').write_text(original.replace('T [COMP_BA]',compute+' [COMP_BA]')
         .replace('2 [N_FIX_BA]',reuse+' [N_FIX_BA]').replace('0.1 [FIX_BA]',threshold+' [FIX_BA]'))
@@ -544,7 +544,7 @@ def test_editor_explains_disabled_ba_reuse(tmp_path, compute, reuse, threshold, 
 
 
 def test_solver_review_notices_and_badges_in_both_editors(tmp_path):
-    from cmfgen_viewer.app import create_app
+    from cmfgen_viewer.web.app import create_app
     _write_model(tmp_path/'model_a')
     model=tmp_path/'model_a'
     (model/'VADAT').write_text('1D12 [MAX_LAM]\nT [FIX_T]\nF [DO_NG]\n')

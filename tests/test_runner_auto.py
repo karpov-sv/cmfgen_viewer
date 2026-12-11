@@ -6,11 +6,12 @@ import threading
 
 import pytest
 
-from cmfgen_viewer.runner import main, run_plan
-from cmfgen_viewer.runner_auto import configure_auto
-from cmfgen_viewer.runner_recipe import RunnerError, build_run_plan
-from cmfgen_viewer.auto_diagnostics import oscillating_region, recovery_action, raw_temperature_steps
-from cmfgen_viewer.model_activity import model_run_reservation, model_mutation_guard
+from cmfgen_viewer.runner.run import main, run_plan
+from cmfgen_viewer.runner.auto.controller import configure_auto
+from cmfgen_viewer.core.errors import RunnerError
+from cmfgen_viewer.runner.recipe import build_run_plan
+from cmfgen_viewer.runner.auto.diagnostics import oscillating_region, recovery_action, raw_temperature_steps
+from cmfgen_viewer.model.activity import model_run_reservation, model_mutation_guard
 from test_checkpoint_health import checkpoint_bytes
 
 pytestmark = [pytest.mark.slow, pytest.mark.stub_process_scan]
@@ -401,7 +402,7 @@ def test_temperature_stream_preserves_section_at_append_boundary(tmp_path):
 
 def test_terminal_reports_scientific_warning_after_numerical_success(auto_workspace):
     import io
-    from cmfgen_viewer.runner_output import TerminalOutput
+    from cmfgen_viewer.runner.output import TerminalOutput
     _model,plan=auto_workspace
     result=run_plan(plan())
     result['quality']['checks'].append({'label':'Boundary transfer','level':'warning','detail':'Large error'})
@@ -412,7 +413,7 @@ def test_terminal_reports_scientific_warning_after_numerical_success(auto_worksp
 
 
 def test_status_recognizes_executed_automatic_parent_journal(auto_workspace):
-    from cmfgen_viewer.runner_status import inspect_model_status
+    from cmfgen_viewer.runner.status import inspect_model_status
     model,plan=auto_workspace
     result=run_plan(plan())
     latest=inspect_model_status(model)['state']['latest_run']
@@ -453,16 +454,16 @@ def test_cli_executes_auto_and_returns_verification_exit_status(auto_workspace,c
 
 
 def test_interrupted_recovery_copy_preserves_committed_snapshot(tmp_path,monkeypatch):
-    from cmfgen_viewer import runner_auto
+    from cmfgen_viewer.runner.auto import controller as runner_auto
     model=tmp_path/'model';model.mkdir()
     journal=tmp_path/'journal';journal.mkdir()
     (model/'SCRTEMP').write_bytes(b'known state')
-    original=runner_auto._capture(model,journal)
+    original=runner_auto.capture_recovery(model,journal)
     metadata=(journal/'recovery.json').read_bytes()
     def fail(*args):raise OSError('simulated interrupted copy')
     monkeypatch.setattr(runner_auto,'copy_readable',fail)
     with pytest.raises(OSError,match='interrupted copy'):
-        runner_auto._capture(model,journal,original)
+        runner_auto.capture_recovery(model,journal,original)
     assert (journal/'recovery.json').read_bytes()==metadata
     assert (original/'SCRTEMP').read_bytes()==b'known state'
     assert list(journal.glob('recovery-*'))==[original]
@@ -493,7 +494,7 @@ def test_edit_after_verification_preserved_before_reuse_restoration(auto_workspa
 
 
 def test_restores_original_reuse_tokens_but_keeps_initial_matrix_fresh(auto_workspace):
-    from cmfgen_viewer.auto_diagnostics import control_value
+    from cmfgen_viewer.runner.auto.diagnostics import control_value
     model,plan=auto_workspace
     text=(model/'VADAT').read_text().replace('10 [FIX_BA]', '1.0D+1 [FIX_BA] ! original threshold')
     (model/'VADAT').write_text(text.replace('T [COMP_BA]', 'F [COMP_BA]')+'42 [USER_SETTING]\n')

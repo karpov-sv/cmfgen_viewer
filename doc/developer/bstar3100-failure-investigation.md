@@ -85,7 +85,7 @@ The current source path is:
 
 The native fresh-start path initializes populations from `*_IN` and resets
 `ITS_DONE`; it does not override the request to reuse `EDDFACTOR`.
-The viewer fresh-start path in `cmfgen_viewer/runner.py` retires population
+The viewer fresh-start path in `cmfgen_viewer/runner/run.py` retires population
 checkpoint files but does not retire the atmosphere radiation cache.
 
 ## Isolated reproduction

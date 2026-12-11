@@ -4,7 +4,7 @@ import json
 import numpy as np
 import pytest
 
-from cmfgen_viewer.grid_fitting import _build_tlusty_model_series
+from cmfgen_viewer.spectra.grid_fitting import build_tlusty_model_series
 from scripts.compact_tlusty_spectra import compact_grid, compact_spectrum
 from scripts.download_tlusty_spectra import (
     _existing_npz_spectrum_metadata,
@@ -30,7 +30,7 @@ def test_compaction_preserves_absolute_and_normalized_fitting(tmp_path, normaliz
     row = dict(spectrum_relpath=path.name, input_columns=2, x_axis_kind="frequency_hz", x_unit_guess="hz")
 
     def series(mode):
-        return _build_tlusty_model_series(mode=mode, spectrum_path=path, continuum_path=continuum)
+        return build_tlusty_model_series(mode=mode, spectrum_path=path, continuum_path=continuum)
 
     before = {mode: series(mode) for mode in ("both", "normalized")}
     old_size, new_size, _ = compact_spectrum(tmp_path, row)
@@ -63,7 +63,7 @@ def test_converter_omits_unused_arrays_and_preserves_source_metadata(tmp_path, f
     metadata = _existing_npz_spectrum_metadata(path)
     for key in ("input_columns", "x_axis_kind", "x_unit_guess", "points"):
         assert metadata[key] == parsed[key]
-    assert _build_tlusty_model_series(mode="normalized", spectrum_path=path, continuum_path=None)[2] is None
+    assert build_tlusty_model_series(mode="normalized", spectrum_path=path, continuum_path=None)[2] is None
 
 
 def test_compact_grid_updates_both_indexes(tmp_path):

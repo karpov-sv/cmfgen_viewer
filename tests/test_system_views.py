@@ -3,13 +3,10 @@ from __future__ import annotations
 import os
 from pathlib import Path
 
-from cmfgen_viewer.app import create_app
-from cmfgen_viewer.cache_jobs import (
-    cache_maintenance_job_create,
-    run_cache_maintenance_job,
-)
-from cmfgen_viewer.model_summary import summary_from_payload
-from cmfgen_viewer.summary_cache import (
+from cmfgen_viewer.web.app import create_app
+from cmfgen_viewer.spectra.cache_jobs import cache_maintenance_job_create, run_cache_maintenance_job
+from cmfgen_viewer.model.summary import summary_from_payload
+from cmfgen_viewer.spectra.summary_cache import (
     inspect_model_summary_cache,
     list_model_summary_namespaces,
     upsert_model_summary,
@@ -182,7 +179,7 @@ def test_system_starts_cache_job_and_exposes_status(
         def start(self) -> None:
             return None
 
-    monkeypatch.setattr("cmfgen_viewer.system_views.Thread", DummyThread)
+    monkeypatch.setattr("cmfgen_viewer.web.system_views.Thread", DummyThread)
     invalid = client.post("/system/cache/maintain", data={"action": "invalid"})
     assert invalid.status_code == 400
     response = client.post("/system/cache/maintain", data={"action": "check"})

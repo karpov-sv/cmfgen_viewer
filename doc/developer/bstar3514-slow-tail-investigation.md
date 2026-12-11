@@ -451,14 +451,14 @@ alone; a second artificial step was neither necessary nor applied.
 
 ### Installed policy and limits
 
-`bounded_ng.py` implements the checkpoint-bound operator. It uses the native
+`runner/auto/bounded_ng.py` implements the checkpoint-bound operator. It uses the native
 weighted four-state algebra, band traversal and singularity tolerance. All
 populations, including the trace ion that limits the native proposal, retain
 one common affine fraction. The current test chooses 1/64 automatically under
 the 12.5% coordinate-change and 0.1% temperature-change bounds. There is no
 population floor, trace exclusion, clipping, band change or counter increment.
 
-`auto_ng.py` registers `bounded_ng` after first-Ng cadence handling. It waits for
+`runner/auto/ng.py` registers `bounded_ng` after first-Ng cadence handling. It waits for
 six observed consecutive fresh-BA/free-T solves with slowly declining 1–10%
 corrections in a fixed physical regime. It requires the authenticated
 2026-11-02.1 runtime or later, complete temperature/thermal evidence, fixed

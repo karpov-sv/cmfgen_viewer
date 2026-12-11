@@ -5,12 +5,13 @@ from pathlib import Path
 
 import pytest
 
-from cmfgen_viewer import lte_cleanup, model_activity, model_workflow
-from cmfgen_viewer.app import create_app
-from cmfgen_viewer.lte_cleanup import LteCleanupError, archive_lte_temporaries, inspect_lte_cleanup
-from cmfgen_viewer.model_workflow import ModelWorkflowError, cleanup_lte_workspace, promote_lte_hydro_results
-from cmfgen_viewer.runner import run_plan
-from cmfgen_viewer.runner_promotion import build_promotion_plan
+from cmfgen_viewer.model import lte_cleanup, activity as model_activity
+from cmfgen_viewer.runner import lte_hydro_workflow as model_workflow
+from cmfgen_viewer.web.app import create_app
+from cmfgen_viewer.model.lte_cleanup import LteCleanupError, archive_lte_temporaries, inspect_lte_cleanup
+from cmfgen_viewer.runner.lte_hydro_workflow import ModelWorkflowError, cleanup_lte_workspace, promote_lte_hydro_results
+from cmfgen_viewer.runner.run import run_plan
+from cmfgen_viewer.runner.promotion import build_promotion_plan
 from test_runner_promotion import promotable_model
 
 
@@ -173,7 +174,7 @@ def test_cleanup_ui_works_after_promotion_and_is_read_write_gated(promotable_mod
 
 
 def test_detached_promotion_review_includes_cleanup_candidates(promotable_model):
-    from cmfgen_viewer.detached_jobs import fingerprint
+    from cmfgen_viewer.runner.detached_jobs import fingerprint
 
     before = build_promotion_plan(promotable_model)
     (promotable_model / 'lte/HIOUT').write_text('new temporary output')

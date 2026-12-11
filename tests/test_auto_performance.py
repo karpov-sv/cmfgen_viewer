@@ -6,8 +6,8 @@ import pytest
 
 from test_auto_recovery import population_workspace, authenticate, unidentify
 from test_runner_auto import auto_workspace
-from cmfgen_viewer.auto_diagnostics import control_value
-from cmfgen_viewer.runner import run_plan
+from cmfgen_viewer.runner.auto.diagnostics import control_value
+from cmfgen_viewer.runner.run import run_plan
 
 pytestmark = [pytest.mark.slow, pytest.mark.stub_process_scan]
 
@@ -181,7 +181,7 @@ def test_missing_temperature_vectors_skip_tuning_without_blocking_iteration(perf
 
 
 def test_global_temperature_cycle_blocks_performance_tuning():
-    from cmfgen_viewer.auto_diagnostics import oscillating_region
+    from cmfgen_viewer.runner.auto.diagnostics import oscillating_region
     evidence={'counts':{'nd':3},'epsilon_percent':.02,
               'raw_temperature_steps':[[.1,.1,.1],[-.1,-.1,-.1],[.1,.1,.1]]}
     assert oscillating_region(evidence,[]) is None  # Existing damping remains localized.
@@ -190,8 +190,9 @@ def test_global_temperature_cycle_blocks_performance_tuning():
 
 @pytest.fixture
 def performance_context(tmp_path, monkeypatch):
-    from cmfgen_viewer.auto_policies import Context
-    from cmfgen_viewer import auto_recovery, checkpoint_physics, auto_performance
+    from cmfgen_viewer.runner.auto.policies import Context
+    from cmfgen_viewer.runner.auto import recovery as auto_recovery, performance as auto_performance
+    from cmfgen_viewer.runner import checkpoint_physics
     monkeypatch.setattr(auto_recovery, 'repaired_runtime', lambda plan: True)
     monkeypatch.setattr(checkpoint_physics, 'checkpoint_physics', lambda model: {})
     monkeypatch.setattr(checkpoint_physics, 'compare_physics', lambda a, b: {})
@@ -210,7 +211,7 @@ def performance_context(tmp_path, monkeypatch):
 
 
 def test_two_improving_batches_above_one_percent_allow_ba_trial(performance_context):
-    from cmfgen_viewer.auto_performance import ba_reuse_trial, _baseline
+    from cmfgen_viewer.runner.auto.performance import ba_reuse_trial, _baseline
     ctx = performance_context
     decision = ba_reuse_trial(ctx)
     assert decision and decision.reversible_trial
@@ -224,7 +225,7 @@ def test_two_improving_batches_above_one_percent_allow_ba_trial(performance_cont
 @pytest.mark.parametrize('condition', ['one_batch', 'weak_decline', 'rebound', 'counts',
     'hydro', 'ng', 'fixed_temperature', 'missing_temperature', 'nonfinite', 'cycling'])
 def test_earlier_ba_trial_keeps_progress_and_safety_guards(performance_context, condition):
-    from cmfgen_viewer.auto_performance import ba_reuse_trial
+    from cmfgen_viewer.runner.auto.performance import ba_reuse_trial
     ctx = performance_context
     last = ctx.history[-1]
     if condition == 'one_batch': ctx.history.pop(0)
@@ -246,7 +247,7 @@ def test_earlier_ba_trial_keeps_progress_and_safety_guards(performance_context, 
 
 def test_damping_release_keeps_three_batches_and_one_percent_ceiling(performance_context):
     import copy
-    from cmfgen_viewer.auto_performance import _baseline
+    from cmfgen_viewer.runner.auto.performance import _baseline
     ctx = performance_context
     ctx.history.insert(0, copy.deepcopy(ctx.history[0]))
     for batch, value in zip(ctx.history, [.8, .6, .4]):
@@ -261,7 +262,7 @@ def test_damping_release_keeps_three_batches_and_one_percent_ceiling(performance
 
 def test_reuse_ignores_only_counts_below_native_epsilon():
     from copy import deepcopy
-    from cmfgen_viewer.auto_performance import _counts_ok
+    from cmfgen_viewer.runner.auto.performance import _counts_ok
     previous = {'epsilon_percent': .02, 'counts': {
         'nd': 2, 'nt': 4, 'totals': {'0.1%': 4, '0.01%': 5, '0.001%': 6}}}
     current = deepcopy(previous)
@@ -276,7 +277,7 @@ def test_reuse_ignores_only_counts_below_native_epsilon():
 
 @pytest.fixture
 def slow_tail_context(performance_context, monkeypatch):
-    from cmfgen_viewer import auto_performance, auto_ng
+    from cmfgen_viewer.runner.auto import performance as auto_performance, ng as auto_ng
     ctx = performance_context
     for n, batch in enumerate(ctx.history):
         batch['records'] = []
@@ -292,12 +293,12 @@ def slow_tail_context(performance_context, monkeypatch):
                      hydro_revisions=[], raw_temperature_steps=[[-.001, -.001]]*3)
     monkeypatch.setattr(auto_performance, 'guard_measurements', lambda *args:
                         dict(luminosity_min=1., luminosity_max=1.04, inner_tau_ross=100))
-    monkeypatch.setattr(auto_ng, '_energy', lambda *args: 100.)
+    monkeypatch.setattr(auto_ng, 'radiative_equilibrium_residual', lambda *args: 100.)
     return ctx
 
 
 def test_six_slow_full_solves_can_authorize_one_reused_matrix(slow_tail_context):
-    from cmfgen_viewer.auto_performance import ba_reuse_trial
+    from cmfgen_viewer.runner.auto.performance import ba_reuse_trial
     decision = ba_reuse_trial(slow_tail_context)
     assert decision and decision.evidence['slow_thermal_tail']
     assert decision.evidence['correction_limit'] == pytest.approx(1.05*1.19)
@@ -305,7 +306,7 @@ def test_six_slow_full_solves_can_authorize_one_reused_matrix(slow_tail_context)
 
 
 def test_slow_tail_trial_can_test_after_a_threshold_crossing(slow_tail_context):
-    from cmfgen_viewer.auto_performance import ba_reuse_trial
+    from cmfgen_viewer.runner.auto.performance import ba_reuse_trial
     # Near-stationary trace corrections can cross a count threshold in the
     # observation window. The actual trial must improve from its latest state.
     slow_tail_context.evidence['counts']['totals']['1.0%'] += 1
@@ -316,7 +317,7 @@ def test_slow_tail_trial_can_test_after_a_threshold_crossing(slow_tail_context):
 @pytest.mark.parametrize('fault', ['gap', 'source', 'old_ba', 'fixed_t', 'scale',
                                   'fast', 'large', 'small_flux', 'few_solves', 'count_layout'])
 def test_slow_tail_reuse_requires_stable_ordinary_history(slow_tail_context, fault):
-    from cmfgen_viewer.auto_performance import ba_reuse_trial
+    from cmfgen_viewer.runner.auto.performance import ba_reuse_trial
     ctx = slow_tail_context
     row = ctx.history[0]['records'][0]
     if fault == 'gap': row['global_iteration'] -= 1
@@ -340,8 +341,8 @@ def test_slow_tail_reuse_requires_stable_ordinary_history(slow_tail_context, fau
 def test_slow_tail_reuse_must_retain_thermal_progress(slow_tail_context, monkeypatch, fault):
     from copy import deepcopy
     from dataclasses import replace
-    from cmfgen_viewer import auto_performance, auto_ng
-    from cmfgen_viewer.auto_policies import TrialRejected
+    from cmfgen_viewer.runner.auto import performance as auto_performance, ng as auto_ng
+    from cmfgen_viewer.runner.auto.policies import TrialRejected
     ctx = slow_tail_context
     decision = auto_performance.ba_reuse_trial(ctx)
     e = deepcopy(ctx.evidence)
@@ -351,7 +352,7 @@ def test_slow_tail_reuse_must_retain_thermal_progress(slow_tail_context, monkeyp
     for r, counter, value, fresh in zip(e['records'], [41,42], [1.21,1.20], [True,False]):
         r.update(global_iteration=counter, solver_maximum_change=value,
                  maximum_decrease_percent=value, ba_computed=fresh)
-    monkeypatch.setattr(auto_ng, '_energy', lambda *args: 100. if fault == 'energy' else 99.8)
+    monkeypatch.setattr(auto_ng, 'radiative_equilibrium_residual', lambda *args: 100. if fault == 'energy' else 99.8)
     monkeypatch.setattr(auto_performance, 'guard_measurements', lambda *args:
                         dict(luminosity_min=1., luminosity_max=1.04 if fault == 'flux' else 1.0398,
                              inner_tau_ross=100))

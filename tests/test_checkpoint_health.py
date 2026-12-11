@@ -4,8 +4,8 @@ import struct
 
 import pytest
 
-from cmfgen_viewer.checkpoint_health import RECORD_BYTES, WORDS_PER_RECORD
-from cmfgen_viewer.runner_restart import inspect_restart
+from cmfgen_viewer.model.checkpoint_health import RECORD_BYTES, WORDS_PER_RECORD
+from cmfgen_viewer.model.checkpoint_state import inspect_restart
 
 
 def checkpoint_bytes(*, nd=2, nt=3, records=2, bad_record=None, bad_value=float('nan'),

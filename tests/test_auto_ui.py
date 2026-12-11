@@ -8,9 +8,9 @@ from werkzeug.datastructures import MultiDict
 
 from test_runner_auto import auto_workspace
 from test_detached_jobs import wait_for
-from cmfgen_viewer.app import create_app
-from cmfgen_viewer.detached_jobs import fingerprint, snapshot_job, cancel_job
-from cmfgen_viewer.runner_job_views import parse_options
+from cmfgen_viewer.web.app import create_app
+from cmfgen_viewer.runner.detached_jobs import fingerprint, snapshot_job, cancel_job
+from cmfgen_viewer.web.runner_job_views import parse_options
 
 pytestmark = [pytest.mark.slow, pytest.mark.stub_process_scan]
 
@@ -210,7 +210,7 @@ def test_reviewed_auto_main_plus_spectra_preview(auto_workspace):
 
 
 def test_cli_auto_flag_supports_main_then_spectra(auto_workspace,capsys):
-    from cmfgen_viewer.runner import main
+    from cmfgen_viewer.runner.run import main
     model,make=auto_workspace;make();obs=add_spectra(model)
     assert main([str(model),'--stage','main','--stage','flux','--auto','--iterations','3',
         '--auto-max-iterations','12','--cmfgen-root',str(model.parent/'cmf'),
@@ -221,8 +221,8 @@ def test_cli_auto_flag_supports_main_then_spectra(auto_workspace,capsys):
 
 
 def test_automatic_sequence_rejects_changes_after_preview(auto_workspace):
-    from cmfgen_viewer.runner import build_sequence_plan, run_plan
-    from cmfgen_viewer.runner_auto import configure_auto
+    from cmfgen_viewer.runner.run import build_sequence_plan, run_plan
+    from cmfgen_viewer.runner.auto.controller import configure_auto
     model,make=auto_workspace;make();obs=add_spectra(model)
     root=model.parent/'cmf';atomic=model.parent/'atomic'
     sequence=build_sequence_plan(model,['main','flux'],native_config={'cmfgen_root':root,'atomic_root':atomic},

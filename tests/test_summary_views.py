@@ -5,9 +5,9 @@ from threading import Event, Thread
 
 import pytest
 
-from cmfgen_viewer import summary_jobs
-from cmfgen_viewer.app import create_app
-from cmfgen_viewer.summary_cache import list_model_summaries
+from cmfgen_viewer.spectra import summary_jobs
+from cmfgen_viewer.web.app import create_app
+from cmfgen_viewer.spectra.summary_cache import list_model_summaries
 
 
 @pytest.fixture
@@ -37,7 +37,7 @@ def setup(tmp_path, monkeypatch):
         def run(self):
             self.target(**self.kwargs)
 
-    monkeypatch.setattr("cmfgen_viewer.model_views.Thread", DeferredThread)
+    monkeypatch.setattr("cmfgen_viewer.web.model_views.Thread", DeferredThread)
     return app, app.test_client(), threads, db
 
 
@@ -140,7 +140,7 @@ def test_summary_and_maintenance_block_each_other_and_guard_cleanup(setup, monke
     assert b"Bulk summarization: 1" in client.get("/system/").data
     assert client.get("/system/?job=" + threads[0].kwargs["job_id"]).headers["Location"] == url
     threads[0].run()
-    monkeypatch.setattr("cmfgen_viewer.system_views.Thread", type(threads[0]))
+    monkeypatch.setattr("cmfgen_viewer.web.system_views.Thread", type(threads[0]))
     assert client.post("/system/cache/maintain", data={"action": "check"}).status_code == 302
     blocked = client.post("/bulk/summarize/", data={"selected_models": ["model_b"]})
     assert blocked.status_code == 303
@@ -159,7 +159,7 @@ def test_force_refresh_checkbox_and_worker_start_failure_are_visible(setup, monk
         def start(self):
             raise RuntimeError("worker unavailable")
 
-    monkeypatch.setattr("cmfgen_viewer.model_views.Thread", BrokenThread)
+    monkeypatch.setattr("cmfgen_viewer.web.model_views.Thread", BrokenThread)
     response = client.post("/bulk/summarize/", data={"selected_models": ["model_a"], "force_refresh": "1"})
     assert response.status_code == 303
     page = client.get(response.headers["Location"])
@@ -199,7 +199,7 @@ def test_real_worker_is_independent_of_request_and_cancel_preserves_current_mode
         assert release.wait(5)
         return original(path)
 
-    monkeypatch.setattr("cmfgen_viewer.model_views.Thread", RealThread)
+    monkeypatch.setattr("cmfgen_viewer.web.model_views.Thread", RealThread)
     monkeypatch.setattr(summary_jobs, "read_model", read)
     try:
         url = post(client, ["model_a", "model_b"])
@@ -243,7 +243,7 @@ def test_failed_cache_maintenance_start_does_not_leave_summary_slot_blocked(setu
         def start(self):
             raise RuntimeError("no worker")
 
-    monkeypatch.setattr("cmfgen_viewer.system_views.Thread", BrokenThread)
+    monkeypatch.setattr("cmfgen_viewer.web.system_views.Thread", BrokenThread)
     response = client.post("/system/cache/maintain", data={"action": "check"})
     assert response.status_code == 302
     assert app.extensions["cmfgen_jobs"]["cache"].latest()["status"] == "failed"

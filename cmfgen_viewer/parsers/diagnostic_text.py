@@ -3,7 +3,8 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
-from .common import build_plotly_line_plot, format_number, parse_float_token, parse_key_value_pairs, parse_numeric_tokens
+from ..core.plot_data import build_plotly_line_plot
+from ..formats.tokens import format_number, parse_float_token, parse_key_value_pairs, parse_numeric_tokens
 
 MAX_TABLE_ROWS = 220
 MAX_SCALAR_ROWS = 40

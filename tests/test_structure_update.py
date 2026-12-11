@@ -5,13 +5,17 @@ from pathlib import Path
 
 import pytest
 
-from cmfgen_viewer.app import create_app
-from cmfgen_viewer.model_editor import (ModelEditorError, load_model_parameter_file,
-    review_model_parameter_edit, save_model_parameter_edit)
-from cmfgen_viewer.model_preflight import inspect_model_preflight
-from cmfgen_viewer.model_cli import main
-from cmfgen_viewer.structure_update import (STATE_FILE, apply_structure_plan, build_structure_plan,
-    inspect_structure_update, parse_grid)
+from cmfgen_viewer.web.app import create_app
+from cmfgen_viewer.model.editor import load_model_parameter_file, review_model_parameter_edit, save_model_parameter_edit
+from cmfgen_viewer.model.preflight import inspect_model_preflight
+from cmfgen_viewer.web.model_cli import main
+from cmfgen_viewer.model.structure_update import (
+    STATE_FILE,
+    apply_structure_plan,
+    build_structure_plan,
+    inspect_structure_update,
+    parse_grid,
+)
 
 GRID = '4 !Number of depth points\n\n4 40 0 1\n3 30 0 2\n2 20 0 3\n1 10 0 4\n'
 
@@ -109,17 +113,17 @@ def test_apply_refuses_changes_since_review(model, name):
 
 
 def test_apply_rolls_back_when_installation_fails(model, monkeypatch):
-    from cmfgen_viewer import model_editor
+    from cmfgen_viewer.model import editor as model_editor
     edit(model)
     (model/'SCRTEMP').write_bytes(b'checkpoint')
     plan = build_structure_plan(model, candidate=GRID)
     original = {n:(model/n).read_bytes() for n in ('RVSIG_COL','VADAT',STATE_FILE,'SCRTEMP')}
-    atomic = model_editor._atomic_replace
+    atomic = model_editor.atomic_replace
     def fail(path, data, **kwargs):
         if path.name == STATE_FILE:
             raise OSError('simulated metadata failure')
         return atomic(path,data,**kwargs)
-    monkeypatch.setattr(model_editor, '_atomic_replace', fail)
+    monkeypatch.setattr(model_editor, 'atomic_replace', fail)
     with pytest.raises(ValueError, match='simulated'):
         apply_structure_plan(model, plan)
     assert original == {n:(model/n).read_bytes() for n in original}
@@ -282,8 +286,8 @@ def test_resolved_tracking_does_not_flag_later_native_hydro_updates(model):
 
 
 def test_pending_baseline_is_copied_with_model_and_preserved_by_cleanup(model):
-    from cmfgen_viewer.model_staging import plan_model_from_solution
-    from cmfgen_viewer.model_full_cleanup import build_full_cleanup_plan
+    from cmfgen_viewer.model.staging import plan_model_from_solution
+    from cmfgen_viewer.runner.full_cleanup import build_full_cleanup_plan
     edit(model)
     (model/'GAMMAS').write_text('gamma input\n')
     (model/'HI_OUT').write_text('population output\n')
@@ -346,7 +350,7 @@ def native_root(tmp_path):
     ('sigma', {}, 'SIGU', [], [4,3,2,1]),
 ])
 def test_standalone_grid_operations_review_and_apply(model,tmp_path,monkeypatch,operation,options,mode,answers,rad):
-    from cmfgen_viewer import structure_update as updates
+    from cmfgen_viewer.model import structure_update as updates
     root=native_root(tmp_path)
     output=f'{len(rad)} !Number of depth points\n\n'+''.join(
         f'{r} {r*10} 0 {i}\n' for i,r in enumerate(rad,1))
@@ -377,7 +381,7 @@ def test_standalone_grid_operations_review_and_apply(model,tmp_path,monkeypatch,
     ('radii',{'radii':'3'}), ('radii',{'radii':'1'}), ('radii',{'radii':'NaN'}),
 ])
 def test_grid_operation_validates_before_native_execution(model,tmp_path,monkeypatch,operation,options):
-    from cmfgen_viewer import structure_update as updates
+    from cmfgen_viewer.model import structure_update as updates
     root=native_root(tmp_path)
     def must_not_run(*args,**kwargs):
         pytest.fail('Invalid input reached native utility')
@@ -396,7 +400,7 @@ def test_grid_operation_does_not_bypass_pending_parameters(model,tmp_path):
 
 
 def test_cli_grid_operation_records_native_choice(model,tmp_path,monkeypatch,capsys):
-    from cmfgen_viewer import structure_update as updates
+    from cmfgen_viewer.model import structure_update as updates
     root=native_root(tmp_path)
     def fixture(executable,folder,rows,mode,answers,logs):
         assert mode=='SIGU' and answers==[]
@@ -491,7 +495,7 @@ def test_cli_execute_rejects_conflicting_modes_before_mutation(model, conflict):
 
 
 def test_cli_execute_still_rejects_changes_after_generation(model, tmp_path, monkeypatch, capsys):
-    from cmfgen_viewer import model_cli
+    from cmfgen_viewer.web import model_cli
     edit(model)
     backups_before = set((model/'.cmfgen-viewer-backups').iterdir())
     candidate = tmp_path/'candidate';candidate.write_text(GRID)

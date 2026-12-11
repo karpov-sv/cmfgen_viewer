@@ -17,10 +17,10 @@ import sys
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from cmfgen_viewer.parsers.common import downsample_xy
-from cmfgen_viewer.spectrum_fitting import _sample_model_on_observed_grid
-from cmfgen_viewer.spectrum_transforms import _reddening_scale
-from cmfgen_viewer.vizier_photometry import FILTER_LIBRARY
+from cmfgen_viewer.core.plot_data import downsample_xy
+from cmfgen_viewer.spectra.fitting import sample_model_on_observed_grid
+from cmfgen_viewer.spectra.transforms import reddening_scale
+from cmfgen_viewer.spectra.vizier_photometry import FILTER_LIBRARY
 from scripts.download_tlusty_spectra import _conservative_sed_bins as conservative_bins, _reduce_resolution
 
 
@@ -112,7 +112,7 @@ def investigate(root, *, per_grid, powers, output, conservative_only=False, unre
         baseline = {}
         for z, ebv in transform_settings:
             shifted = native_x * (1 + z)
-            baseline[z, ebv] = _sample_model_on_observed_grid(shifted, native_y * _reddening_scale(shifted, ebv), centers, widths)
+            baseline[z, ebv] = sample_model_on_observed_grid(shifted, native_y * reddening_scale(shifted, ebv), centers, widths)
         native_total = np.trapezoid(native_y, native_x)
         candidates = []
         if not conservative_only:
@@ -161,7 +161,7 @@ def investigate(root, *, per_grid, powers, output, conservative_only=False, unre
             record["methods"][method] = dict(points=len(x), bytes=size)
             for z, ebv in transform_settings:
                 shifted = x * (1 + z)
-                actual = _sample_model_on_observed_grid(shifted, y * _reddening_scale(shifted, ebv), centers, widths)
+                actual = sample_model_on_observed_grid(shifted, y * reddening_scale(shifted, ebv), centers, widths)
                 reference = baseline[z, ebv]
                 ratio = actual / reference
                 if check_ranking and z == 0 and ebv == 0:

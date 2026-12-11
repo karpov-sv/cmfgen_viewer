@@ -6,12 +6,12 @@ from dataclasses import replace
 import numpy as np
 import pytest
 
-from cmfgen_viewer.checkpoint_health import RECORD_BYTES, _words
-from cmfgen_viewer.checkpoint_physics import checkpoint_physics, compare_physics
-from cmfgen_viewer.population_projection import apply_projection, propose_projection, projected_raw_requests
-from cmfgen_viewer.population_projection import localized_population_projection
-from cmfgen_viewer.auto_policies import Context, Declined
-from cmfgen_viewer.runner_recipe import RunnerError
+from cmfgen_viewer.model.checkpoint_health import RECORD_BYTES, read_words
+from cmfgen_viewer.runner.checkpoint_physics import checkpoint_physics, compare_physics
+from cmfgen_viewer.runner.auto.population_projection import apply_projection, propose_projection, projected_raw_requests
+from cmfgen_viewer.runner.auto.population_projection import localized_population_projection
+from cmfgen_viewer.runner.auto.policies import Context, Declined
+from cmfgen_viewer.core.errors import RunnerError
 
 
 @pytest.fixture
@@ -43,7 +43,7 @@ def projection_model(tmp_path):
 
 def _pops(model):
     with (model/'SCRTEMP').open('rb') as stream:
-        return np.fromiter(_words(stream, 3, 30, '<'), float).reshape(5, 6)
+        return np.fromiter(read_words(stream, 3, 30, '<'), float).reshape(5, 6)
 
 
 def _relocate_history_beyond_512mib(model, count):
@@ -90,7 +90,7 @@ def test_proposal_is_read_only_and_atomic_application_preserves_other_state(proj
 
 def test_selected_state_inspection_streams_history_beyond_old_512mib_limit(projection_model, monkeypatch):
     from pathlib import Path
-    from cmfgen_viewer.population_projection import _state
+    from cmfgen_viewer.runner.auto.population_projection import read_scrtemp_state
     model = projection_model
     before = checkpoint_physics(model)
     record, size = _relocate_history_beyond_512mib(model, 1)
@@ -100,7 +100,7 @@ def test_selected_state_inspection_streams_history_beyond_old_512mib_limit(proje
             raise AssertionError('Whole checkpoint must not be loaded into memory')
         return read_bytes(path)
     monkeypatch.setattr(Path, 'read_bytes', bounded_reads)
-    state = _state(model)
+    state = read_scrtemp_state(model)
     assert state[0] == before
     assert state[2].shape == (5, 6)
     assert state[1]['record'] == record
@@ -108,7 +108,7 @@ def test_selected_state_inspection_streams_history_beyond_old_512mib_limit(proje
 
 
 def test_recovery_history_still_has_a_finite_size_bound(projection_model):
-    from cmfgen_viewer.checkpoint_health import MAX_RECOVERY_CHECKPOINT_BYTES
+    from cmfgen_viewer.model.checkpoint_health import MAX_RECOVERY_CHECKPOINT_BYTES
     with (projection_model/'SCRTEMP').open('r+b') as stream:
         stream.truncate(MAX_RECOVERY_CHECKPOINT_BYTES+RECORD_BYTES)
     with pytest.raises(RunnerError, match='2 GiB'):
@@ -187,7 +187,7 @@ def test_representable_tiny_levels_survive_normalized_fraction_underflow(project
     plan = propose_projection(model, 3)
     apply_projection(model, plan)
     with (model/'SCRTEMP').open('rb') as stream:
-        after = np.fromiter(_words(stream, 3, 35, '<'), float).reshape(5, 7)
+        after = np.fromiter(read_words(stream, 3, 35, '<'), float).reshape(5, 7)
     assert after[2, 1] > 0
     assert after[2, 1] == pytest.approx(1e-320, rel=.001, abs=0)
 
@@ -257,7 +257,7 @@ def test_unlimited_negative_population_target_is_reported(tmp_path):
 
 @pytest.fixture
 def projection_context(projection_model, monkeypatch):
-    from cmfgen_viewer import auto_recovery
+    from cmfgen_viewer.runner.auto import recovery as auto_recovery
     monkeypatch.setattr(auto_recovery, 'repaired_runtime', lambda plan: True)
     (projection_model/'VADAT').write_text('F [DO_HYDRO]\nMAJOR [SCALE_OPT]\nT [INCL_dSLdT]\n0 [N_FIX_BA]\n0 [FIX_BA]\n')
     full = {'ba_computed': True, 'maximum_decrease_percent': 7e7,
@@ -308,8 +308,8 @@ def test_lower_contrast_policy_still_requires_the_complete_failure_signature(pro
 
 @pytest.mark.parametrize('failure', [None, 'negative_target', 'retained_spike'])
 def test_full_response_must_remove_both_the_spike_and_negative_targets(projection_context, monkeypatch, failure):
-    from cmfgen_viewer import auto_hydro
-    from cmfgen_viewer.population_projection import _projection_response
+    from cmfgen_viewer.runner.auto import hydro as auto_hydro
+    from cmfgen_viewer.runner.auto.population_projection import _projection_response
     ctx = replace(projection_context, evidence={**projection_context.evidence, 'iterations': 3})
     proposal = propose_projection(ctx.model, 3)
     if failure != 'retained_spike':
@@ -329,7 +329,7 @@ def test_full_response_must_remove_both_the_spike_and_negative_targets(projectio
 
 @pytest.fixture
 def settling_context(projection_context, monkeypatch):
-    from cmfgen_viewer import auto_hydro
+    from cmfgen_viewer.runner.auto import hydro as auto_hydro
     ctx = projection_context
     model = ctx.model
     old = _pops(model)
@@ -369,7 +369,7 @@ def settling_context(projection_context, monkeypatch):
 
 @pytest.mark.parametrize('contrast', [81.5, 237.973])
 def test_ground_only_settling_never_counts_as_positive_verification(settling_context, contrast):
-    from cmfgen_viewer.population_projection import _projection_response
+    from cmfgen_viewer.runner.auto.population_projection import _projection_response
     ctx, proposal, raw_solutions = settling_context
     proposal = {**proposal, 'contrast': contrast}
     raw_solutions()
@@ -387,7 +387,7 @@ def test_ground_only_settling_never_counts_as_positive_verification(settling_con
 @pytest.mark.parametrize('variable,value,repeat', [(2, 2.1, False), (14, 2.1, False),
                                                  (1, 10.01, False), (1, 2.1, True)])
 def test_settling_refuses_excited_or_electron_failures_large_or_repeated_overshoots(settling_context, variable, value, repeat):
-    from cmfgen_viewer.population_projection import _projection_response
+    from cmfgen_viewer.runner.auto.population_projection import _projection_response
     ctx, proposal, raw_solutions = settling_context
     raw_solutions(variable, value, repeat)
     with pytest.raises(RunnerError, match='nonpositive'):
@@ -396,8 +396,8 @@ def test_settling_refuses_excited_or_electron_failures_large_or_repeated_oversho
 
 @pytest.mark.parametrize('second', [1.03, 2., 2.2])
 def test_two_settling_batches_require_improving_ground_request_and_never_grant_credit(settling_context, second):
-    from cmfgen_viewer.population_projection import _projection_response
-    from cmfgen_viewer.auto_policies import VerificationPending
+    from cmfgen_viewer.runner.auto.population_projection import _projection_response
+    from cmfgen_viewer.runner.auto.policies import VerificationPending
     ctx, proposal, raw_solutions = settling_context
     first = replace(ctx, evidence={**ctx.evidence, 'iterations': 2, 'records': ctx.evidence['records'][:2]})
     raw_solutions(count=2)
@@ -451,7 +451,7 @@ def test_explicit_constraints_and_unvalidated_solver_families_are_preserved(proj
 
 
 def test_unknown_executable_and_mismatched_grid_decline_projection(projection_context, monkeypatch):
-    from cmfgen_viewer import auto_recovery
+    from cmfgen_viewer.runner.auto import recovery as auto_recovery
     ctx = projection_context
     monkeypatch.setattr(auto_recovery, 'repaired_runtime', lambda plan: False)
     with pytest.raises(Declined, match='runtime'):
@@ -486,7 +486,7 @@ def test_peak_in_one_ion_cannot_repair_unrelated_negative_target(projection_cont
 def production_failure_context(settling_context):
     ctx, _, _ = settling_context
     with (ctx.model/'SCRTEMP').open('r+b') as stream:
-        values = np.fromiter(_words(stream, 3, 75, '<'), float).reshape(5, 15)
+        values = np.fromiter(read_words(stream, 3, 75, '<'), float).reshape(5, 15)
         values[2, :10] = 9e8
         values[2, 10] = 1e9
         values[2, 13] = values[2, 10]+values[2, 12]
@@ -538,7 +538,7 @@ def test_production_201_204_recognizes_ground_excited_cycle(production_failure_c
     base, invocation = production_failure_context
     if contrast > 100:
         with (base.model/'SCRTEMP').open('r+b') as stream:
-            values = np.fromiter(_words(stream, 3, 75, '<'), float).reshape(5, 15)
+            values = np.fromiter(read_words(stream, 3, 75, '<'), float).reshape(5, 15)
             for depth, fraction in [(1, .0034), (3, .9/contrast)]:
                 values[depth, :10] = 1e9*fraction
                 values[depth, 10] = 1e10*(1-fraction)
@@ -592,7 +592,7 @@ def test_late_ground_excited_rebound_can_confirm_a_weaker_peak(
         production_failure_context, contrast, earlier, latest, accepted):
     base, invocation = production_failure_context
     with (base.model/'SCRTEMP').open('r+b') as stream:
-        values = np.fromiter(_words(stream, 3, 75, '<'), float).reshape(5, 15)
+        values = np.fromiter(read_words(stream, 3, 75, '<'), float).reshape(5, 15)
         for depth, fraction in [(1, .9/contrast/1.3), (3, .9/contrast)]:
             values[depth, :10] = 1e9*fraction
             values[depth, 10] = 1e10*(1-fraction)
@@ -626,7 +626,7 @@ def test_weaker_peak_matches_an_increase_followed_by_worsening_distributed_failu
         production_failure_context, middle, first, accepted):
     base, invocation = production_failure_context
     with (base.model/'SCRTEMP').open('r+b') as stream:
-        values = np.fromiter(_words(stream, 3, 75, '<'), float).reshape(5, 15)
+        values = np.fromiter(read_words(stream, 3, 75, '<'), float).reshape(5, 15)
         for depth, fraction in [(1, .012), (3, .9/24.65)]:
             values[depth, :10] = 1e9*fraction
             values[depth, 10] = 1e10*(1-fraction)
@@ -658,7 +658,7 @@ def test_cycle_can_use_adjacent_accepted_batches_in_any_active_phase(
         production_failure_context, phases, latest_mode, accepted):
     base, invocation = production_failure_context
     with (base.model/'SCRTEMP').open('r+b') as stream:
-        values = np.fromiter(_words(stream, 3, 75, '<'), float).reshape(5, 15)
+        values = np.fromiter(read_words(stream, 3, 75, '<'), float).reshape(5, 15)
         values[3, :10] = 9e8 / 38
         values[3, 10] = 1e10 - values[3, :10].sum()
         values[3, 13] = values[3, 10]+values[3, 12]

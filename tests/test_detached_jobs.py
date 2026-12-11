@@ -1,5 +1,4 @@
 import json
-from pathlib import Path
 import re
 import subprocess
 import sys
@@ -8,11 +7,11 @@ import time
 import psutil
 import pytest
 
-from cmfgen_viewer.app import create_app
-from cmfgen_viewer import detached_jobs
-from cmfgen_viewer.detached_jobs import launch_job, snapshot_job, cancel_job, fingerprint
-from cmfgen_viewer.model_activity import inspect_model_activity
-from cmfgen_viewer.runner_recipe import RunnerError
+from cmfgen_viewer.web.app import create_app
+from cmfgen_viewer.runner import detached_jobs
+from cmfgen_viewer.runner.detached_jobs import launch_job, snapshot_job, cancel_job, fingerprint
+from cmfgen_viewer.model.activity import inspect_model_activity
+from cmfgen_viewer.core.errors import RunnerError
 from test_runner import workspace, SUCCESS
 
 pytestmark = pytest.mark.slow
@@ -39,7 +38,7 @@ def test_job_survives_launching_process_exit(workspace, tmp_path):
     payload.write_text(json.dumps(plan))
     code = '''from pathlib import Path
 import json,sys
-from cmfgen_viewer.detached_jobs import launch_job,fingerprint
+from cmfgen_viewer.runner.detached_jobs import launch_job,fingerprint
 plan=json.loads(Path(sys.argv[1]).read_text());model=Path(plan['model'])
 print(launch_job(model.parent,model,{'stages':[plan['stage']]},lambda:plan,fingerprint(plan)),flush=True)
 '''
@@ -109,7 +108,7 @@ def test_review_is_required_and_changed_inputs_rejected(workspace, monkeypatch):
     plan = make_plan()
     app = create_app(basepath=str(model.parent), read_write_enabled=True)
     client = app.test_client()
-    monkeypatch.setattr('cmfgen_viewer.runner_job_views.runner_plan', lambda *args: plan)
+    monkeypatch.setattr('cmfgen_viewer.web.runner_job_views.runner_plan', lambda *args: plan)
     assert client.post('/model-actions/run/model', data={'action': 'launch'}).status_code == 200
     assert not (model.parent / detached_jobs.JOB_DIR).exists()
     response = client.post('/model-actions/run/model', data={'action': 'preview', 'stage': 'test'})
@@ -141,7 +140,7 @@ def test_stale_pid_is_never_signalled(workspace, monkeypatch):
 
 def test_filesystem_sequence_holds_reservation_across_stages(tmp_path):
     from test_model_workflow import _write_initializable_workspace_inputs
-    from cmfgen_viewer.runner import build_sequence_plan
+    from cmfgen_viewer.runner.run import build_sequence_plan
     model = _write_initializable_workspace_inputs(tmp_path)
     (model / 'BAMAT').write_text('scratch')
     plan = build_sequence_plan(model, ['prepare-lte', 'cleanup'], native_config={},
@@ -159,7 +158,7 @@ def test_reviewed_ui_launch_reconnect_and_native_log(workspace, monkeypatch):
     plan = make_plan('import time; time.sleep(0.5); print("native output")\n' + SUCCESS)
     app = create_app(basepath=str(model.parent), read_write_enabled=True)
     client = app.test_client()
-    monkeypatch.setattr('cmfgen_viewer.runner_job_views.runner_plan', lambda *args: plan)
+    monkeypatch.setattr('cmfgen_viewer.web.runner_job_views.runner_plan', lambda *args: plan)
     page = client.post('/model-actions/run/model', data={'action': 'preview', 'stage': 'test'})
     token = re.search(r'name="review_token" value="([^"]+)"', page.get_data(as_text=True))[1]
     response = client.post('/model-actions/run/model', data={'action': 'launch', 'review_token': token})
@@ -178,7 +177,7 @@ def test_inline_start_validates_stage_preflight_and_requires_write_mode(workspac
     plan = make_plan(stage='main')
     app = create_app(basepath=str(model.parent), read_write_enabled=True)
     client = app.test_client()
-    monkeypatch.setattr('cmfgen_viewer.runner_job_views.runner_plan', lambda *args: plan)
+    monkeypatch.setattr('cmfgen_viewer.web.runner_job_views.runner_plan', lambda *args: plan)
     url = '/model-actions/run/model?format=json'
     assert client.get(url).json == {'jobs': []}
     assert client.get(url).headers['Cache-Control'] == 'no-store'
@@ -202,7 +201,7 @@ def test_inline_launch_recovers_job_and_cancels_without_navigation(workspace, mo
     plan = make_plan('import time; time.sleep(30)\n' + SUCCESS, stage='main')
     app = create_app(basepath=str(model.parent), read_write_enabled=True, secret_key='inline-test')
     client = app.test_client()
-    monkeypatch.setattr('cmfgen_viewer.runner_job_views.runner_plan', lambda *args: plan)
+    monkeypatch.setattr('cmfgen_viewer.web.runner_job_views.runner_plan', lambda *args: plan)
     url = '/model-actions/run/model?format=json'
     page = client.get('/model-actions/main-computation/model').get_data(as_text=True)
     token = re.search(r'name="start_token" value="([^"]+)"', page)[1]

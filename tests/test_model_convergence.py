@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from cmfgen_viewer.model_convergence import inspect_model_convergence
+from cmfgen_viewer.model.convergence import inspect_model_convergence
 from cmfgen_viewer.parsers.outgen import parse_outgen
 
 

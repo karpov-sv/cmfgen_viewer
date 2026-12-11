@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from cmfgen_viewer.workflow_permissions import copy_readable, make_readable, mkdir_readable, open_readable
+from cmfgen_viewer.core.workflow_permissions import copy_readable, make_readable, mkdir_readable, open_readable
 
 
 def test_permissions_preserve_writes_executable_access_and_symlink_targets(tmp_path):
@@ -74,7 +74,7 @@ def test_open_already_readable_shared_file_does_not_require_fchmod(tmp_path, mon
 
 @pytest.mark.parametrize('source_mode,destination_mode', [(0o444,0o644),(0o555,0o755)])
 def test_working_copies_are_writable_without_changing_readonly_sources(tmp_path, source_mode, destination_mode):
-    from cmfgen_viewer.workflow_permissions import copy_working_file
+    from cmfgen_viewer.core.workflow_permissions import copy_working_file
     source=tmp_path/'source';source.write_text('contents');source.chmod(source_mode)
     working=tmp_path/'working';backup=tmp_path/'backup'
     copy_working_file(source,working)

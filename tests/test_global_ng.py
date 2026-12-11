@@ -8,13 +8,13 @@ import numpy as np
 import pytest
 
 from test_population_projection import projection_model, _relocate_history_beyond_512mib
-from cmfgen_viewer import global_ng as ng
-from cmfgen_viewer.auto_ng import mark_attempt as _mark_attempt, fingerprint
+from cmfgen_viewer.runner.auto import global_ng as ng
+from cmfgen_viewer.runner.auto.ng import mark_attempt as _mark_attempt, fingerprint
 
 def mark_attempt(*args):
     return _mark_attempt(*args, global_trial=True)
-from cmfgen_viewer.checkpoint_health import RECORD_BYTES
-from cmfgen_viewer.runner_recipe import RunnerError
+from cmfgen_viewer.model.checkpoint_health import RECORD_BYTES
+from cmfgen_viewer.core.errors import RunnerError
 
 
 @pytest.fixture
@@ -61,7 +61,7 @@ def test_native_backoff_transaction_preserves_history_geometry_and_counters(glob
 
 
 def test_banded_temperature_reversal_cannot_veto_a_safe_global_direction(global_model, monkeypatch):
-    from cmfgen_viewer import bounded_ng
+    from cmfgen_viewer.runner.auto import bounded_ng
     native_kernel = bounded_ng.kernel
 
     def reversed_banded_temperature(history):
@@ -161,7 +161,7 @@ def test_global_ng_can_stream_retained_history_beyond_512mib(global_model):
 
 
 def test_global_ng_refuses_history_above_shared_limit(global_model):
-    from cmfgen_viewer.checkpoint_health import MAX_RECOVERY_CHECKPOINT_BYTES
+    from cmfgen_viewer.model.checkpoint_health import MAX_RECOVERY_CHECKPOINT_BYTES
     with (global_model/'SCRTEMP').open('r+b') as stream:
         stream.truncate(MAX_RECOVERY_CHECKPOINT_BYTES+RECORD_BYTES)
     with pytest.raises(RunnerError, match='too large'):

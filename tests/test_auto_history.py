@@ -8,8 +8,8 @@ import pytest
 
 from test_runner_auto import auto_workspace
 from test_auto_global_ng import ng_workspace, ng_model, projection_model
-from cmfgen_viewer import auto_history
-from cmfgen_viewer.runner import run_plan
+from cmfgen_viewer.runner.auto import history as auto_history
+from cmfgen_viewer.runner.run import run_plan
 
 pytestmark = [pytest.mark.slow, pytest.mark.stub_process_scan]
 
@@ -260,7 +260,7 @@ def test_legacy_journal_requires_matching_recovery_and_input_dependencies(auto_w
 
 @pytest.mark.parametrize("version", [12,13])
 def test_previous_controller_preview_requires_new_review(auto_workspace,version):
-    from cmfgen_viewer.runner_recipe import RunnerError
+    from cmfgen_viewer.core.errors import RunnerError
     model,make=auto_workspace;plan=make();plan['auto']['version']=version
     with pytest.raises(RunnerError,match='prepare a new plan'):run_plan(plan)
     assert not (model/'POINT1').exists()
@@ -281,7 +281,7 @@ def test_interrupted_legacy_tail_cannot_erase_or_promote_the_accepted_checkpoint
 
 def test_restart_log_explains_reuse_refresh_and_startup_decision():
     import io
-    from cmfgen_viewer.runner_output import TerminalOutput
+    from cmfgen_viewer.runner.output import TerminalOutput
     stream=io.StringIO();output=TerminalOutput(stream)
     output.event({'event':'auto_restart_history','usable':True,'checkpoint':246,'refresh_required':True})
     output.event({'event':'auto_startup_diagnosis','decision':{'policy_id':'global_ng','reason':'slow thermal mode'}})

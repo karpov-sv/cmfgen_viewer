@@ -1,6 +1,6 @@
 import pytest
 
-from cmfgen_viewer import runner_child
+from cmfgen_viewer.runner import child as runner_child
 
 
 def test_macos_preserves_stack_without_attempting_rejected_limit_change(monkeypatch):

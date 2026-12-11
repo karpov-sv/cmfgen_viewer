@@ -24,8 +24,8 @@ import tempfile
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from cmfgen_viewer.grid_storage import STORAGE_FORMAT, write_compact_spectrum, load_spectrum
-from cmfgen_viewer.wavelengths import air_to_vacuum, vacuum_to_air
+from cmfgen_viewer.spectra.grid_storage import STORAGE_FORMAT, write_compact_spectrum, load_spectrum
+from cmfgen_viewer.spectra.wavelengths import air_to_vacuum, vacuum_to_air
 from scripts.download_powr_ob_spectra import GRIDS as OB_GRIDS, validate_parameters, atomic_write
 
 

@@ -2,25 +2,25 @@ from pathlib import Path
 
 import pytest
 
-from cmfgen_viewer.control_files import control_occurrences
-from cmfgen_viewer.runner import _write_control, run_plan
-from cmfgen_viewer.runner_controls import TemporaryControl, _patch
-from cmfgen_viewer.runner_recipe import RunnerError
+from cmfgen_viewer.model.control_files import control_occurrences
+from cmfgen_viewer.runner.run import write_control_file, run_plan
+from cmfgen_viewer.model.control_patches import TemporaryControl, patch_control_text
+from cmfgen_viewer.core.errors import RunnerError
 from test_runner import workspace, SUCCESS
 
 
 def test_persistent_native_spelling_repair_preserves_other_text():
     text = '! [INCL_DSLDT] comment\r\n  F   [INCL_DSLDT] ! keep [OTHER]\r\n1 [OTHER]\r\n'
-    result = _patch(text, {'INCL_DSLDT': 'T'}, key_spellings={'INCL_DSLDT': 'INCL_dSLdT'})
+    result = patch_control_text(text, {'INCL_DSLDT': 'T'}, key_spellings={'INCL_DSLDT': 'INCL_dSLdT'})
     assert result == text.replace('F   [INCL_DSLDT]', 'T   [INCL_dSLdT]')
     # Ordinary temporary value patches still preserve original key spelling.
-    assert _patch(text, {'INCL_DSLDT': 'T'}) == text.replace('F   [INCL_DSLDT]', 'T   [INCL_DSLDT]')
+    assert patch_control_text(text, {'INCL_DSLDT': 'T'}) == text.replace('F   [INCL_DSLDT]', 'T   [INCL_DSLDT]')
 
 
 def test_patches_preserve_unrelated_edits_between_passes_and_restore(tmp_path):
     path = tmp_path / 'IN_ITS'
     path.write_bytes(b'2 [NUM_ITS] ! iterations\r\n1 [OTHER]\r\n')
-    control = TemporaryControl(path, _write_control)
+    control = TemporaryControl(path, write_control_file)
     control.apply({'NUM_ITS': '0'})
     path.write_bytes(path.read_bytes().replace(b'1 [OTHER]', b'7 [OTHER]') + b'! manual\r\n')
     control.apply({'NUM_ITS': '3'})
@@ -33,7 +33,7 @@ def test_patches_preserve_unrelated_edits_between_passes_and_restore(tmp_path):
 def test_conflicting_values_deletions_and_duplicates_are_preserved(tmp_path, edit):
     path = tmp_path / 'IN_ITS'
     path.write_text('2 [NUM_ITS]\nED [DC_METH]\n')
-    control = TemporaryControl(path, _write_control)
+    control = TemporaryControl(path, write_control_file)
     control.apply({'NUM_ITS': '0', 'DC_METH': 'LTE'})
     path.write_text(edit + 'LTE [DC_METH]\n')
     with pytest.raises(RunnerError, match='conflict.*NUM_ITS'):
@@ -45,7 +45,7 @@ def test_conflicting_values_deletions_and_duplicates_are_preserved(tmp_path, edi
 
 def test_new_control_file_keeps_manual_additions(tmp_path):
     path = tmp_path / 'CMF_FLUX_PARAM'
-    control = TemporaryControl(path, _write_control)
+    control = TemporaryControl(path, write_control_file)
     control.apply({'VTURB_FIX': '15'}, seed=b'1 [VTURB_FIX]\n! template comment\n')
     path.write_text(path.read_text() + '7 [CUSTOM]\n')
     assert control.restore() == []
@@ -55,7 +55,7 @@ def test_new_control_file_keeps_manual_additions(tmp_path):
 def test_removed_file_is_not_recreated(tmp_path):
     path = tmp_path / 'IN_ITS'
     path.write_text('2 [NUM_ITS]\n')
-    control = TemporaryControl(path, _write_control)
+    control = TemporaryControl(path, write_control_file)
     control.apply({'NUM_ITS': '0'})
     path.unlink()
     assert 'removed' in control.restore()[0]
@@ -65,7 +65,7 @@ def test_removed_file_is_not_recreated(tmp_path):
 def test_comment_added_to_inserted_control_survives_restoration(tmp_path):
     path = tmp_path / 'VADAT'
     path.write_text('1 [RSTAR]\n')
-    control = TemporaryControl(path, _write_control)
+    control = TemporaryControl(path, write_control_file)
     control.apply({'T_EXC': '1'})
     path.write_text(path.read_text().replace('[T_EXC]', '[T_EXC] ! manual note'))
     assert control.restore() == []
@@ -108,7 +108,7 @@ def test_runner_stops_before_next_pass_on_conflict(workspace):
 @pytest.mark.parametrize('edit', ['none', 'unrelated', 'owned', 'template', 'failure'])
 def test_flux_patches_active_controls_between_passes(workspace, edit):
     import sys
-    from cmfgen_viewer.runner_recipe import build_run_plan
+    from cmfgen_viewer.runner.recipe import build_run_plan
     from test_runner import RVTJ_CORE
 
     model, make_plan = workspace
@@ -189,7 +189,7 @@ Path('OBSFRAME').write_text('Continuum Frequencies (2)\\n1 2\\nObserved intensit
 
 
 def test_web_result_displays_restore_conflict(workspace):
-    from cmfgen_viewer.app import create_app
+    from cmfgen_viewer.web.app import create_app
     from test_detached_jobs import launch, wait_for
 
     model, make_plan = workspace

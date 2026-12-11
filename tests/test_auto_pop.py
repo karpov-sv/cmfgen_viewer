@@ -7,10 +7,10 @@ import pytest
 
 from test_runner_auto import auto_workspace
 from test_main_recommendations import ordinary
-from cmfgen_viewer.pop_initialization import POP_MARKER, _source_grid, supports_pop
-from cmfgen_viewer.runner import run_plan
-from cmfgen_viewer.runner_output import TerminalOutput
-from cmfgen_viewer.runner_recipe import build_run_plan
+from cmfgen_viewer.model.pop_initialization import POP_MARKER, _source_grid, supports_pop
+from cmfgen_viewer.runner.run import run_plan
+from cmfgen_viewer.runner.output import TerminalOutput
+from cmfgen_viewer.runner.recipe import build_run_plan
 
 pytestmark = [pytest.mark.slow, pytest.mark.stub_process_scan]
 
@@ -127,7 +127,7 @@ def test_nonautomatic_run_recommends_pop_without_applying_it(pop_workspace):
     stream=io.StringIO();TerminalOutput(stream).result(result)
     assert 'DC_METH=POP' in stream.getvalue()
     assert not any(f['policy_id']=='lte_initialization' for f in result['main_diagnostics']['findings'])
-    from cmfgen_viewer.app import create_app
+    from cmfgen_viewer.web.app import create_app
     app=create_app(basepath=str(model.parent),read_write_enabled=True,secret_key='test')
     with app.test_client() as client:
         page=client.get('/model-actions/main-computation/model')
@@ -153,8 +153,8 @@ def test_pop_does_not_replace_existing_continuation(pop_workspace):
     assert [a['kind'] for a in result['actions']]==['fresh_jacobian']
     for name, content in saved.items():
         if name=='VADAT':
-            from cmfgen_viewer.runner_controls import _patch
-            content=_patch(content.decode(),{'COMP_BA':'T','N_FIX_BA':'0','FIX_BA':'0.0'}).encode()
+            from cmfgen_viewer.model.control_patches import patch_control_text
+            content=patch_control_text(content.decode(),{'COMP_BA':'T','N_FIX_BA':'0','FIX_BA':'0.0'}).encode()
         assert (model/name).read_bytes()==content
     assert 'fresh startup' in result['reason']
 
@@ -191,7 +191,7 @@ def test_pop_timeout_restores_controls_and_checkpoint(pop_workspace):
 
 
 def test_pop_validation_cannot_accept_generated_or_changed_source_files(pop_workspace):
-    from cmfgen_viewer.pop_initialization import pop_source_evidence
+    from cmfgen_viewer.model.pop_initialization import pop_source_evidence
     model, make=pop_workspace
     plan=ordinary(make('pop_good'))
     (model/'He2_IN').write_text(SOURCE+'\n')
@@ -219,7 +219,7 @@ def test_pop_temporary_plan_refuses_continuation_and_conflicting_methods(pop_wor
 
 
 def test_pop_accepts_different_source_and_target_depth_counts(pop_workspace):
-    from cmfgen_viewer.pop_initialization import pop_source_evidence
+    from cmfgen_viewer.model.pop_initialization import pop_source_evidence
     model, make=pop_workspace
     (model/'MODEL_SPEC').write_text((model/'MODEL_SPEC').read_text().replace('2 [ND]','4 [ND]').replace('3 [NP]','5 [NP]'))
     evidence=pop_source_evidence(model,ordinary(make('pop_good')))
@@ -228,8 +228,8 @@ def test_pop_accepts_different_source_and_target_depth_counts(pop_workspace):
 
 
 def test_no_stage_summary_shows_pop_remedy_even_when_next_preflight_is_blocked(pop_workspace,monkeypatch,capsys):
-    from cmfgen_viewer import runner
-    from cmfgen_viewer.runner_recipe import snapshot
+    from cmfgen_viewer.runner import run as runner
+    from cmfgen_viewer.core.file_snapshot import snapshot
     model, make=pop_workspace
     assert run_plan(ordinary(make('pop_good')))['status']=='failed'
     before={p.relative_to(model):snapshot(p) for p in model.rglob('*')}

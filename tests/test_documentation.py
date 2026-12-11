@@ -1,8 +1,8 @@
 from html.parser import HTMLParser
 from urllib.parse import urlsplit
 
-from cmfgen_viewer.app import create_app
-from cmfgen_viewer.documentation import MENU_ORDER, discover_docs, render_document
+from cmfgen_viewer.web.app import create_app
+from cmfgen_viewer.web.documentation import MENU_ORDER, discover_docs, render_document
 
 
 class Links(HTMLParser):
@@ -55,7 +55,7 @@ def test_rendered_documentation_links_resolve(tmp_path):
 
 
 def test_main_computation_lists_every_automatic_policy(tmp_path):
-    from cmfgen_viewer.auto_policies import manifest
+    from cmfgen_viewer.runner.auto.policies import manifest
 
     response = create_app(basepath=str(tmp_path)).test_client().get('/documentation/main-computation')
     assert response.status_code == 200
