@@ -9,13 +9,12 @@ from dataclasses import replace
 from flask import abort, redirect, request
 from werkzeug.utils import secure_filename
 
-from ..spectra.observed_spectrum import normalize_photometry_table, parse_uploaded_spectrum
 from ..spectra.upload_store import is_valid_upload_token, list_upload_manifests, read_upload_manifest, remove_all_upload_bundles, remove_upload_bundle, write_upload_manifest
 from ..formats.tokens import format_number
 from ..spectra.options import spectrum_lambda_bounds
 from ..spectra.photometry_tables import merge_photometry_table_text
 from ..spectra.upload_service import create_photometry_bundle as _create_photometry_bundle
-from ..spectra.upload_service import create_upload_bundle
+from ..spectra.upload_service import create_upload_bundle, photometry_manifest, replace_photometry_table
 from .view_common import grid_jobs, notification_url, viewer_config, bp
 from ..spectra.upload_loading import upload_root_path
 from ..spectra.wavelengths import normalize_wavelength_medium
@@ -384,66 +383,14 @@ def uploads_update_photometry(token: str):
         return _upload_view_redirect_with_vizier_state(token, error="Only photometry uploads can be edited here.")
 
     photometry_table = str(request.form.get("photometry_table", ""))
-    previous_content = ""
     try:
-        previous_content = source_path.read_text(encoding="utf-8", errors="replace")
-    except OSError:
-        previous_content = ""
-
-    requested_flux_mode = "absolute"
-    try:
-        canonical_table = normalize_photometry_table(photometry_table)
-        has_rows = bool(canonical_table)
-        source_path.write_text(canonical_table, encoding="utf-8")
-        if has_rows:
-            parsed = parse_uploaded_spectrum(
-                source_path,
-                flux_mode=requested_flux_mode,
-                lambda_min=lambda_min,
-                lambda_max=lambda_max,
-                observation_type="photometry",
-            )
-        else:
-            parsed = {
-                "detected_flux_mode": "absolute",
-                "flux_mode": "absolute",
-                "format": "photometry-text",
-                "observation_type": "photometry",
-                "wavelength": [],
-            }
+        parsed = replace_photometry_table(
+            source_path, photometry_table, lambda_min=lambda_min, lambda_max=lambda_max, allow_empty=True
+        )
     except Exception as exc:
-        try:
-            source_path.write_text(previous_content, encoding="utf-8")
-        except OSError:
-            pass
         return _upload_view_redirect_with_vizier_state(token, error=f"Could not update photometry data: {exc}")
 
-    filename = _photometry_filename_from_form(entry=entry)
-
-    created_at_raw = entry.get("created_at", time.time())
-    try:
-        created_at = float(created_at_raw)
-    except (TypeError, ValueError):
-        created_at = time.time()
-    if not math.isfinite(created_at):
-        created_at = time.time()
-
-    manifest = {
-        "token": token,
-        "filename": filename,
-        "stored_name": stored_name,
-        "requested_flux_mode": requested_flux_mode,
-        "wavelength_medium": entry.get("wavelength_medium", "air"),
-        "detected_flux_mode": str(parsed.get("detected_flux_mode", "")),
-        "resolved_flux_mode": str(parsed.get("flux_mode", "")),
-        "format": str(parsed.get("format", "")),
-        "observation_type": str(parsed.get("observation_type", "photometry")),
-        "points": len(parsed.get("wavelength", [])),
-        "created_at": created_at,
-        "updated_at": time.time(),
-    }
-    if entry.get("original_stored_name"):
-        manifest["original_stored_name"] = entry["original_stored_name"]
+    manifest = photometry_manifest(token, entry, parsed, filename=_photometry_filename_from_form(entry=entry))
     write_upload_manifest(upload_root, token, manifest)
     return _upload_view_redirect_with_vizier_state(token, message="Photometry data updated.")
 
@@ -500,48 +447,14 @@ def uploads_append_vizier_photometry(token: str):
             message=f"No new rows appended. Skipped {skipped_duplicates} duplicate VizieR row(s).",
         )
 
-    requested_flux_mode = "absolute"
     try:
-        canonical_table = normalize_photometry_table(merged_table)
-        source_path.write_text(canonical_table, encoding="utf-8")
-        parsed = parse_uploaded_spectrum(
-            source_path,
-            flux_mode=requested_flux_mode,
-            lambda_min=lambda_min,
-            lambda_max=lambda_max,
-            observation_type="photometry",
+        parsed = replace_photometry_table(
+            source_path, merged_table, lambda_min=lambda_min, lambda_max=lambda_max, allow_empty=False
         )
     except Exception as exc:
-        try:
-            source_path.write_text(previous_content, encoding="utf-8")
-        except OSError:
-            pass
         return _upload_view_redirect_with_vizier_state(token, error=f"Could not append VizieR photometry: {exc}")
 
-    created_at_raw = entry.get("created_at", time.time())
-    try:
-        created_at = float(created_at_raw)
-    except (TypeError, ValueError):
-        created_at = time.time()
-    if not math.isfinite(created_at):
-        created_at = time.time()
-
-    manifest = {
-        "token": token,
-        "filename": _photometry_filename_from_form(entry=entry),
-        "stored_name": stored_name,
-        "requested_flux_mode": requested_flux_mode,
-        "wavelength_medium": entry.get("wavelength_medium", "air"),
-        "detected_flux_mode": str(parsed.get("detected_flux_mode", "")),
-        "resolved_flux_mode": str(parsed.get("flux_mode", "")),
-        "format": str(parsed.get("format", "")),
-        "observation_type": str(parsed.get("observation_type", "photometry")),
-        "points": len(parsed.get("wavelength", [])),
-        "created_at": created_at,
-        "updated_at": time.time(),
-    }
-    if entry.get("original_stored_name"):
-        manifest["original_stored_name"] = entry["original_stored_name"]
+    manifest = photometry_manifest(token, entry, parsed, filename=_photometry_filename_from_form(entry=entry))
     write_upload_manifest(upload_root, token, manifest)
     if added_rows > 0:
         message = f"Appended {added_rows} VizieR photometry point(s)."

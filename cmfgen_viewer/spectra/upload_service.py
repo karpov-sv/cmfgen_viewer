@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 import shutil
 import time
 from io import BytesIO
@@ -108,3 +109,82 @@ def create_photometry_bundle(
         empty_photometry=not canonical_table,
     )
     return str(manifest["token"])
+
+
+def replace_photometry_table(
+    source_path: Path,
+    table: str,
+    *,
+    lambda_min: float,
+    lambda_max: float,
+    allow_empty: bool,
+) -> dict[str, object]:
+    """Store a photometry upload's new table in canonical form and parse it.
+
+    An empty table is accepted only with allow_empty. If writing or parsing
+    fails, the previous table is restored and the error propagates.
+    """
+    try:
+        previous_content = source_path.read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        previous_content = ""
+    try:
+        canonical_table = normalize_photometry_table(table)
+        source_path.write_text(canonical_table, encoding="utf-8")
+        if canonical_table or not allow_empty:
+            return parse_uploaded_spectrum(
+                source_path,
+                flux_mode="absolute",
+                lambda_min=lambda_min,
+                lambda_max=lambda_max,
+                observation_type="photometry",
+            )
+        return {
+            "detected_flux_mode": "absolute",
+            "flux_mode": "absolute",
+            "format": "photometry-text",
+            "observation_type": "photometry",
+            "wavelength": [],
+        }
+    except Exception:
+        try:
+            source_path.write_text(previous_content, encoding="utf-8")
+        except OSError:
+            pass
+        raise
+
+
+def photometry_manifest(
+    token: str,
+    entry: dict[str, object],
+    parsed: dict[str, object],
+    *,
+    filename: str,
+) -> dict[str, object]:
+    """The updated manifest of an edited photometry upload, keeping its creation time."""
+    created_at_raw = entry.get("created_at", time.time())
+    try:
+        created_at = float(created_at_raw)
+    except (TypeError, ValueError):
+        created_at = time.time()
+    if not math.isfinite(created_at):
+        created_at = time.time()
+
+    manifest = {
+        "token": token,
+        "filename": filename,
+        "stored_name": str(entry.get("stored_name", "")).strip(),
+        "requested_flux_mode": "absolute",
+        "wavelength_medium": entry.get("wavelength_medium", "air"),
+        "detected_flux_mode": str(parsed.get("detected_flux_mode", "")),
+        "resolved_flux_mode": str(parsed.get("flux_mode", "")),
+        "format": str(parsed.get("format", "")),
+        "observation_type": str(parsed.get("observation_type", "photometry")),
+        "points": len(parsed.get("wavelength", [])),
+        "created_at": created_at,
+        "updated_at": time.time(),
+    }
+    if entry.get("original_stored_name"):
+        manifest["original_stored_name"] = entry["original_stored_name"]
+    return manifest
+
