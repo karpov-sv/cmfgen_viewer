@@ -69,67 +69,18 @@ def resolve_grid_fit_pool_size(max_pool_size: int, total_models: int) -> int:
     return min(int(total_models), resolved)
 
 
-def _fit_single_cmfgen_candidate(
-    *,
-    candidate: dict[str, object],
-    observed: dict[str, object],
-    mode: str,
-    fit_bounds: dict[str, tuple[float, float]],
-    lambda_min: float,
-    lambda_max: float,
-    should_cancel: object | None = None,
-) -> dict[str, object]:
-    model_name = str(candidate.get("model_name", "")).strip()
-    model_relpath = str(candidate.get("model_relpath", candidate.get("model_path", ""))).strip().strip("/")
-    model_path_str = str(candidate.get("model_path_str", "")).strip()
-    if not model_name or not model_relpath or not model_path_str:
-        return {"status": "failed"}
-
-    model_dir = Path(model_path_str)
-    spectrum_files = discover_final_spectrum_files(model_dir)
-    if spectrum_files is None:
-        return {"status": "failed"}
-
-    fin_files = spectrum_files.get("fin_files")
-    if not isinstance(fin_files, list) or not fin_files:
-        return {"status": "failed"}
-    selected_fin = fin_files[0]
-    if not isinstance(selected_fin, Path):
-        return {"status": "failed"}
-
-    try:
-        continuum = {} if mode == "both" else load_obs_spectrum(
-            Path(spectrum_files["obs_cont"]),
-            lambda_min=lambda_min,
-            lambda_max=lambda_max,
-            as_arrays=True,
-        )
-        final = load_obs_spectrum(
-            selected_fin,
-            lambda_min=lambda_min,
-            lambda_max=lambda_max,
-            as_arrays=True,
-        )
-    except Exception:
-        return {"status": "failed"}
-
-    best_params, metrics, fit_error = fit_model_to_observed(
-        continuum,
-        final,
-        observed,
-        mode=mode,
-        initial_params=SPECTRUM_TRANSFORM_DEFAULTS,
-        bounds_override=fit_bounds,
-        should_cancel=should_cancel,
-    )
+def _fit_result_fields(
+    best_params: dict[str, float] | None, metrics: object, fit_error: str | None
+) -> tuple[dict[str, object] | None, dict[str, object] | None]:
+    """A refused fit's status, or the normalized metric fields of a successful fit."""
     if fit_error == FIT_CANCELED_MESSAGE:
-        return {"status": "canceled"}
+        return {"status": "canceled"}, None
     if fit_error or best_params is None or not isinstance(metrics, dict):
-        return {"status": "failed"}
+        return {"status": "failed"}, None
 
     rmse_raw = metrics.get("rmse")
     if not isinstance(rmse_raw, int | float) or not math.isfinite(float(rmse_raw)):
-        return {"status": "failed"}
+        return {"status": "failed"}, None
 
     points_raw = metrics.get("points", 0)
     points = int(points_raw) if isinstance(points_raw, int | float) else 0
@@ -187,6 +138,83 @@ def _fit_single_cmfgen_candidate(
         if isinstance(spectrum_flux_err_fallback_raw, int | float) and int(spectrum_flux_err_fallback_raw) >= 0
         else None
     )
+    return None, {
+        "rmse": float(rmse_raw),
+        "points": points,
+        "chi2": chi2_value,
+        "dof": dof_value,
+        "dof_eff": dof_eff_value,
+        "dof_eff_method": dof_eff_method,
+        "fit_param_count": fit_param_count,
+        "fixed_fit_params": fixed_fit_params,
+        "chi2_weighting": chi2_weighting,
+        "fit_regions": metrics.get("fit_regions", {}),
+        "window_scores": metrics.get("window_scores", []),
+        "photometry_error_weighting": photometry_error_weighting,
+        "photometry_flux_err_provided_points": photometry_flux_err_provided,
+        "photometry_flux_err_fallback_points": photometry_flux_err_fallback,
+        "flux_error_weighting": flux_error_weighting,
+        "spectrum_flux_err_provided_points": spectrum_flux_err_provided,
+        "spectrum_flux_err_fallback_points": spectrum_flux_err_fallback,
+    }
+
+
+def _fit_single_cmfgen_candidate(
+    *,
+    candidate: dict[str, object],
+    observed: dict[str, object],
+    mode: str,
+    fit_bounds: dict[str, tuple[float, float]],
+    lambda_min: float,
+    lambda_max: float,
+    should_cancel: object | None = None,
+) -> dict[str, object]:
+    model_name = str(candidate.get("model_name", "")).strip()
+    model_relpath = str(candidate.get("model_relpath", candidate.get("model_path", ""))).strip().strip("/")
+    model_path_str = str(candidate.get("model_path_str", "")).strip()
+    if not model_name or not model_relpath or not model_path_str:
+        return {"status": "failed"}
+
+    model_dir = Path(model_path_str)
+    spectrum_files = discover_final_spectrum_files(model_dir)
+    if spectrum_files is None:
+        return {"status": "failed"}
+
+    fin_files = spectrum_files.get("fin_files")
+    if not isinstance(fin_files, list) or not fin_files:
+        return {"status": "failed"}
+    selected_fin = fin_files[0]
+    if not isinstance(selected_fin, Path):
+        return {"status": "failed"}
+
+    try:
+        continuum = {} if mode == "both" else load_obs_spectrum(
+            Path(spectrum_files["obs_cont"]),
+            lambda_min=lambda_min,
+            lambda_max=lambda_max,
+            as_arrays=True,
+        )
+        final = load_obs_spectrum(
+            selected_fin,
+            lambda_min=lambda_min,
+            lambda_max=lambda_max,
+            as_arrays=True,
+        )
+    except Exception:
+        return {"status": "failed"}
+
+    best_params, metrics, fit_error = fit_model_to_observed(
+        continuum,
+        final,
+        observed,
+        mode=mode,
+        initial_params=SPECTRUM_TRANSFORM_DEFAULTS,
+        bounds_override=fit_bounds,
+        should_cancel=should_cancel,
+    )
+    refusal, fields = _fit_result_fields(best_params, metrics, fit_error)
+    if refusal is not None:
+        return refusal
     cmfgen_params_raw = candidate.get("cmfgen_params")
     if isinstance(cmfgen_params_raw, dict):
         cmfgen_params = cmfgen_fit_params_payload(cmfgen_params_raw)
@@ -199,23 +227,7 @@ def _fit_single_cmfgen_candidate(
             "model_name": model_name,
             "model_path": model_relpath,
             "fin": selected_fin.name,
-            "rmse": float(rmse_raw),
-            "points": points,
-            "chi2": chi2_value,
-            "dof": dof_value,
-            "dof_eff": dof_eff_value,
-            "dof_eff_method": dof_eff_method,
-            "fit_param_count": fit_param_count,
-            "fixed_fit_params": fixed_fit_params,
-            "chi2_weighting": chi2_weighting,
-            "fit_regions": metrics.get("fit_regions", {}),
-            "window_scores": metrics.get("window_scores", []),
-            "photometry_error_weighting": photometry_error_weighting,
-            "photometry_flux_err_provided_points": photometry_flux_err_provided,
-            "photometry_flux_err_fallback_points": photometry_flux_err_fallback,
-            "flux_error_weighting": flux_error_weighting,
-            "spectrum_flux_err_provided_points": spectrum_flux_err_provided,
-            "spectrum_flux_err_fallback_points": spectrum_flux_err_fallback,
+            **fields,
             "cmfgen_params": cmfgen_params,
             "fit_params": {
                 "redshift": float(best_params.get("redshift", 0.0)),
@@ -450,70 +462,9 @@ def _fit_single_tlusty_candidate(
         absolute_scale_mode="free",
         prepared_model=(model_x, model_y),
     )
-    if fit_error == FIT_CANCELED_MESSAGE:
-        return {"status": "canceled"}
-    if fit_error or best_params is None or not isinstance(metrics, dict):
-        return {"status": "failed"}
-
-    rmse_raw = metrics.get("rmse")
-    if not isinstance(rmse_raw, int | float) or not math.isfinite(float(rmse_raw)):
-        return {"status": "failed"}
-    points_raw = metrics.get("points", 0)
-    points = int(points_raw) if isinstance(points_raw, int | float) else 0
-    chi2_raw = metrics.get("chi2")
-    chi2_value = float(chi2_raw) if isinstance(chi2_raw, int | float) and math.isfinite(float(chi2_raw)) else None
-    dof_raw = metrics.get("dof")
-    dof_value = int(dof_raw) if isinstance(dof_raw, int | float) and int(dof_raw) > 0 else None
-    dof_eff_raw = metrics.get("dof_eff")
-    dof_eff_value = int(dof_eff_raw) if isinstance(dof_eff_raw, int | float) and int(dof_eff_raw) > 0 else None
-    dof_eff_method_raw = metrics.get("dof_eff_method")
-    dof_eff_method = str(dof_eff_method_raw).strip() if isinstance(dof_eff_method_raw, str) else ""
-    fit_param_count_raw = metrics.get("fit_param_count")
-    fit_param_count = (
-        int(fit_param_count_raw)
-        if isinstance(fit_param_count_raw, int | float) and int(fit_param_count_raw) >= 0
-        else None
-    )
-    fixed_fit_params_raw = metrics.get("fixed_fit_params")
-    fixed_fit_params = dict(fixed_fit_params_raw) if isinstance(fixed_fit_params_raw, dict) else {}
-    chi2_weighting_raw = metrics.get("chi2_weighting")
-    chi2_weighting = str(chi2_weighting_raw).strip() if isinstance(chi2_weighting_raw, str) else ""
-    photometry_error_weighting_raw = metrics.get("photometry_error_weighting")
-    photometry_error_weighting = (
-        str(photometry_error_weighting_raw).strip()
-        if isinstance(photometry_error_weighting_raw, str)
-        else ""
-    )
-    photometry_flux_err_provided_raw = metrics.get("photometry_flux_err_provided_points")
-    photometry_flux_err_provided = (
-        int(photometry_flux_err_provided_raw)
-        if isinstance(photometry_flux_err_provided_raw, int | float) and int(photometry_flux_err_provided_raw) >= 0
-        else None
-    )
-    photometry_flux_err_fallback_raw = metrics.get("photometry_flux_err_fallback_points")
-    photometry_flux_err_fallback = (
-        int(photometry_flux_err_fallback_raw)
-        if isinstance(photometry_flux_err_fallback_raw, int | float) and int(photometry_flux_err_fallback_raw) >= 0
-        else None
-    )
-    flux_error_weighting_raw = metrics.get("flux_error_weighting")
-    flux_error_weighting = (
-        str(flux_error_weighting_raw).strip()
-        if isinstance(flux_error_weighting_raw, str)
-        else ""
-    )
-    spectrum_flux_err_provided_raw = metrics.get("spectrum_flux_err_provided_points")
-    spectrum_flux_err_provided = (
-        int(spectrum_flux_err_provided_raw)
-        if isinstance(spectrum_flux_err_provided_raw, int | float) and int(spectrum_flux_err_provided_raw) >= 0
-        else None
-    )
-    spectrum_flux_err_fallback_raw = metrics.get("spectrum_flux_err_fallback_points")
-    spectrum_flux_err_fallback = (
-        int(spectrum_flux_err_fallback_raw)
-        if isinstance(spectrum_flux_err_fallback_raw, int | float) and int(spectrum_flux_err_fallback_raw) >= 0
-        else None
-    )
+    refusal, fields = _fit_result_fields(best_params, metrics, fit_error)
+    if refusal is not None:
+        return refusal
 
     return {
         "status": "success",
@@ -522,23 +473,7 @@ def _fit_single_tlusty_candidate(
             "model_name": model_name,
             "model_path": model_path,
             "fin": fin_label,
-            "rmse": float(rmse_raw),
-            "points": points,
-            "chi2": chi2_value,
-            "dof": dof_value,
-            "dof_eff": dof_eff_value,
-            "dof_eff_method": dof_eff_method,
-            "fit_param_count": fit_param_count,
-            "fixed_fit_params": fixed_fit_params,
-            "chi2_weighting": chi2_weighting,
-            "fit_regions": metrics.get("fit_regions", {}),
-            "window_scores": metrics.get("window_scores", []),
-            "photometry_error_weighting": photometry_error_weighting,
-            "photometry_flux_err_provided_points": photometry_flux_err_provided,
-            "photometry_flux_err_fallback_points": photometry_flux_err_fallback,
-            "flux_error_weighting": flux_error_weighting,
-            "spectrum_flux_err_provided_points": spectrum_flux_err_provided,
-            "spectrum_flux_err_fallback_points": spectrum_flux_err_fallback,
+            **fields,
             "fit_params": {
                 "redshift": float(best_params.get("redshift", 0.0)),
                 "broadening_km_s": float(best_params.get("broadening_km_s", 0.0)),
