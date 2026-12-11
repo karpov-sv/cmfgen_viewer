@@ -13,10 +13,10 @@ from ..model.metadata import build_model_summary_sections, read_model
 from ..spectra.observed_spectrum import (
     is_valid_upload_token,
     list_upload_manifests,
-    parse_uploaded_spectrum,
     read_upload_manifest,
     remove_upload_bundle,
 )
+from ..spectra.upload_loading import load_observed_overlays, load_upload, upload_source_path
 from ..formats.tokens import format_number
 from ..spectra.fitting import fit_model_to_observed
 from ..spectra.io import discover_final_spectrum_files, load_obs_spectrum
@@ -43,10 +43,10 @@ from .view_common import (
     spectrum_link_context,
     spectrum_redirect,
     spectrum_url,
-    upload_root_path,
     viewer_config,
     bp,
 )
+from ..spectra.upload_loading import upload_root_path
 
 
 @bp.route("/models/spectrum-data")
@@ -298,23 +298,16 @@ def spectrum_fit(path: str):
     if selected_entry is None:
         return fit_error_response("Selected observed overlay is no longer available.")
 
-    stored_name = str(selected_entry.get("stored_name", ""))
-    source_path = upload_root / fit_token / stored_name if stored_name else None
-    if source_path is None or not source_path.is_file():
+    source_path = upload_source_path(upload_root, fit_token, selected_entry)
+    if source_path is None:
         return fit_error_response("Selected observed overlay file is missing.")
 
-    upload_flux_mode = str(selected_entry.get("requested_flux_mode", "auto")).strip().lower() or "auto"
     try:
-        observed = parse_uploaded_spectrum(
-            source_path,
-            flux_mode=upload_flux_mode,
-            lambda_min=effective_lambda_min,
-            lambda_max=effective_lambda_max,
-            observation_type=str(selected_entry.get("observation_type", "")),
+        observed = load_upload(
+            selected_entry, source_path, lambda_min=effective_lambda_min, lambda_max=effective_lambda_max
         )
     except Exception as exc:
         return fit_error_response(f"Could not load selected observed overlay: {exc}")
-    observed["name"] = str(selected_entry.get("filename", source_path.name))
 
     continuum = load_obs_spectrum(
         Path(spectrum_files["obs_cont"]),
@@ -448,44 +441,12 @@ def spectrum(path: str):
     upload_entries = list_upload_manifests(upload_root)
     available_upload_entries = upload_entries
 
-    available_by_token = {str(entry.get("token", "")): entry for entry in available_upload_entries}
-    selected_observed_uploads: list[dict[str, object]] = []
-    selected_parsed: list[dict[str, object]] = []
-    for token in selected_obs_tokens:
-        entry = available_by_token.get(token)
-        if entry is None:
-            warnings.append(f"Uploaded spectrum token '{token}' is not available.")
-            continue
-        stored_name = str(entry.get("stored_name", ""))
-        source_path = upload_root / token / stored_name if stored_name else None
-        if source_path is None or not source_path.is_file():
-            warnings.append(f"Uploaded spectrum '{entry.get('filename', token)}' file is missing.")
-            continue
-        upload_flux_mode = str(entry.get("requested_flux_mode", "auto")).strip().lower() or "auto"
-        try:
-            parsed = parse_uploaded_spectrum(
-                source_path,
-                flux_mode=upload_flux_mode,
-                lambda_min=lambda_min,
-                lambda_max=lambda_max,
-                observation_type=str(entry.get("observation_type", "")),
-            )
-        except Exception as exc:
-            warnings.append(f"Uploaded spectrum '{entry.get('filename', source_path.name)}' failed to load: {exc}")
-            continue
-        parsed["name"] = str(entry.get("filename", source_path.name))
-        parsed["token"] = token
-
-        expected_flux = "absolute" if view_mode == "both" else "normalized"
-        compatible = [item for item in selected_parsed if item.get("flux_mode") == expected_flux]
-        if (parsed.get("flux_mode") == expected_flux and compatible
-                and parsed.get("wavelength_medium") != compatible[0].get("wavelength_medium")):
-            warnings.append("Observed overlays must share a wavelength convention. Update the Air/Vacuum property on their upload pages or view them separately.")
-            continue
-        selected_parsed.append(parsed)
-        selected_observed_uploads.append(upload_entry_for_display(entry))
-        for warning in parsed.get("warnings", []):
-            warnings.append(f"Uploaded {entry.get('filename', source_path.name)}: {warning}")
+    selected_parsed, selected_entries, overlay_warnings = load_observed_overlays(
+        upload_root, available_upload_entries, selected_obs_tokens,
+        lambda_min=lambda_min, lambda_max=lambda_max, view_mode=view_mode,
+    )
+    warnings.extend(overlay_warnings)
+    selected_observed_uploads = [upload_entry_for_display(entry) for entry in selected_entries]
 
     continuum = load_obs_spectrum(
         Path(spectrum_files["obs_cont"]),

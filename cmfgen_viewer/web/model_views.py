@@ -13,7 +13,8 @@ from ..core.paths import resolve_path
 from ..model.detection import is_model_context_path
 from ..spectra.hr_diagram import load_mamajek_hr_overlay
 from ..model.summary import SUMMARY_COLUMNS, summary_table_row
-from ..spectra.observed_spectrum import list_upload_manifests, parse_uploaded_spectrum
+from ..spectra.observed_spectrum import list_upload_manifests
+from ..spectra.upload_loading import load_observed_overlays
 from ..spectra.io import discover_final_spectrum_files, load_obs_spectrum
 from ..spectra.options import normalize_spectrum_mode, spectrum_lambda_bounds
 from ..spectra.plots import build_both_plot, build_normalized_plot, build_observed_overlay_trace
@@ -38,10 +39,10 @@ from .view_common import (
     collect_rel_paths,
     resolve_selected_model_dirs,
     spectrum_link_context,
-    upload_root_path,
     viewer_config,
     bp,
 )
+from ..spectra.upload_loading import upload_root_path
 
 
 @bp.route("/bulk/summarize/", defaults={"path": ""}, methods=["POST"])
@@ -362,45 +363,12 @@ def bulk_spectra(path: str):
 
     upload_root = upload_root_path(config)
     upload_entries = list_upload_manifests(upload_root)
-    available_by_token = {str(entry.get("token", "")): entry for entry in upload_entries}
-
-    selected_observed_uploads: list[dict[str, object]] = []
-    selected_parsed: list[dict[str, object]] = []
-    for token in selected_obs_tokens:
-        entry = available_by_token.get(token)
-        if entry is None:
-            warnings.append(f"Uploaded spectrum token '{token}' is not available.")
-            continue
-        stored_name = str(entry.get("stored_name", ""))
-        source_path = upload_root / token / stored_name if stored_name else None
-        if source_path is None or not source_path.is_file():
-            warnings.append(f"Uploaded spectrum '{entry.get('filename', token)}' file is missing.")
-            continue
-
-        upload_flux_mode = str(entry.get("requested_flux_mode", "auto")).strip().lower() or "auto"
-        try:
-            parsed = parse_uploaded_spectrum(
-                source_path,
-                flux_mode=upload_flux_mode,
-                lambda_min=lambda_min,
-                lambda_max=lambda_max,
-                observation_type=str(entry.get("observation_type", "")),
-            )
-        except Exception as exc:
-            warnings.append(f"Uploaded spectrum '{entry.get('filename', source_path.name)}' failed to load: {exc}")
-            continue
-        parsed["name"] = str(entry.get("filename", source_path.name))
-
-        expected_flux = "absolute" if view_mode == "both" else "normalized"
-        compatible = [item for item in selected_parsed if item.get("flux_mode") == expected_flux]
-        if (parsed.get("flux_mode") == expected_flux and compatible
-                and parsed.get("wavelength_medium") != compatible[0].get("wavelength_medium")):
-            warnings.append("Observed overlays must share a wavelength convention. Update the Air/Vacuum property on their upload pages or view them separately.")
-            continue
-        selected_parsed.append(parsed)
-        selected_observed_uploads.append(upload_entry_for_display(entry))
-        for warning in parsed.get("warnings", []):
-            warnings.append(f"Uploaded {entry.get('filename', source_path.name)}: {warning}")
+    selected_parsed, selected_entries, overlay_warnings = load_observed_overlays(
+        upload_root, upload_entries, selected_obs_tokens,
+        lambda_min=lambda_min, lambda_max=lambda_max, view_mode=view_mode,
+    )
+    warnings.extend(overlay_warnings)
+    selected_observed_uploads = [upload_entry_for_display(entry) for entry in selected_entries]
 
     plot_data: dict[str, object] | None = None
     if combined_traces:

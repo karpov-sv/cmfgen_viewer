@@ -10,7 +10,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from cmfgen_viewer.web import grid_views
+from cmfgen_viewer.spectra import grid_overlays
 from cmfgen_viewer.web.app import create_app
 from cmfgen_viewer.parsers.extended_text import parse_cmf_spectrum, parse_ewdata
 from cmfgen_viewer.parsers.obsflux import parse_obsflux
@@ -111,15 +111,15 @@ def test_fitted_overlays_broaden_native_samples_before_display(source, tmp_path,
     fit_params = {"redshift": 0, "ebv": 0, "distance_kpc": 1, "broadening_km_s": 60}
     entry = {"fit_source": source, "model_name": "test", "model_path": "model_a", "fin": "obs_fin", "spectrum_relpath": "model.npz", "fit_params": fit_params}
     transformed_sizes = []
-    original = grid_views.apply_spectrum_transform
+    original = grid_overlays.apply_spectrum_transform
 
     def checked_transform(wavelength, flux, **kwargs):
         transformed_sizes.append(len(wavelength))
         assert kwargs["broadening_km_s"] == 60
         return original(wavelength, flux, **kwargs)
 
-    monkeypatch.setattr(grid_views, "apply_spectrum_transform", checked_transform)
-    overlay, error = grid_views._build_upload_grid_overlay_trace(
+    monkeypatch.setattr(grid_overlays, "apply_spectrum_transform", checked_transform)
+    overlay, error = grid_overlays.build_upload_grid_overlay_trace(
         config=config, snapshot={"upload_token": manifest["token"], "mode": "both"}, model_entry=entry,
     )
     assert error is None

@@ -74,11 +74,6 @@ def viewer_config() -> dict[str, object]:
     return dict(current_app.config.get("CMFGEN_VIEWER", {}))
 
 
-def upload_root_path(config: dict[str, object]) -> Path:
-    root = str(config.get("upload_root", "/tmp/cmfgen_viewer_uploads"))
-    return Path(root).expanduser().resolve()
-
-
 def collect_obs_tokens(raw_values: list[str]) -> list[str]:
     tokens: list[str] = []
     seen: set[str] = set()

@@ -29,7 +29,8 @@ from ..spectra.summary_cache import (
     delete_model_summary_namespaces_except,
     list_model_summary_namespaces,
 )
-from .view_common import notification_url, cache_jobs, grid_jobs, upload_root_path, viewer_config, bp
+from .view_common import notification_url, cache_jobs, grid_jobs, viewer_config, bp
+from ..spectra.upload_loading import upload_root_path
 
 
 def _package_version(name: str) -> str:
