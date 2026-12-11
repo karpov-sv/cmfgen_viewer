@@ -7,7 +7,9 @@ import math
 from pathlib import Path
 import re
 
-from ..formats.tokens import format_number, parse_float_token, parse_numeric_tokens
+from ..formats.tokens import format_number, parse_numeric_tokens
+from .quality import inspect_quality
+from .run_files import file_current_for_run, finite_float, read_limited_tail, read_text_tail
 
 
 MAX_OUTGEN_BYTES = 32 * 1024 * 1024
@@ -28,29 +30,6 @@ NUM_ITS_RE = re.compile(r"^\s*(\d+)\s+\[NUM_ITS\]", re.MULTILINE)
 NT_RE = re.compile(r"\bNT\s*=\s*(\d+)", re.IGNORECASE)
 CORRECTION_HEADER_RE = re.compile(r"^\s*Depth\s+(.+)$", re.IGNORECASE)
 TIMING_GIT_RE = re.compile(r"^\s*GIT\s+(\S+)\s+(\S+)\s*$", re.MULTILINE)
-
-
-def read_limited_tail(path: Path, limit: int) -> tuple[str, bool]:
-    try:
-        size = path.stat().st_size
-        truncated = size > limit
-        with path.open("rb") as handle:
-            if truncated:
-                handle.seek(size - limit)
-                handle.readline()
-            payload = handle.read(limit)
-    except OSError:
-        return "", False
-    return payload.decode("utf-8", errors="replace"), truncated
-
-
-def read_text_tail(path: Path, limit: int = 4 * 1024 * 1024) -> str:
-    return read_limited_tail(path, limit)[0]
-
-
-def finite_float(token: str) -> float | None:
-    parsed = parse_float_token(token)
-    return parsed if parsed is not None and math.isfinite(parsed) else None
 
 
 def run_segments(text: str) -> list[tuple[str | None, str]]:
@@ -485,17 +464,6 @@ def parse_run_started_epoch(started_at: str | None) -> float | None:
         return None
 
 
-def file_current_for_run(path: Path, run_started_epoch: float | None) -> bool:
-    if not path.is_file():
-        return False
-    if run_started_epoch is None:
-        return True
-    try:
-        return path.stat().st_mtime + 2.0 >= run_started_epoch
-    except OSError:
-        return False
-
-
 def correction_summary(
     model_dir: Path,
     run_started_epoch: float | None,
@@ -673,8 +641,6 @@ def inspect_model_convergence(
     started_epoch = parse_run_started_epoch(started_at)
     requested = _requested_iterations(model_dir)
     correction = correction_summary(model_dir, started_epoch)
-    from .quality import inspect_quality
-
     quality = inspect_quality(model_dir, records, run_text, started_epoch, requested, correction)
     return {
         "available": True,

@@ -3,7 +3,8 @@ import os
 import pytest
 
 from cmfgen_viewer.runner.hydro_lte_alignment import preview_lte_hydro_alignment
-from cmfgen_viewer.runner.lte_hydro_workflow import align_hydro_lte_composition, ModelWorkflowError
+from cmfgen_viewer.runner.lte_hydro_workflow import align_hydro_lte_composition
+from cmfgen_viewer.core.errors import ModelWorkflowError
 from cmfgen_viewer.web.app import create_app
 
 

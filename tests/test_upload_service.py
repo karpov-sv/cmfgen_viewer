@@ -2,7 +2,8 @@ from io import BytesIO
 
 import pytest
 
-from cmfgen_viewer.spectra.observed_spectrum import parse_uploaded_spectrum, read_upload_manifest, write_upload_manifest
+from cmfgen_viewer.spectra.observed_spectrum import parse_uploaded_spectrum
+from cmfgen_viewer.spectra.upload_store import read_upload_manifest, write_upload_manifest
 from cmfgen_viewer.spectra.upload_service import create_photometry_bundle, create_upload_bundle
 
 
@@ -63,7 +64,7 @@ def test_failed_manifest_replacement_preserves_previous_manifest(tmp_path, monke
     def fail(*args, **kwargs):
         raise OSError("replace failed")
 
-    monkeypatch.setattr("cmfgen_viewer.spectra.observed_spectrum.os.replace", fail)
+    monkeypatch.setattr("cmfgen_viewer.spectra.upload_store.os.replace", fail)
     with pytest.raises(OSError, match="replace failed"):
         write_upload_manifest(tmp_path, token, {"points": 4})
     assert read_upload_manifest(tmp_path, token) == {"points": 3}

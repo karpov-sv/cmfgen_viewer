@@ -199,7 +199,7 @@ def test_changed_raw_log_cannot_trigger_thermal_remedy_at_restart(convergence_wo
 
 @pytest.mark.parametrize('boundary', ['gap', 'source', 'fallback', 'reused_matrix'])
 def test_population_bootstrap_cannot_join_incompatible_increases(tmp_path, boundary):
-    from cmfgen_viewer.runner.auto.policies import Context
+    from cmfgen_viewer.runner.auto.decisions import Context
     from cmfgen_viewer.runner.auto.recovery import population_bootstrap
 
     def evidence(iteration):
@@ -357,7 +357,7 @@ def test_interrupted_convergence_trial_restores_accepted_state(convergence_works
 
 def test_source_comparison_reset_requires_audited_physical_baseline(tmp_path):
     from cmfgen_viewer.runner.auto.convergence_remedies import _validate
-    from cmfgen_viewer.runner.auto.policies import Context
+    from cmfgen_viewer.runner.auto.decisions import Context
     from cmfgen_viewer.core.errors import RunnerError
     context=Context(tmp_path,'success',{}, {}, {}, {'records':[{},{}],'source_changed':True}, [],'iterate',[],'')
     with pytest.raises(RunnerError,match='audited physical baseline'):

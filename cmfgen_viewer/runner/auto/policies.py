@@ -6,114 +6,35 @@ rollback, execution and journals, including provisional multi-step remedies.
 """
 from __future__ import annotations
 
-from dataclasses import dataclass, field, replace
-import math
+from dataclasses import replace
 import re
-from typing import Callable
 
 from .diagnostics import (
     control_value,
-    is_full_solve,
     number,
-    recent_accepted_batches,
-    recent_full_solves,
-    recent_temperature_steps,
     recovery_action,
+    revisions,
     temperature_cycle,
 )
-from .hydro import bridge_evidence, enabled, guard_measurements, revisions
+from .hydro import bridge_evidence, enabled, guard_measurements
 from ...model.control_files import control_occurrences
 from ...model.initialization import lte_initialization_controls
 from ...model.pop_initialization import POP_MARKER, pop_source_evidence
 from ...core.errors import RunnerError
+from .decisions import Decision, Declined, Policy, RecoveryStep
+from .stall import correction_progress, fresh_matrix_decision, stall_decision
+from .recovery import guard_imported_temperature_remedy, ng_cadence, population_bootstrap, population_guard, ray_refinement, startup_hydro_evidence, temperature_coupling
+from .performance import ba_reuse_trial, relaxation_release
+from .ng import bounded_ng_trial, global_ng_trial
+from .opacity_recovery import source_opacity_recovery, opacity_lte_seed
+from .convergence_remedies import population_relaxation, stalled_transfer_refinement
+from .population_projection import localized_population_projection
+from ...model.checkpoint_state import inspect_restart
+from ..radiation_cache import inspect_radiation_cache
+from .native_cycle import allows_full
 
 DEFAULT_MAX_ATTEMPTS = 100
 DEFAULT_MAX_ITERATIONS = 500
-
-
-@dataclass(frozen=True)
-class RecoveryStep:
-    name: str
-    iterations: int
-    validate: Callable
-    native_options: dict = field(default_factory=dict)
-    repeat_on_native_fallback: bool = False
-    initialization_only: bool = False
-
-
-@dataclass(frozen=True)
-class Decision:
-    kind: str  # continue, action, stop, converged
-    reason: str
-    policy_id: str = ''
-    action: str = ''
-    changes: dict = field(default_factory=dict)
-    caches: tuple = ()
-    steps: tuple = ()
-    next_phase: str = 'iterate'
-    evidence: dict = field(default_factory=dict)
-    batch_iterations: int | None = None
-    retain_failed_checkpoint: bool = False
-    preserve_caches: bool = False
-    reversible_trial: bool = False
-
-    def summary(self):
-        return {'policy_id': self.policy_id, 'kind': self.kind, 'reason': self.reason,
-                'action': self.action, 'changes': self.changes, 'caches': list(self.caches),
-                'next_phase': self.next_phase, 'evidence': self.evidence,
-                'batch_iterations': self.batch_iterations,
-                'retain_failed_checkpoint': self.retain_failed_checkpoint,
-                'preserve_caches': self.preserve_caches,
-                'reversible_trial': self.reversible_trial,
-                'steps': [{'name': s.name, 'iterations': s.iterations,
-                           'native_options': s.native_options,
-                           **({'repeat_on_native_fallback': True} if s.repeat_on_native_fallback else {}),
-                           **({'initialization_only': True} if s.initialization_only else {})}
-                          for s in self.steps]}
-
-
-@dataclass(frozen=True)
-class Context:
-    model: object
-    when: str
-    native_plan: dict
-    native_result: dict
-    before: dict
-    evidence: dict
-    history: list
-    phase: str
-    actions: list
-    log: str
-    original_controls: dict = field(default_factory=dict)
-    remaining_iterations: int = 0
-    remaining_attempts: int = 0
-    prior_actions: list = field(default_factory=list)
-    diagnostic_only: bool = False
-
-
-@dataclass(frozen=True)
-class Policy:
-    id: str
-    version: int
-    when: str
-    description: str
-    evaluate: Callable
-    max_applications: int | None = None
-
-
-class Declined(Exception):
-    """Recognized problem, but this remedy's prerequisites are not established."""
-
-
-class TrialRejected(RunnerError):
-    """Valid trial evidence disproves a performance adjustment; restore and continue."""
-
-
-class VerificationPending(Exception):
-    """A physically audited native fallback needs another verification batch."""
-    def __init__(self, reason, checks):
-        super().__init__(reason)
-        self.checks = checks
 
 
 def _invalid_state(ctx):
@@ -257,8 +178,6 @@ def _hydro_guarded_check(ctx):
 
 def _hydro_seed_check(ctx):
     from ..checkpoint_physics import checkpoint_physics
-    from ...model.pop_initialization import POP_MARKER
-    from ...model.checkpoint_state import inspect_restart
     records = ctx.evidence['records']
     restart = inspect_restart(ctx.model)
     if (not enabled(ctx.model, 'STOP_IF_MW', 'T') or
@@ -274,7 +193,6 @@ def _hydro_seed_check(ctx):
 
 
 def _startup_hydro(ctx):
-    from .hydro import startup_hydro_evidence
     codes = {f['code'] for p in ctx.native_result.get('passes', [])
              for f in p.get('diagnostic_findings', []) if f.get('severity') == 'error'}
     if ('inner_flux_accuracy' not in codes or not enabled(ctx.model, 'DO_HYDRO') or
@@ -329,7 +247,6 @@ def _nonfinite_cache(ctx):
     # corrupt cache. Inspect only when reuse was explicitly requested.
     if control_value(ctx.model, 'VADAT', 'COMP_F', '').upper().strip('.') not in {'F', 'FALSE'}:
         return
-    from ..radiation_cache import inspect_radiation_cache
     evidence = inspect_radiation_cache(ctx.model)
     if evidence['status'] != 'nonfinite':
         return
@@ -356,14 +273,8 @@ def _candidate(ctx):
             # an independent invocation. Retain that provenance limitation,
             # but do not ask the user to repeat those same fresh solves.
             return None
-        return _matrix('Two full steps meet the raw and native correction tolerance; '
+        return fresh_matrix_decision('Two full steps meet the raw and native correction tolerance; '
                        'independently verify with fresh BA', next_phase='verify')
-
-
-def _matrix(reason, next_phase='iterate'):
-    return Decision('action', reason, action='fresh_jacobian', next_phase=next_phase,
-                    changes={'VADAT': {'COMP_BA': 'T', 'N_FIX_BA': '0', 'FIX_BA': '0.0'}},
-                    caches=('BAMAT', 'BAMATPNT'))
 
 
 def relaxation_changes(model, evidence, region):
@@ -391,7 +302,6 @@ def relaxation_changes(model, evidence, region):
 
 
 def _oscillation(ctx):
-    from .recovery import guard_imported_temperature_remedy
     cycle = temperature_cycle(ctx.model, ctx.evidence, ctx.history, raw_only=ctx.diagnostic_only)
     if not cycle:
         return None
@@ -402,123 +312,15 @@ def _oscillation(ctx):
     return guard_imported_temperature_remedy(ctx, decision)
 
 
-_STALL_SOLVES = 9
-
-
-def stall_window(ctx):
-    batches = recent_accepted_batches(ctx.evidence, ctx.history, limit=_STALL_SOLVES)
-    return batches, recent_full_solves(batches, limit=_STALL_SOLVES)
-
-
-def _progress(ctx, *, full_only=True, repeating_fallback=False):
-    rolling = full_only and not repeating_fallback
-    if rolling:
-        batches, records = stall_window(ctx)
-        if len(records) != _STALL_SOLVES:
-            return None
-        iterations = [r['global_iteration'] for r in records]
-        checkpoints = [h for h in batches if h['checkpoint'] >= iterations[0]][-3:]
-        vectors = recent_temperature_steps(ctx.model, batches, limit=_STALL_SOLVES)
-        thermal = [max(abs(v) for v in vector) for _, vector in vectors]
-        if [iteration for iteration, _ in vectors] != iterations:
-            thermal = []
-    else:
-        checkpoints = recent_accepted_batches(ctx.evidence, ctx.history, limit=3)
-        if len(checkpoints) < 3:
-            return None
-        if repeating_fallback:
-            # Provisional verification can compare like phases of a repeated
-            # native fallback schedule before a contiguous full window exists.
-            schedules = [tuple((bool(r.get('lambda_iteration')), bool(r.get('temperature_fixed')))
-                               for r in h['records']) for h in checkpoints]
-            full = (False, False)
-            if len(set(schedules)) != 1 or full not in schedules[0] or all(mode == full for mode in schedules[0]):
-                return None
-            records = [next(r for r in reversed(h['records']) if is_full_solve(r)) for h in checkpoints]
-        else:
-            records = [h['records'][-1] for h in checkpoints]
-        tails = [h['raw_temperature_steps'][-1] for h in checkpoints if h.get('raw_temperature_steps')]
-        thermal = []
-        if len(tails) == len(records) and all(
-                len(row) == ctx.evidence['counts']['nd'] and
-                all(isinstance(v, (int, float)) and math.isfinite(v) for v in row) for row in tails):
-            thermal = [max(abs(v) for v in row) for row in tails]
-
-    def valid(values):
-        return all(isinstance(v, (int, float)) and math.isfinite(v) and v >= 0 for v in values)
-
-    recent = [r.get('solver_maximum_change') for r in records]
-    if not valid(recent):
-        return None
-    saturated = any(v >= 1.0e7 for v in recent)
-    trends = {'solver_maximum_change': recent}
-    if saturated:
-        # SOLVEBA caps a requested decrease >=99.999% at 1e7. Equal caps
-        # cannot demonstrate a plateau; use the uncapped printed extrema.
-        trends = {key: [r.get(key) for r in records]
-                  for key in ('maximum_increase_percent', 'maximum_decrease_percent')}
-        if not all(valid(values) for values in trends.values()):
-            return None
-    if thermal and valid(thermal):
-        trends['raw_temperature_maximum_percent'] = thermal
-    # Counts describe the final solve, which may be a lambda step. Only
-    # compare them when those final solves have the same iteration mode.
-    modes = {(h['records'][-1].get('lambda_iteration', False),
-              h['records'][-1].get('temperature_fixed', False)) for h in checkpoints}
-    if len(checkpoints) >= 2 and len(modes) == 1:
-        totals = [h['counts']['totals'] for h in checkpoints]
-        for label in sorted(set.intersection(*(set(t) for t in totals))):
-            values = [t[label] for t in totals]
-            if float(label.removesuffix('%')) >= ctx.evidence['epsilon_percent'] and valid(values):
-                trends['count_above_' + label] = values
-    if not saturated:
-        for key in ('maximum_increase_percent', 'maximum_decrease_percent'):
-            values = [r.get(key) for r in records]
-            if valid(values):
-                trends[key] = values
-    def improving(values):
-        return (len(values) >= 3 and all(b < a for a, b in zip(values, values[1:]))) or min(values[1:]) < .98 * values[0]
-
-    # Compare both envelopes in equal groups of consecutive solves. A phase
-    # sampled at a batch endpoint can hide progress elsewhere in that batch.
-    groups = {key: [values[i:i+3] for i in range(0, _STALL_SOLVES, 3)]
-              for key, values in trends.items() if rolling and not key.startswith('count_above_')}
-    lows = {**trends, **{key: [min(group) for group in blocks] for key, blocks in groups.items()}}
-    highs = {key: [max(group) for group in blocks] for key, blocks in groups.items()}
-    evidence = {'saturated_solver_metric': saturated,
-                'solver_maximum_changes': recent, 'correction_trends': trends,
-                'improving_diagnostics': [key for key, values in lows.items()
-                                          if improving(values) or (key in highs and improving(highs[key]))]}
-    if rolling:
-        evidence.update(stall_iterations=iterations, correction_comparisons=lows,
-                        upper_correction_comparisons=highs,
-                        count_checkpoints=[h['checkpoint'] for h in checkpoints])
-    return evidence
-
-
-def stall_decision(ctx, *, repeating_fallback=False):
-    evidence = _progress(ctx, repeating_fallback=repeating_fallback)
-    if evidence is None:
-        return None
-    if evidence['improving_diagnostics']:
-        return Decision('continue', 'Correction diagnostics show continuing progress', evidence=evidence)
-    if number(ctx.model, 'VADAT', 'N_FIX_BA', 0) != 0 or number(ctx.model, 'VADAT', 'FIX_BA', 0) != 0:
-        return replace(_matrix('Corrections stalled; check the matrix before considering further changes'),
-                       evidence=evidence)
-    return Decision('stop', 'Corrections stalled despite fresh matrices; no supported automatic adjustment',
-                    evidence=evidence)
-
-
 def _fixed(ctx):
     if len(ctx.history) >= 3 and all(h['full_iterations'] == 0 for h in ctx.history[-3:]):
-        progress = _progress(ctx, full_only=False)
+        progress = correction_progress(ctx, full_only=False)
         needs_lambda_release = any(r.get('lambda_iteration') for h in ctx.history[-3:]
                                    for r in h.get('records', []))
         automatic = (not needs_lambda_release or
                      control_value(ctx.model, 'IN_ITS', 'DO_LAM_AUTO', 'T').upper().strip('.') in {'T', 'TRUE'})
         thermal_release = (not enabled(ctx.model, 'FIX_T') or
                            control_value(ctx.model, 'IN_ITS', 'DO_T_AUTO', 'F').upper().strip('.') in {'T', 'TRUE'})
-        from .native_cycle import allows_full
         if allows_full(ctx.model):
             automatic = thermal_release = True
         if automatic and thermal_release and progress and progress['improving_diagnostics']:
@@ -543,12 +345,6 @@ def pending_verification_check(ctx):
 
 # Order is explicit. Add a tested Policy here; the controller needs no new
 # diagnosis branches. Version changes make saved previews require review again.
-from .recovery import temperature_coupling, population_bootstrap, population_guard, ray_refinement, ng_cadence
-from .performance import ba_reuse_trial, relaxation_release
-from .ng import bounded_ng_trial, global_ng_trial
-from .opacity_recovery import source_opacity_recovery, opacity_lte_seed
-from .convergence_remedies import population_relaxation, stalled_transfer_refinement
-from .population_projection import localized_population_projection
 
 POLICIES = (
     Policy('nonfinite_radiation_cache', 1, 'prepare', 'Preserve nonfinite EDDFACTOR and recompute radiation before execution', _nonfinite_cache, 1),

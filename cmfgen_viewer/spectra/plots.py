@@ -93,19 +93,120 @@ def _downsample_spectrum_with_flux_err(
     return sampled_x, sampled_y, sampled_errors
 
 
+def _error_bar(values: list[float]) -> dict[str, object]:
+    return {
+        "type": "data",
+        "array": values,
+        "visible": True,
+        "color": OBSERVED_ERROR_BAR_COLOR,
+        "thickness": OBSERVED_ERROR_BAR_THICKNESS,
+        "width": OBSERVED_ERROR_BAR_CAP_WIDTH,
+    }
+
+
+def _flux_error_bar(errors: list[float | None] | None) -> dict[str, object] | None:
+    """Vertical error bars, or None when no point has a positive flux error."""
+    if errors is None or not any(isinstance(value, float) and value > 0.0 for value in errors):
+        return None
+    return _error_bar([value if isinstance(value, float) and value > 0.0 else 0.0 for value in errors])
+
+
+def _photometry_trace(
+    observed: dict[str, object],
+    wavelength: list[object],
+    flux: list[object],
+    *,
+    name_prefix: str,
+    flux_label: str,
+    meta: dict[str, object],
+) -> dict[str, object] | None:
+    """Marker trace of photometric points with band-width and flux-error bars; None without valid points."""
+    band_width = observed.get("band_width")
+    flux_err = observed.get("flux_err")
+    point_comment = observed.get("point_comment")
+    points: list[tuple[float, float, float, float | None, str]] = []
+    for index, (wave_raw, flux_raw) in enumerate(zip(wavelength, flux)):
+        if not isinstance(wave_raw, int | float) or not isinstance(
+            flux_raw, int | float
+        ):
+            continue
+        wave_value = float(wave_raw)
+        flux_value = float(flux_raw)
+        if (
+            not math.isfinite(wave_value)
+            or not math.isfinite(flux_value)
+            or wave_value <= 0.0
+        ):
+            continue
+        width_value = 0.0
+        if isinstance(band_width, list) and index < len(band_width):
+            width_raw = band_width[index]
+            if isinstance(width_raw, int | float) and math.isfinite(
+                float(width_raw)
+            ):
+                width_value = max(0.0, float(width_raw))
+        err_value: float | None = None
+        if isinstance(flux_err, list) and index < len(flux_err):
+            err_raw = flux_err[index]
+            if (
+                isinstance(err_raw, int | float)
+                and math.isfinite(float(err_raw))
+                and float(err_raw) >= 0.0
+            ):
+                err_value = float(err_raw)
+        comment_value = ""
+        if isinstance(point_comment, list) and index < len(point_comment):
+            comment_value = str(point_comment[index] or "").strip()
+        points.append(
+            (wave_value, flux_value, width_value, err_value, comment_value)
+        )
+    points.sort(key=lambda item: item[0])
+    if not points:
+        return None
+
+    x = [item[0] for item in points]
+    y = [item[1] for item in points]
+    widths = [item[2] for item in points]
+    errors = [item[3] for item in points]
+    comments = [item[4] for item in points]
+    hover_details: list[str] = []
+    for err_value, comment_value in zip(errors, comments):
+        detail = ""
+        if isinstance(err_value, float):
+            detail += f"<br>Flux Err={err_value:.6e}"
+        if comment_value:
+            detail += "<br>Comment: " + comment_value
+        hover_details.append(detail)
+    label = str(observed.get("name", "uploaded-photometry"))
+    trace: dict[str, object] = {
+        "type": "scatter",
+        "mode": "markers",
+        "name": f"{name_prefix} ({label})",
+        "x": x,
+        "y": y,
+        "customdata": widths,
+        "text": hover_details,
+        "marker": {"color": "#212529", "size": 8, "symbol": "circle-open"},
+        "hovertemplate": (
+            f"Wavelength=%{{x:.6g}} Å<br>{flux_label}=%{{y:.6e}}<br>Band Width=%{{customdata:.6g}} Å%{{text}}<extra></extra>"
+        ),
+        "meta": meta,
+    }
+    if any(value > 0.0 for value in widths):
+        trace["error_x"] = _error_bar([0.5 * value for value in widths])
+    error_y = _flux_error_bar(errors)
+    if error_y is not None:
+        trace["error_y"] = error_y
+    return trace
+
+
 def build_observed_overlay_trace(
     observed: dict[str, object], *, mode: str
 ) -> tuple[dict[str, object] | None, str | None]:
     wavelength = observed.get("wavelength")
     flux = observed.get("flux")
     observation_type = str(observed.get("observation_type", "")).strip().lower()
-    band_width = (
-        observed.get("band_width") if observation_type == "photometry" else None
-    )
     flux_err = observed.get("flux_err")
-    point_comment = (
-        observed.get("point_comment") if observation_type == "photometry" else None
-    )
     flux_mode = str(observed.get("flux_mode", "")).strip().lower()
     if not isinstance(wavelength, list) or not isinstance(flux, list):
         return (
@@ -125,95 +226,12 @@ def build_observed_overlay_trace(
         )
 
     if observation_type == "photometry":
-        points: list[tuple[float, float, float, float | None, str]] = []
-        for index, (wave_raw, flux_raw) in enumerate(zip(wavelength, flux)):
-            if not isinstance(wave_raw, int | float) or not isinstance(
-                flux_raw, int | float
-            ):
-                continue
-            wave_value = float(wave_raw)
-            flux_value = float(flux_raw)
-            if (
-                not math.isfinite(wave_value)
-                or not math.isfinite(flux_value)
-                or wave_value <= 0.0
-            ):
-                continue
-            width_value = 0.0
-            if isinstance(band_width, list) and index < len(band_width):
-                width_raw = band_width[index]
-                if isinstance(width_raw, int | float) and math.isfinite(
-                    float(width_raw)
-                ):
-                    width_value = max(0.0, float(width_raw))
-            err_value: float | None = None
-            if isinstance(flux_err, list) and index < len(flux_err):
-                err_raw = flux_err[index]
-                if (
-                    isinstance(err_raw, int | float)
-                    and math.isfinite(float(err_raw))
-                    and float(err_raw) >= 0.0
-                ):
-                    err_value = float(err_raw)
-            comment_value = ""
-            if isinstance(point_comment, list) and index < len(point_comment):
-                comment_value = str(point_comment[index] or "").strip()
-            points.append(
-                (wave_value, flux_value, width_value, err_value, comment_value)
-            )
-        points.sort(key=lambda item: item[0])
-        if not points:
+        trace = _photometry_trace(
+            observed, wavelength, flux, name_prefix="Observed", flux_label="Observed Flux",
+            meta={"wavelength_medium": observed.get("wavelength_medium", "air"), "transform_target": "observed", "y_axis_name": "Flux"},
+        )
+        if trace is None:
             return None, "Uploaded photometry has too few valid points for plotting."
-
-        x = [item[0] for item in points]
-        y = [item[1] for item in points]
-        widths = [item[2] for item in points]
-        errors = [item[3] for item in points]
-        comments = [item[4] for item in points]
-        hover_details: list[str] = []
-        for err_value, comment_value in zip(errors, comments):
-            detail = ""
-            if isinstance(err_value, float):
-                detail += f"<br>Flux Err={err_value:.6e}"
-            if comment_value:
-                detail += "<br>Comment: " + comment_value
-            hover_details.append(detail)
-        label = str(observed.get("name", "uploaded-photometry"))
-        trace: dict[str, object] = {
-            "type": "scatter",
-            "mode": "markers",
-            "name": f"Observed ({label})",
-            "x": x,
-            "y": y,
-            "customdata": widths,
-            "text": hover_details,
-            "marker": {"color": "#212529", "size": 8, "symbol": "circle-open"},
-            "hovertemplate": (
-                "Wavelength=%{x:.6g} Å<br>Observed Flux=%{y:.6e}<br>Band Width=%{customdata:.6g} Å%{text}<extra></extra>"
-            ),
-            "meta": {"wavelength_medium": observed.get("wavelength_medium", "air"), "transform_target": "observed", "y_axis_name": "Flux"},
-        }
-        if any(value > 0.0 for value in widths):
-            trace["error_x"] = {
-                "type": "data",
-                "array": [0.5 * value for value in widths],
-                "visible": True,
-                "color": OBSERVED_ERROR_BAR_COLOR,
-                "thickness": OBSERVED_ERROR_BAR_THICKNESS,
-                "width": OBSERVED_ERROR_BAR_CAP_WIDTH,
-            }
-        if any(isinstance(value, float) and value > 0.0 for value in errors):
-            trace["error_y"] = {
-                "type": "data",
-                "array": [
-                    value if isinstance(value, float) and value > 0.0 else 0.0
-                    for value in errors
-                ],
-                "visible": True,
-                "color": OBSERVED_ERROR_BAR_COLOR,
-                "thickness": OBSERVED_ERROR_BAR_THICKNESS,
-                "width": OBSERVED_ERROR_BAR_CAP_WIDTH,
-            }
         return trace, None
 
     x, y, errors = _downsample_spectrum_with_flux_err(
@@ -243,20 +261,9 @@ def build_observed_overlay_trace(
         "hovertemplate": hover,
         "meta": {"wavelength_medium": observed.get("wavelength_medium", "air"), "transform_target": "observed", "y_axis_name": y_axis_name},
     }
-    if errors is not None and any(
-        isinstance(value, float) and value > 0.0 for value in errors
-    ):
-        trace["error_y"] = {
-            "type": "data",
-            "array": [
-                value if isinstance(value, float) and value > 0.0 else 0.0
-                for value in errors
-            ],
-            "visible": True,
-            "color": OBSERVED_ERROR_BAR_COLOR,
-            "thickness": OBSERVED_ERROR_BAR_THICKNESS,
-            "width": OBSERVED_ERROR_BAR_CAP_WIDTH,
-        }
+    error_y = _flux_error_bar(errors)
+    if error_y is not None:
+        trace["error_y"] = error_y
     return trace, None
 
 
@@ -266,13 +273,7 @@ def build_uploaded_spectrum_plot(
     wavelength = observed.get("wavelength")
     flux = observed.get("flux")
     observation_type = str(observed.get("observation_type", "")).strip().lower()
-    band_width = (
-        observed.get("band_width") if observation_type == "photometry" else None
-    )
     flux_err = observed.get("flux_err")
-    point_comment = (
-        observed.get("point_comment") if observation_type == "photometry" else None
-    )
     flux_mode = str(observed.get("flux_mode", "")).strip().lower()
     if not isinstance(wavelength, list) or not isinstance(flux, list):
         return (
@@ -284,59 +285,18 @@ def build_uploaded_spectrum_plot(
         flux_mode = "absolute"
 
     if observation_type == "photometry":
-        points: list[tuple[float, float, float, float | None, str]] = []
-        for index, (wave_raw, flux_raw) in enumerate(zip(wavelength, flux)):
-            if not isinstance(wave_raw, int | float) or not isinstance(
-                flux_raw, int | float
-            ):
-                continue
-            wave_value = float(wave_raw)
-            flux_value = float(flux_raw)
-            if (
-                not math.isfinite(wave_value)
-                or not math.isfinite(flux_value)
-                or wave_value <= 0.0
-            ):
-                continue
-            width_value = 0.0
-            if isinstance(band_width, list) and index < len(band_width):
-                width_raw = band_width[index]
-                if isinstance(width_raw, int | float) and math.isfinite(
-                    float(width_raw)
-                ):
-                    width_value = max(0.0, float(width_raw))
-            err_value: float | None = None
-            if isinstance(flux_err, list) and index < len(flux_err):
-                err_raw = flux_err[index]
-                if (
-                    isinstance(err_raw, int | float)
-                    and math.isfinite(float(err_raw))
-                    and float(err_raw) >= 0.0
-                ):
-                    err_value = float(err_raw)
-            comment_value = ""
-            if isinstance(point_comment, list) and index < len(point_comment):
-                comment_value = str(point_comment[index] or "").strip()
-            points.append(
-                (wave_value, flux_value, width_value, err_value, comment_value)
-            )
-        points.sort(key=lambda item: item[0])
-        if not points:
+        trace = _photometry_trace(
+            observed, wavelength, flux, name_prefix="Uploaded", flux_label="Flux",
+            meta={
+                "transform_target": "observed",
+                "wavelength_medium": observed.get("wavelength_medium", "air"),
+                "plot_role": "final",
+                "y_axis_name": "Flux",
+            },
+        )
+        if trace is None:
             return None, "Uploaded photometry has too few valid points for plotting."
-
-        x = [item[0] for item in points]
-        y = [item[1] for item in points]
-        widths = [item[2] for item in points]
-        errors = [item[3] for item in points]
-        comments = [item[4] for item in points]
-        hover_details: list[str] = []
-        for err_value, comment_value in zip(errors, comments):
-            detail = ""
-            if isinstance(err_value, float):
-                detail += f"<br>Flux Err={err_value:.6e}"
-            if comment_value:
-                detail += "<br>Comment: " + comment_value
-            hover_details.append(detail)
+        y = trace["y"]
         prefer_log_y = all(value > 0.0 and math.isfinite(value) for value in y)
         y_scale = "log" if prefer_log_y else "linear"
         warning = None
@@ -344,46 +304,6 @@ def build_uploaded_spectrum_plot(
             warning = (
                 "Photometric upload includes non-positive values; using linear y-axis."
             )
-
-        label = str(observed.get("name", "uploaded-photometry"))
-        trace: dict[str, object] = {
-            "type": "scatter",
-            "mode": "markers",
-            "name": f"Uploaded ({label})",
-            "x": x,
-            "y": y,
-            "customdata": widths,
-            "text": hover_details,
-            "marker": {"color": "#212529", "size": 8, "symbol": "circle-open"},
-            "hovertemplate": "Wavelength=%{x:.6g} Å<br>Flux=%{y:.6e}<br>Band Width=%{customdata:.6g} Å%{text}<extra></extra>",
-            "meta": {
-                "transform_target": "observed",
-                "wavelength_medium": observed.get("wavelength_medium", "air"),
-                "plot_role": "final",
-                "y_axis_name": "Flux",
-            },
-        }
-        if any(value > 0.0 for value in widths):
-            trace["error_x"] = {
-                "type": "data",
-                "array": [0.5 * value for value in widths],
-                "visible": True,
-                "color": OBSERVED_ERROR_BAR_COLOR,
-                "thickness": OBSERVED_ERROR_BAR_THICKNESS,
-                "width": OBSERVED_ERROR_BAR_CAP_WIDTH,
-            }
-        if any(isinstance(value, float) and value > 0.0 for value in errors):
-            trace["error_y"] = {
-                "type": "data",
-                "array": [
-                    value if isinstance(value, float) and value > 0.0 else 0.0
-                    for value in errors
-                ],
-                "visible": True,
-                "color": OBSERVED_ERROR_BAR_COLOR,
-                "thickness": OBSERVED_ERROR_BAR_THICKNESS,
-                "width": OBSERVED_ERROR_BAR_CAP_WIDTH,
-            }
         return (
             {
                 "data": [trace],
@@ -444,20 +364,9 @@ def build_uploaded_spectrum_plot(
             "y_axis_name": y_axis_name,
         },
     }
-    if errors is not None and any(
-        isinstance(value, float) and value > 0.0 for value in errors
-    ):
-        trace["error_y"] = {
-            "type": "data",
-            "array": [
-                value if isinstance(value, float) and value > 0.0 else 0.0
-                for value in errors
-            ],
-            "visible": True,
-            "color": OBSERVED_ERROR_BAR_COLOR,
-            "thickness": OBSERVED_ERROR_BAR_THICKNESS,
-            "width": OBSERVED_ERROR_BAR_CAP_WIDTH,
-        }
+    error_y = _flux_error_bar(errors)
+    if error_y is not None:
+        trace["error_y"] = error_y
     return (
         {
             "data": [trace],
@@ -504,9 +413,8 @@ def build_final_model_series(
     return x_ds, y_ds
 
 
-def build_both_plot(
-    continuum: dict[str, object], final: dict[str, object]
-) -> dict[str, object] | None:
+def _spectrum_pair(continuum: dict[str, object], final: dict[str, object]) -> tuple[list, list, list, list] | None:
+    """Continuum and final wavelength/flux lists, or None unless both have two or more samples."""
     cont_x = continuum.get("wavelength")
     cont_y = continuum.get("flux")
     fin_x = final.get("wavelength")
@@ -520,6 +428,16 @@ def build_both_plot(
         return None
     if len(cont_x) < 2 or len(fin_x) < 2:
         return None
+    return cont_x, cont_y, fin_x, fin_y
+
+
+def build_both_plot(
+    continuum: dict[str, object], final: dict[str, object]
+) -> dict[str, object] | None:
+    pair = _spectrum_pair(continuum, final)
+    if pair is None:
+        return None
+    cont_x, cont_y, fin_x, fin_y = pair
 
     cont_x_cgs, cont_y_cgs = jy_to_cgs_per_angstrom(cont_x, cont_y)
     fin_x_cgs, fin_y_cgs = jy_to_cgs_per_angstrom(fin_x, fin_y)
@@ -567,19 +485,10 @@ def build_both_plot(
 def build_normalized_plot(
     continuum: dict[str, object], final: dict[str, object]
 ) -> dict[str, object] | None:
-    cont_x = continuum.get("wavelength")
-    cont_y = continuum.get("flux")
-    fin_x = final.get("wavelength")
-    fin_y = final.get("flux")
-    if (
-        not isinstance(cont_x, list)
-        or not isinstance(cont_y, list)
-        or not isinstance(fin_x, list)
-        or not isinstance(fin_y, list)
-    ):
+    pair = _spectrum_pair(continuum, final)
+    if pair is None:
         return None
-    if len(cont_x) < 2 or len(fin_x) < 2:
-        return None
+    cont_x, cont_y, fin_x, fin_y = pair
 
     ratio_x: list[float] = []
     ratio_y: list[float] = []

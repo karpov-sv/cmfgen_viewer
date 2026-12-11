@@ -10,7 +10,8 @@ import math
 import re
 
 from ...model.control_files import control_occurrences
-from ...model.convergence import ITERATION_RE, SOLVER_CHANGE_RE, parse_iteration_records, correction_summary
+from ...model.convergence import ITERATION_RE, SOLVER_CHANGE_RE, correction_summary, parse_iteration_records, parse_run_started_epoch, run_segments
+from ...model.run_files import read_limited_tail
 from ...model.quality import inspect_quality
 from ..native_diagnostics import latest_main_log
 from ...formats.tokens import parse_float_token
@@ -18,6 +19,9 @@ from ...core.errors import RunnerError
 from ...core.file_snapshot import snapshot
 from ...model.checkpoint_state import inspect_restart
 from ...model.validation import validate_rvtj_core
+from ...core.file_io import read_tail
+from ...model.editor import model_inputs_modified_since_solution
+from .moment_diagnostics import negative_moment_intensities
 
 
 def control_value(model, filename, key, default=None, *, exact_key=False):
@@ -389,7 +393,6 @@ def assess(model, run, before, solution_offset, requested, *, hydro_revisions=()
 
 
 def _assess_outputs(model, solution_offset, requested, hydro_revisions, started, *, checkpoint_events=(), before=None):
-    from ..run import read_tail
     validate_rvtj_core(model / 'RVTJ', model / 'MODEL_SPEC', finite_all=True)
     restart = inspect_restart(model)
     if restart['mode'] != 'continuation' or restart['errors']:
@@ -436,7 +439,6 @@ def _assess_outputs(model, solution_offset, requested, hydro_revisions, started,
                                       for r in records[-2:])
     quality = inspect_quality(model, records, text, started, requested,
                               correction_summary(model, started))
-    from .moment_diagnostics import negative_moment_intensities
     moment_repairs = negative_moment_intensities(
         model, before or {}, started, records[-1]['global_iteration'])
     return {'records': records, 'full_iterations': len(full), 'iterations': len(records),
@@ -545,9 +547,6 @@ def recovery_action(run):
 
 def assess_existing(model):
     """Timestamp-screened historical evidence, never invocation/acceptance proof."""
-    from ...model.convergence import read_limited_tail, run_segments, parse_run_started_epoch
-    from ...model.editor import model_inputs_modified_since_solution
-    from .hydro import revisions
     text, _ = read_limited_tail(model/'OUTGEN', 32 * 1024**2)
     runs = run_segments(text)
     started = parse_run_started_epoch(runs[-1][0]) if runs else None
@@ -610,7 +609,6 @@ def convergence_status(evidence, *, historical=False):
 def assess_initialization(model, result, before):
     """A zero-iteration native test establishes a seed, never numerical progress."""
     from ..checkpoint_physics import checkpoint_physics
-    from ..run import read_tail
     if (result.get('stage') != 'test' or result.get('status') != 'tested' or
             (result.get('initialization') or {}).get('method') != 'LTE' or
             not (result.get('initialization') or {}).get('opacity_seed')):
@@ -639,3 +637,20 @@ def assess_initialization(model, result, before):
             'candidate': False, 'fresh_verified': False, 'checkpoint': 1,
             'hydro_revisions': [], 'ng_accelerations': [],
             'charge_relative_error': physics['charge_relative_error']}
+
+
+HYDRO_MESSAGE = 'Revised hydrostatic structure and output new RVSIG_COL file'
+
+
+def revisions(text):
+    """Return solver iterations followed by a completed native hydro revision."""
+    result, current = [], None
+    for line in text.splitlines():
+        match = re.search(r'Current great iteration count is\s+(\d+)', line)
+        if match:
+            current = int(match[1])
+        if HYDRO_MESSAGE in line:
+            if current is None or current in result:
+                raise RunnerError('Ambiguous native hydro completion evidence')
+            result.append(current)
+    return result

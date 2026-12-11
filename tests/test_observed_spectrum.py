@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from cmfgen_viewer.spectra import observed_spectrum as obs
+from cmfgen_viewer.spectra import observed_spectrum as obs, upload_store
 
 
 @pytest.mark.parametrize("header", ["wavelength bandwidth flux flux_error comment", "# wavelength bandwidth flux flux_error comment", "! wavelength bandwidth flux flux_error comment"])
@@ -138,43 +138,43 @@ def test_named_csv_photometry_missing_error_is_zero(tmp_path):
 
 
 def test_upload_token_generation_and_validation() -> None:
-    token = obs.generate_upload_token()
-    assert obs.is_valid_upload_token(token)
-    assert not obs.is_valid_upload_token("bad token with spaces")
+    token = upload_store.generate_upload_token()
+    assert upload_store.is_valid_upload_token(token)
+    assert not upload_store.is_valid_upload_token("bad token with spaces")
 
 
 def test_manifest_write_read_list_and_remove(tmp_path: Path) -> None:
     token = "Token_1234"
     payload = {"stored_name": "spec.phot", "created_at": time.time()}
-    obs.write_upload_manifest(tmp_path, token, payload)
+    upload_store.write_upload_manifest(tmp_path, token, payload)
     (tmp_path / token / "spec.phot").write_text("5000 100 1\n", encoding="utf-8")
 
-    loaded = obs.read_upload_manifest(tmp_path, token)
+    loaded = upload_store.read_upload_manifest(tmp_path, token)
     assert isinstance(loaded, dict)
     assert loaded["stored_name"] == "spec.phot"
 
-    listed = obs.list_upload_manifests(tmp_path)
+    listed = upload_store.list_upload_manifests(tmp_path)
     assert len(listed) == 1
     assert listed[0]["token"] == token
     assert listed[0]["exists"] is True
 
-    obs.remove_upload_bundle(tmp_path, token)
+    upload_store.remove_upload_bundle(tmp_path, token)
     assert not (tmp_path / token).exists()
 
 
 def test_cleanup_upload_root_removes_expired_entries(tmp_path: Path) -> None:
     old_token = "OldToken1"
     new_token = "NewToken1"
-    obs.write_upload_manifest(tmp_path, old_token, {"created_at": time.time() - 1000})
-    obs.write_upload_manifest(tmp_path, new_token, {"created_at": time.time()})
-    obs.cleanup_upload_root(tmp_path, ttl_seconds=60)
+    upload_store.write_upload_manifest(tmp_path, old_token, {"created_at": time.time() - 1000})
+    upload_store.write_upload_manifest(tmp_path, new_token, {"created_at": time.time()})
+    upload_store.cleanup_upload_root(tmp_path, ttl_seconds=60)
     assert not (tmp_path / old_token).exists()
     assert (tmp_path / new_token).exists()
 
 
 def test_remove_all_upload_bundles_preserves_unmanaged_entries(tmp_path: Path) -> None:
     for token in ("Token_1001", "Token_1002"):
-        obs.write_upload_manifest(tmp_path, token, {"stored_name": "source.phot", "created_at": time.time()})
+        upload_store.write_upload_manifest(tmp_path, token, {"stored_name": "source.phot", "created_at": time.time()})
         (tmp_path / token / "source.phot").write_text("5000 100 1\n", encoding="utf-8")
 
     unmanaged_dir = tmp_path / "Unmanaged_1"
@@ -183,7 +183,7 @@ def test_remove_all_upload_bundles_preserves_unmanaged_entries(tmp_path: Path) -
     unrelated_file = tmp_path / "notes.txt"
     unrelated_file.write_text("keep", encoding="utf-8")
 
-    removed, failed = obs.remove_all_upload_bundles(tmp_path)
+    removed, failed = upload_store.remove_all_upload_bundles(tmp_path)
 
     assert (removed, failed) == (2, 0)
     assert unmanaged_dir.is_dir()

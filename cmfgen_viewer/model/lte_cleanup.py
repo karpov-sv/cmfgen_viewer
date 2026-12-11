@@ -5,7 +5,8 @@ import os
 from pathlib import Path
 import stat
 
-from .staging import MODEL_CLEANUP_FILES, MODEL_CLEANUP_PATTERNS, human_size
+from .cleanup_policy import MODEL_CLEANUP_FILES, MODEL_CLEANUP_PATTERNS
+from ..core.sizes import human_size
 from ..core.workflow_permissions import make_readable, mkdir_readable
 
 

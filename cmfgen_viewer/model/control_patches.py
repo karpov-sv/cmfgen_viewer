@@ -3,7 +3,7 @@
 import os
 
 from .control_files import control_occurrences
-from ..core.errors import RunnerError
+from ..core.errors import ModelWorkflowError, RunnerError
 
 
 def _value(rows, key):
@@ -141,3 +141,44 @@ class TemporaryInput:
             self.writer(self.path, self.original, self.info.st_mode)
             os.utime(self.path, ns=(self.info.st_atime_ns, self.info.st_mtime_ns))
         return []
+
+
+def updated_control_contents(
+    contents: str,
+    filename: str,
+    values: dict[str, str],
+    *,
+    definitions_by_file: dict[str, tuple[dict[str, str], ...]],
+    marker_label: str,
+) -> str:
+    occurrences = control_occurrences(contents)
+    definitions = definitions_by_file[filename]
+    for definition in definitions:
+        key = definition["key"]
+        if len(occurrences.get(key, [])) > 1:
+            raise ModelWorkflowError(f"[{key}] occurs more than once; resolve it in the text editor.")
+
+    lines = contents.splitlines(keepends=True)
+    for definition in definitions:
+        key = definition["key"]
+        matches = occurrences.get(key, [])
+        if matches:
+            occurrence = matches[0]
+            index = int(occurrence["line_index"])
+            line = lines[index]
+            lines[index] = (
+                line[: int(occurrence["value_start"])]
+                + values[key]
+                + line[int(occurrence["value_end"]):]
+            )
+    updated = "".join(lines)
+    missing = [definition for definition in definitions if not occurrences.get(definition["key"], [])]
+    if missing:
+        if updated and not updated.endswith(("\n", "\r")):
+            updated += "\n"
+        if updated and updated.strip():
+            updated += f"! Added by CMFGEN Viewer {marker_label}\n"
+        for definition in missing:
+            key = definition["key"]
+            updated += f"{values[key]:<12} [{key}] ! {definition['comment']}\n"
+    return updated

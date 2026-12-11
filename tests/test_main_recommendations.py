@@ -9,6 +9,7 @@ from test_runner_auto import auto_workspace
 from test_auto_lte import lte_workspace
 from test_auto_hydro import hydro_workspace
 from cmfgen_viewer.runner.auto import policies
+from cmfgen_viewer.runner.auto import decisions
 from cmfgen_viewer.runner.auto.main_recommendations import current_main_recommendations
 from cmfgen_viewer.runner.run import run_plan
 from cmfgen_viewer.runner.output import TerminalOutput
@@ -185,8 +186,8 @@ def test_advisory_trends_restart_after_native_hydro(hydro_workspace):
 
 def test_new_registry_rule_appears_without_advisory_branch(auto_workspace,monkeypatch):
     model, make = auto_workspace
-    custom = policies.Policy('example',1,'success','Example diagnostic',
-        lambda ctx: policies.Decision('action','Example remedy',changes={'VADAT':{'N_FIX_BA':'0'}}))
+    custom = decisions.Policy('example',1,'success','Example diagnostic',
+        lambda ctx: decisions.Decision('action','Example remedy',changes={'VADAT':{'N_FIX_BA':'0'}}))
     monkeypatch.setattr(policies,'POLICIES',(*policies.POLICIES,custom))
     report = run_plan(ordinary(make('never')))['main_diagnostics']
     assert any(f['policy_id'] == 'example' for f in report['findings'])
@@ -231,7 +232,7 @@ def test_unknown_advisory_error_cannot_change_execution_success(auto_workspace,m
     model, make = auto_workspace
     def broken(ctx):
         raise RuntimeError('broken diagnostic extension')
-    monkeypatch.setattr(policies,'POLICIES',(policies.Policy('broken',1,'success','Broken rule',broken),))
+    monkeypatch.setattr(policies,'POLICIES',(decisions.Policy('broken',1,'success','Broken rule',broken),))
     result = run_plan(ordinary(make()))
     assert result['status'] == 'succeeded'
     assert result['main_diagnostics']['evidence_status'] == 'unavailable'

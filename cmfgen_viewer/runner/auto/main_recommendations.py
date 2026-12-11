@@ -10,10 +10,11 @@ import json
 from pathlib import Path
 
 from . import policies
-from .diagnostics import assess, convergence_status
-from .hydro import revisions
+from . import decisions
+from .diagnostics import assess, convergence_status, revisions
 from ...core.file_snapshot import snapshot
 from ...model.recovery_files import INPUT_FILES
+from ...core.file_io import read_tail
 
 EVIDENCE_FILES = ('OUTGEN', 'CORRECTION_SUM', 'RVTJ', 'OBSFLUX', 'MEANOPAC', 'MOM_J_ERRORS')
 CONTROLS = ('VADAT', 'MODEL_SPEC', 'ADJUST_CORRECTIONS', 'RVSIG_COL', 'HYDRO_DEFAULTS')
@@ -101,7 +102,6 @@ def capture_main_evidence(model, cwd, plan):
 
 
 def analyze_main_end(model, plan, result, before, solution_offset, *, accepted_history=None):
-    from ..run import read_tail
     model = Path(model)
     report = {'mode': 'advisory', 'findings': [], 'policies': policies.manifest(),
               'summary': 'Run ended; numerical evidence could not be assessed.',
@@ -162,13 +162,13 @@ def analyze_main_end(model, plan, result, before, solution_offset, *, accepted_h
             report['summary'] = 'Execution completed, but numerical evidence is incomplete. Review outputs before continuing.'
             report['fingerprint'] = _fingerprint(model)
             return report
-    ctx = policies.Context(model, when, plan, result, before, evidence, history, 'advisory', [], log)
+    ctx = decisions.Context(model, when, plan, result, before, evidence, history, 'advisory', [], log)
     for policy in policies.POLICIES:
         if policy.when != when:
             continue
         try:
             decision = policy.evaluate(ctx)
-        except (policies.Declined, OSError, ValueError) as exc:
+        except (decisions.Declined, OSError, ValueError) as exc:
             report['findings'].append({'policy_id': policy.id, 'title': policy.description,
                 'message': str(exc), 'automatic_eligible': False,
                 'recommendation': 'Investigate the unmet prerequisites before applying this remedy; auto mode will decline it too.'})

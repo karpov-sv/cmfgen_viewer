@@ -14,6 +14,9 @@ from ..core.paths import resolve_path
 from .detection import is_model_directory
 from .activity import model_mutation_guard, model_read_guard
 from .templates import resolve_model_template
+from .cleanup_policy import MODEL_CLEANUP_FILES, MODEL_CLEANUP_PATTERNS
+from .lte_cleanup import inspect_lte_cleanup
+from ..core.sizes import human_size
 
 
 MODEL_CREATE_REQUIRED_FILES = ("IN_ITS", "VADAT", "MODEL_SPEC", "GAMMAS")
@@ -52,46 +55,11 @@ MODEL_CREATE_SN_MARKERS = {
     "OLD_MODEL_DATA",
     "NUC_DECAY_DATA",
 }
-# Active deletions in cur_cmf/com/clean.sh. EDDFACTOR and EDDFACTOR_INFO are
-# intentionally absent because their commands are commented out in that canonical script.
-MODEL_CLEANUP_FILES = {
-    "BAION": "Matrix workspace",
-    "BAMAT": "Matrix workspace",
-    "BAIONPNT": "Matrix workspace",
-    "BAMATPNT": "Matrix workspace",
-    "BA_STEQ": "Matrix workspace",
-    "J_COMP": "Diagnostic output",
-    "JEW": "Diagnostic output",
-    "EWDATA": "Diagnostic output",
-    "STEQ_VALS": "Diagnostic output",
-    "LINEHEAT": "Diagnostic output",
-    "NETRATE": "Diagnostic output",
-    "TOTRATE": "Diagnostic output",
-    "TRANS_INFO": "Diagnostic output",
-    "CFDAT_OUT": "Diagnostic output",
-    "CONT_FREQ": "Diagnostic output",
-    "fort.63": "Fortran scratch unit",
-    "fort.88": "Fortran scratch unit",
-    "fort.53": "Fortran scratch unit",
-}
-MODEL_CLEANUP_PATTERNS = (
-    ("BA_ASCI_N_D*", "Matrix workspace"),
-    ("*SCRATCH*", "Scratch file"),
-)
 MODEL_WRITE_LOCK = Lock()
 
 
 class ModelStagingError(ValueError):
     """Raised when a model cannot be staged safely or completely."""
-
-
-def human_size(size: int) -> str:
-    value = float(max(0, size))
-    for unit in ("B", "KB", "MB", "GB", "TB"):
-        if value < 1024.0 or unit == "TB":
-            return f"{int(value)} {unit}" if unit == "B" else f"{value:.1f} {unit}"
-        value /= 1024.0
-    return f"{size} B"
 
 
 def is_sn_model_directory(model_dir: Path) -> bool:
@@ -497,9 +465,6 @@ def plan_model_cleanup(basepath: str, *, model_relpath: str) -> dict[str, object
 
 
 def _build_model_cleanup_plan(model_relpath: str, model_dir: Path) -> dict[str, object]:
-    # Imported here because the LTE policy shares the main cleanup constants.
-    from .lte_cleanup import inspect_lte_cleanup
-
     plan = build_cleanup_plan(model_relpath, model_dir)
     entries = plan["entries"]
     for workspace in ("lte", "obs"):

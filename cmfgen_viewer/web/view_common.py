@@ -11,7 +11,7 @@ from flask import Blueprint, current_app, flash, redirect, url_for
 from ..core.paths import resolve_path
 from ..model.detection import is_model_context_path
 from ..core.job_store import JobStore
-from ..spectra.observed_spectrum import is_valid_upload_token
+from ..spectra.upload_store import is_valid_upload_token
 from ..spectra.io import discover_final_spectrum_files
 from ..spectra.options import normalize_spectrum_mode as _normalize_spectrum_mode
 from ..spectra.options import normalize_transform_params as _normalize_transform_params
@@ -72,11 +72,6 @@ def notification_url(
 
 def viewer_config() -> dict[str, object]:
     return dict(current_app.config.get("CMFGEN_VIEWER", {}))
-
-
-def upload_root_path(config: dict[str, object]) -> Path:
-    root = str(config.get("upload_root", "/tmp/cmfgen_viewer_uploads"))
-    return Path(root).expanduser().resolve()
 
 
 def collect_obs_tokens(raw_values: list[str]) -> list[str]:

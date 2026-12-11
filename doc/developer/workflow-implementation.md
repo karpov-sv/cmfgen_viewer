@@ -1,6 +1,6 @@
 # Workflow implementation notes
 
-`runner/workflow_plan.py` defines stage contracts independently of Flask routes; `runner/workflow_preflight.py` supplies read-only checks; `model/activity.py` owns cooperative mutation guards. The separate `runner/recipe.py` and `runner/run.py` implement explicit, reviewed ostar operations, bounded child execution, validation, and per-pass journals. The runner does not execute the viewer's opaque workflow plans. See [Standalone CMFGEN Runner](/documentation/command-line-runner) for its supported subset and limitations. No plan-execution endpoint exists yet.
+`runner/workflow_contracts.py` defines stage contracts independently of Flask routes, and `runner/workflow_plan.py` builds workflow previews from them; `runner/workflow_preflight.py` supplies read-only checks; `model/activity.py` owns cooperative mutation guards. The separate `runner/recipe.py` and `runner/run.py` implement explicit, reviewed ostar operations, bounded child execution, validation, and per-pass journals. The runner does not execute the viewer's opaque workflow plans. See [Standalone CMFGEN Runner](/documentation/command-line-runner) for its supported subset and limitations. No plan-execution endpoint exists yet.
 
 ## Script inspection and snapshots
 

@@ -39,13 +39,11 @@ from ..model.activity import inspect_model_activity, model_mutation_guard
 from ..model.process_monitor import snapshot_native_processes
 from ..model.templates import resolve_model_template
 from .workflow_preflight import inspect_stage_preflight
-from .workflow_plan import external_stage_command
+from .workflow_contracts import external_stage_command
 from ..model.staging import MODEL_WRITE_LOCK, is_sn_model_directory
 from ..formats.tokens import parse_float_token
-
-
-class ModelWorkflowError(ValueError):
-    """Raised when an LTE/hydro workflow action is unavailable or unsafe."""
+from ..core.errors import ModelWorkflowError
+from ..model.control_patches import updated_control_contents
 
 
 ROOT_REQUIRED_INPUTS = ("VADAT", "MODEL_SPEC")
@@ -592,47 +590,6 @@ def _validate_quick_values(
     if "ND" in normalized and int(normalized["NP"]) != int(normalized["ND"]) + int(normalized["NC"]):
         raise ModelWorkflowError("[NP] must equal [ND] + [NC].")
     return normalized
-
-
-def updated_control_contents(
-    contents: str,
-    filename: str,
-    values: dict[str, str],
-    *,
-    definitions_by_file: dict[str, tuple[dict[str, str], ...]],
-    marker_label: str,
-) -> str:
-    occurrences = _control_occurrences(contents)
-    definitions = definitions_by_file[filename]
-    for definition in definitions:
-        key = definition["key"]
-        if len(occurrences.get(key, [])) > 1:
-            raise ModelWorkflowError(f"[{key}] occurs more than once; resolve it in the text editor.")
-
-    lines = contents.splitlines(keepends=True)
-    for definition in definitions:
-        key = definition["key"]
-        matches = occurrences.get(key, [])
-        if matches:
-            occurrence = matches[0]
-            index = int(occurrence["line_index"])
-            line = lines[index]
-            lines[index] = (
-                line[: int(occurrence["value_start"])]
-                + values[key]
-                + line[int(occurrence["value_end"]):]
-            )
-    updated = "".join(lines)
-    missing = [definition for definition in definitions if not occurrences.get(definition["key"], [])]
-    if missing:
-        if updated and not updated.endswith(("\n", "\r")):
-            updated += "\n"
-        if updated and updated.strip():
-            updated += f"! Added by CMFGEN Viewer {marker_label}\n"
-        for definition in missing:
-            key = definition["key"]
-            updated += f"{values[key]:<12} [{key}] ! {definition['comment']}\n"
-    return updated
 
 
 def save_lte_quick_controls(

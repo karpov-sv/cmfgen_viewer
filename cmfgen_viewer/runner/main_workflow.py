@@ -14,7 +14,7 @@ from ..model.activity import inspect_model_activity
 from .runtime import inspect_workflow_runtime
 from ..model.process_monitor import snapshot_native_processes
 from .workflow_preflight import inspect_stage_preflight
-from .workflow_plan import external_stage_command
+from .workflow_contracts import external_stage_command
 
 
 class ModelRunWorkflowError(ValueError):

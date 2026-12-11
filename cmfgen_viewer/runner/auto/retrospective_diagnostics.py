@@ -2,12 +2,13 @@
 from pathlib import Path
 
 from . import policies
+from . import decisions
 from .diagnostics import assess_existing, convergence_status
 from .main_recommendations import current_main_recommendations
 from ...model.convergence import inspect_model_convergence, parse_run_started_epoch
 from ..run_diagnostics import diagnose_main_run
 from ..native_diagnostics import latest_main_log
-from ...model.convergence import read_limited_tail
+from ...model.run_files import read_limited_tail
 
 
 def inspect_main_recommendations(model, *, active=False, force=False, native=None):
@@ -65,7 +66,7 @@ def _recompute(model, native):
         text += '\n' + latest_main_log(read_limited_tail(wrapper, 4 * 1024**2)[0])
     # The original startup mode, exit status and baseline are explicitly unknown.
     # Failure policies can recognize signatures but cannot authorize a restart.
-    context = policies.Context(model, 'failure', {'restart': {'mode': 'unknown'}},
+    context = decisions.Context(model, 'failure', {'restart': {'mode': 'unknown'}},
         {'status': native.get('status', 'unknown'), 'passes': [
             {'diagnostic_findings': native.get('findings', []), 'diagnostic_tail': text, 'returncode': None}]},
         {}, {}, [], 'advisory', [], text)
@@ -92,13 +93,13 @@ def _recompute(model, native):
         evidence = assess_existing(model)
         report['evidence_status'] = 'historical_screened'
         report['convergence'] = convergence_status(evidence, historical=True)
-        ctx = policies.Context(model, 'success', {}, {}, {}, evidence, [evidence], 'advisory', [], '')
+        ctx = decisions.Context(model, 'success', {}, {}, {}, evidence, [evidence], 'advisory', [], '')
         for policy in policies.POLICIES:
             if policy.when != 'success':
                 continue
             try:
                 decision = policy.evaluate(ctx)
-            except policies.Declined as exc:
+            except decisions.Declined as exc:
                 report['findings'].append({'policy_id': policy.id, 'title': policy.description,
                     'message': str(exc), 'automatic_eligible': False,
                     'recommendation': 'Review unmet prerequisites; historical evidence cannot authorize recovery.'})

@@ -454,16 +454,16 @@ def test_cli_executes_auto_and_returns_verification_exit_status(auto_workspace,c
 
 
 def test_interrupted_recovery_copy_preserves_committed_snapshot(tmp_path,monkeypatch):
-    from cmfgen_viewer.runner.auto import controller as runner_auto
+    from cmfgen_viewer.runner.auto import rollback
     model=tmp_path/'model';model.mkdir()
     journal=tmp_path/'journal';journal.mkdir()
     (model/'SCRTEMP').write_bytes(b'known state')
-    original=runner_auto.capture_recovery(model,journal)
+    original=rollback.capture_recovery(model,journal)
     metadata=(journal/'recovery.json').read_bytes()
     def fail(*args):raise OSError('simulated interrupted copy')
-    monkeypatch.setattr(runner_auto,'copy_readable',fail)
+    monkeypatch.setattr(rollback,'copy_readable',fail)
     with pytest.raises(OSError,match='interrupted copy'):
-        runner_auto.capture_recovery(model,journal,original)
+        rollback.capture_recovery(model,journal,original)
     assert (journal/'recovery.json').read_bytes()==metadata
     assert (original/'SCRTEMP').read_bytes()==b'known state'
     assert list(journal.glob('recovery-*'))==[original]

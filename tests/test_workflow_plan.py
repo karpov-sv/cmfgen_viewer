@@ -6,7 +6,8 @@ import pytest
 
 from cmfgen_viewer.web.app import create_app
 from cmfgen_viewer.runner import workflow_preflight as preflight
-from cmfgen_viewer.runner.workflow_plan import build_workflow_plan, external_stage_command
+from cmfgen_viewer.runner.workflow_plan import build_workflow_plan
+from cmfgen_viewer.runner.workflow_contracts import external_stage_command
 
 
 @pytest.fixture

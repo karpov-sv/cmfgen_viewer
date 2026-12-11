@@ -8,7 +8,8 @@ from .detached_jobs import JOB_DIR, snapshot_job
 from ..model.lte_cleanup import inspect_lte_cleanup
 from ..model.activity import inspect_model_activity, model_mutation_guard, LOCK_NAME, RUN_LOCK_NAME
 from ..model.history import file_tree_metadata, tree_signature
-from ..model.staging import MODEL_WRITE_LOCK, build_cleanup_plan, human_size
+from ..model.staging import MODEL_WRITE_LOCK, build_cleanup_plan
+from ..core.sizes import human_size
 
 ARCHIVE_DIRS = ('.cmfgen-runs', '.cmfgen-viewer-backups')
 METADATA_FILES = {LOCK_NAME, RUN_LOCK_NAME, '.cmfgen-viewer-input-modified.json'}

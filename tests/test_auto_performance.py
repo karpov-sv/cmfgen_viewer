@@ -190,7 +190,7 @@ def test_global_temperature_cycle_blocks_performance_tuning():
 
 @pytest.fixture
 def performance_context(tmp_path, monkeypatch):
-    from cmfgen_viewer.runner.auto.policies import Context
+    from cmfgen_viewer.runner.auto.decisions import Context
     from cmfgen_viewer.runner.auto import recovery as auto_recovery, performance as auto_performance
     from cmfgen_viewer.runner import checkpoint_physics
     monkeypatch.setattr(auto_recovery, 'repaired_runtime', lambda plan: True)
@@ -277,7 +277,7 @@ def test_reuse_ignores_only_counts_below_native_epsilon():
 
 @pytest.fixture
 def slow_tail_context(performance_context, monkeypatch):
-    from cmfgen_viewer.runner.auto import performance as auto_performance, ng as auto_ng
+    from cmfgen_viewer.runner.auto import performance as auto_performance
     ctx = performance_context
     for n, batch in enumerate(ctx.history):
         batch['records'] = []
@@ -293,7 +293,7 @@ def slow_tail_context(performance_context, monkeypatch):
                      hydro_revisions=[], raw_temperature_steps=[[-.001, -.001]]*3)
     monkeypatch.setattr(auto_performance, 'guard_measurements', lambda *args:
                         dict(luminosity_min=1., luminosity_max=1.04, inner_tau_ross=100))
-    monkeypatch.setattr(auto_ng, 'radiative_equilibrium_residual', lambda *args: 100.)
+    monkeypatch.setattr(auto_performance, 'radiative_equilibrium_residual', lambda *args: 100.)
     return ctx
 
 
@@ -341,8 +341,8 @@ def test_slow_tail_reuse_requires_stable_ordinary_history(slow_tail_context, fau
 def test_slow_tail_reuse_must_retain_thermal_progress(slow_tail_context, monkeypatch, fault):
     from copy import deepcopy
     from dataclasses import replace
-    from cmfgen_viewer.runner.auto import performance as auto_performance, ng as auto_ng
-    from cmfgen_viewer.runner.auto.policies import TrialRejected
+    from cmfgen_viewer.runner.auto import performance as auto_performance
+    from cmfgen_viewer.runner.auto.decisions import TrialRejected
     ctx = slow_tail_context
     decision = auto_performance.ba_reuse_trial(ctx)
     e = deepcopy(ctx.evidence)
@@ -352,7 +352,7 @@ def test_slow_tail_reuse_must_retain_thermal_progress(slow_tail_context, monkeyp
     for r, counter, value, fresh in zip(e['records'], [41,42], [1.21,1.20], [True,False]):
         r.update(global_iteration=counter, solver_maximum_change=value,
                  maximum_decrease_percent=value, ba_computed=fresh)
-    monkeypatch.setattr(auto_ng, 'radiative_equilibrium_residual', lambda *args: 100. if fault == 'energy' else 99.8)
+    monkeypatch.setattr(auto_performance, 'radiative_equilibrium_residual', lambda *args: 100. if fault == 'energy' else 99.8)
     monkeypatch.setattr(auto_performance, 'guard_measurements', lambda *args:
                         dict(luminosity_min=1., luminosity_max=1.04 if fault == 'flux' else 1.0398,
                              inner_tau_ross=100))

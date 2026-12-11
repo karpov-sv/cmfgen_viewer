@@ -11,14 +11,8 @@ from cmfgen_viewer.runner import lte_hydro_workflow as model_workflow
 
 from cmfgen_viewer.web.app import create_app
 from cmfgen_viewer.model.editor import MODEL_INPUT_MODIFIED_MARKER
-from cmfgen_viewer.runner.lte_hydro_workflow import (
-    ModelWorkflowError,
-    align_hydro_parameters,
-    inspect_lte_hydro_workflow,
-    prepare_lte_hydro_workspace,
-    promote_lte_hydro_results,
-    save_lte_quick_controls,
-)
+from cmfgen_viewer.runner.lte_hydro_workflow import align_hydro_parameters, inspect_lte_hydro_workflow, prepare_lte_hydro_workspace, promote_lte_hydro_results, save_lte_quick_controls
+from cmfgen_viewer.core.errors import ModelWorkflowError
 
 
 GENERATED_RVSIG = (

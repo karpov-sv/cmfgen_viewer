@@ -9,7 +9,7 @@ import pytest
 
 from cmfgen_viewer.web.app import create_app
 from cmfgen_viewer.model.summary import SUMMARY_COLUMNS, summary_from_payload
-from cmfgen_viewer.spectra.observed_spectrum import list_upload_manifests, read_upload_manifest, write_upload_manifest
+from cmfgen_viewer.spectra.upload_store import list_upload_manifests, read_upload_manifest, write_upload_manifest
 from cmfgen_viewer.spectra.summary_cache import inspect_model_summary_entry, list_model_summaries
 from cmfgen_viewer.spectra.vizier_photometry import VizierPhotometryPoint
 

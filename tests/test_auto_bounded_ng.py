@@ -11,9 +11,9 @@ from test_bounded_ng import ng_model
 from test_population_projection import projection_model
 from test_runner_auto import auto_workspace
 from cmfgen_viewer.runner.auto import ng as auto_ng
-from cmfgen_viewer.runner.auto.policies import Context, TrialRejected
+from cmfgen_viewer.runner.auto.decisions import Context, TrialRejected
 from cmfgen_viewer.runner.run import run_plan
-from cmfgen_viewer.runner.auto.controller import RECOVERY_NAMES
+from cmfgen_viewer.runner.auto.rollback import RECOVERY_NAMES
 
 pytestmark = [pytest.mark.slow, pytest.mark.stub_process_scan]
 
@@ -253,6 +253,6 @@ def test_controller_early_exit_or_receipt_failure_never_accepts_seed(ng_workspac
 
 def test_energy_aggregate_must_be_finite(ng_context):
     (ng_context.model/'OBSFLUX').write_text('Departure from Rad Equilibrium Correction\n'+'1e308 '*5+'\n')
-    from cmfgen_viewer.runner.auto.policies import Declined
+    from cmfgen_viewer.runner.auto.decisions import Declined
     with pytest.raises(Declined,match='Unrepresentable'):
         auto_ng.bounded_ng_trial(ng_context)

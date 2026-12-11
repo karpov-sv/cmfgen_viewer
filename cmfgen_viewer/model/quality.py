@@ -6,6 +6,7 @@ from pathlib import Path
 import re
 
 from ..formats.tokens import parse_float_token
+from .run_files import file_current_for_run, finite_float, read_text_tail
 
 
 @lru_cache(maxsize=16)
@@ -41,9 +42,6 @@ def _boundary_bands(path: str, mtime_ns: int, size: int) -> dict[str, tuple[floa
 
 
 def inspect_quality(model_dir, records, run_text, started_epoch, requested, correction):
-    # These helpers also govern the existing convergence overview's freshness rules.
-    from .convergence import file_current_for_run, finite_float, read_text_tail
-
     checks = []
 
     def add(code, label, level, detail, action, path="OUTGEN"):

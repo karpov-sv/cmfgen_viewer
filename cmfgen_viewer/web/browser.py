@@ -9,6 +9,7 @@ from ..core.paths import resolve_path
 from ..model.detection import is_model_context_path
 from ..parsers import parse_known_file
 from .syntax import highlight_text, syntax_css
+from ..core.sizes import human_size
 
 CORE_FILES = {
     "RVTJ",
@@ -423,17 +424,6 @@ def _classify_kind(path: Path, mime: str | None, role: str) -> str:
     return "file"
 
 
-def _human_size(size: int) -> str:
-    units = ["B", "KB", "MB", "GB", "TB"]
-    value = float(size)
-    unit = units[0]
-    for unit in units:
-        if value < 1024.0 or unit == units[-1]:
-            break
-        value /= 1024.0
-    if unit == "B":
-        return f"{int(value)} {unit}"
-    return f"{value:.1f} {unit}"
 
 
 def list_directory(
@@ -510,7 +500,7 @@ def list_directory(
                 "mime": mime or "application/octet-stream",
                 "cmfgen_role": role,
                 "size": stat.st_size,
-                "human_size": _human_size(stat.st_size),
+                "human_size": human_size(stat.st_size),
                 "modified_iso": modified_at.isoformat(),
                 "modified_display": modified_at.strftime("%Y-%m-%d %H:%M:%S"),
                 "modified_ts": stat.st_mtime,
@@ -547,7 +537,7 @@ def describe_file(basepath: str, relpath: str) -> dict[str, object]:
     context: dict[str, object] = {
         "name": target.name,
         "size": stat.st_size,
-        "human_size": _human_size(stat.st_size),
+        "human_size": human_size(stat.st_size),
         "modified_iso": modified_at.isoformat(),
         "modified_display": modified_at.strftime("%Y-%m-%d %H:%M:%S"),
         "modified_ts": stat.st_mtime,

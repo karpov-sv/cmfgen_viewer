@@ -4,13 +4,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from .lte_hydro_workflow import (
-    HYDRO_OUTPUT,
-    LTE_OUTPUT,
-    ModelWorkflowError,
-    rvsig_generated_values,
-    inspect_lte_hydro_workflow,
-)
+from .lte_hydro_workflow import HYDRO_OUTPUT, LTE_OUTPUT, rvsig_generated_values, inspect_lte_hydro_workflow
+from ..core.errors import ModelWorkflowError
 from ..model.checkpoint_state import MAIN_STATE_FILES
 from ..core.errors import RunnerError
 from ..core.file_snapshot import snapshot
