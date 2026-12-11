@@ -41,6 +41,32 @@ window is retained when adding or removing models; the vertical scale refits to
 the selected curves. Use the individual or bulk spectrum page for
 transformations and observed-data overlays.
 
+## Upload observed data
+
+Open **Uploads** to add an observed spectrum or photometry, or upload from a
+single-model or bulk-spectrum page. Each upload is stored as a bundle in the
+upload directory (`--upload-dir`, by default a temporary directory). Its page
+shows the file and format, parsed and skipped points with the reasons, and the
+configured wavelength window.
+
+- **Spectra:** FITS (common 1D/2D and table layouts), VOTable, CSV, and plain
+  text with named or positional wavelength and flux columns. Flux errors are
+  drawn as error bars and weight single-model and grid fits. In normalized
+  spectra, points with negative flux are treated as invalid.
+- **Photometry:** text, CSV, or VOTable files with explicit wavelength, flux,
+  and bandwidth columns (`bandwidth`, `band_width`, `bandpass_width`, or
+  `filter_width`, optionally suffixed `_A`) are imported as absolute-flux
+  photometry. Commented text headers and quoted comments are supported. A
+  generic `width` column or a table without a header is not detected as
+  photometry. The points are saved as `source.phot` with their errors,
+  comments, and enabled flags (default `1`); the original file stays in the
+  bundle. VOTable wavelength and bandwidth units are converted to Å, and
+  declared flux and error units to erg/s/cm²/Å, including Jy.
+
+Remove uploads individually or with **Delete All**, which deletes only valid
+viewer-managed bundles. Other files in the upload directory are left untouched,
+and spectrum files placed there directly are not imported.
+
 ## Upload wavelength convention
 
 Choose **Air wavelengths** (the default) or **Vacuum wavelengths** when uploading

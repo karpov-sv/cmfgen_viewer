@@ -8,6 +8,8 @@ Use the file filters to narrow the listing by filename or role. **Quick links** 
 
 For a first look at a computed atmosphere, open `MOD_SUM` for a summary, `RVTJ` for the depth structure, and `OUTGEN` for iteration history and numerical diagnostics. Use the model's final spectrum view to inspect observer spectra and continuum together.
 
+Select model folders with their checkboxes to act on several at once. **Plot Spectra** draws each model's first available `obs_fin*` spectrum and `obs/obs_cont` continuum in one interactive plot. **Summarize** builds a parameter table of the selected models and stores it in the model summary cache, which grid fitting uses to find candidates; visiting a model folder with `VADAT` and `MOD_SUM` also adds or refreshes its entry. A summary runs as a background job with a bookmarkable result page showing progress, the current folder, elapsed time, updated/reused/skipped/failed counts, and per-folder diagnostics. The **Background Tasks** menu links to running summaries, and the **Models** page lists recent ones. Cancelling finishes the current folder and keeps the summaries already written. **Retry failed folders** processes only failed and unfinished folders. Unchanged cache entries are reused unless **Force summary refresh** is selected. One model's failure does not stop the others, but a database failure stops the job. Job pages are lost when the viewer restarts; the stored summaries are not. Without JavaScript, reload the result page to see progress.
+
 ## Inspect and compare spectra
 
 Choose the available spectrum, adjust zoom and axis scales, and enable overlays as needed. Shared spectrum controls also appear in model comparisons and uploaded-data views. See [Spectrum viewer](/documentation/spectrum-viewer) for transformations, reference lines, and display detail.
@@ -16,7 +18,7 @@ Upload an observed spectrum or photometry through **Uploads** to compare it with
 
 ## Edit and run a model
 
-Workspace changes require read-write mode, enabled with `--read-write`, viewer configuration `read_write = true`, or `read_write = true` in `.cmfgenrc`. `--read-only` overrides configured defaults. Model parameter and text editors retain recovery checkpoints. Copy a model when you want to explore different controls while preserving the original solution.
+Workspace changes require read-write mode, enabled with `--read-write`, viewer configuration `read_write = true`, or `read_write = true` in `.cmfgenrc`. `--read-only` overrides configured defaults. Model parameter and text editors retain recovery checkpoints. Copy a model when you want to explore different controls while preserving the original solution. **Rename or Move Model** renames a model folder or moves it to another directory under the configured root, also across filesystems, without overwriting existing folders; its summary cache entry moves with it.
 
 **New Model from Current** and CLI model copying can read a source with read-only
 filesystem permissions. Only the destination parent needs write access. Copying
@@ -49,7 +51,7 @@ The viewer displays commands for execution in your terminal and offers **Model r
 
 ## Setup and reference
 
-Use [Templates and configuration](/documentation/templates-and-configuration) for installation roots, reusable workspace defaults, workflow previews, and write protection. **System** shows effective settings and filesystem details. Its **Model Grids** inventory lists imported TLUSTY, BOSZ, and PHOENIX paths, index status, candidates by fitting mode, wavelength coverage, and recorded resolution. Counts reflect accessible indexed spectra and quality checks; an upload's coverage and filters can reduce its matching count. CMFGEN fitting uses the **Model Summary Cache** shown on the same page.
+Use [Templates and configuration](/documentation/templates-and-configuration) for installation roots, reusable workspace defaults, workflow previews, and write protection. **System** shows effective settings and filesystem details. Its **Model Grids** inventory lists imported TLUSTY, BOSZ, PHOENIX, and PoWR paths, index status, candidates by fitting mode, wavelength coverage, and recorded resolution. Counts reflect accessible indexed spectra and quality checks; an upload's coverage and filters can reduce its matching count. CMFGEN fitting uses the **Model Summary Cache** shown on the same page.
 
 [File reference](/documentation/file-reference) explains model controls, outputs, restart files, and observer products. Successful execution, fresh files, and completed counters do not by themselves establish convergence or scientific acceptance.
 

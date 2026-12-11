@@ -16,6 +16,7 @@ maintenance-job status and model-summary cache results are read live.
 For browsing models, viewer configuration, and the command-line CMFGEN runner,
 see the [README](README.md).
 
+- [Fitting CMFGEN models to uploads](#fitting-cmfgen-models-to-uploads)
 - [TLUSTY download and fitting workflow](#tlusty-grid-workflow)
 - [Local BOSZ import](#local-bosz-import)
 - [Local PoWR optical import](#local-powr-optical-import)
@@ -23,6 +24,33 @@ see the [README](README.md).
 - [Local PHOENIX R10000 import](#local-phoenix-r10000-import)
 - [Lossless BOSZ and PHOENIX storage](#lossless-bosz-and-phoenix-storage)
 - [Fitting performance](#fitting-performance)
+
+## Fitting CMFGEN models to uploads
+
+On an upload's page, a grid search compares the observed data with CMFGEN
+models. Candidates come only from the model summary cache
+(`model_summary_cache.sqlite`), never from a filesystem crawl. Visiting a model
+folder that contains `VADAT` and `MOD_SUM` adds or refreshes its entry; folder
+**Summarize** adds several models at once (see
+[Getting started](doc/getting-started.md#browse-a-model)).
+
+- Restrict candidates with a model-name pattern (shell-style `fnmatch` rules);
+  the number of matching models updates while you edit it.
+- Set bounds for redshift `z` and broadening `sigma`, and in absolute mode also
+  `E(B-V)` and distance. Equal lower and upper values freeze a parameter and
+  remove it from the fitted degrees of freedom.
+- Optionally limit the fitted wavelengths; **Use Plot Range** copies the current
+  plot range, and the limits are marked on the plot.
+- The search runs as a background job. The current best candidate is overplotted
+  while it runs, a reloaded page resumes showing an active search, and
+  **Stop Search** cancels it at once, terminating parallel workers. The final
+  best fit is overplotted (final spectrum only, clipped to the observed
+  coverage), and its redshift is also reported as a velocity, `v = z c`.
+- `--fit-pool-size` sets the maximum number of worker processes (`0`, the
+  default, uses the CPU count); with one worker the search runs sequentially.
+
+Grid-fit jobs and their results are kept in memory and are lost when the viewer
+restarts.
 
 ## TLUSTY Grid Workflow
 
