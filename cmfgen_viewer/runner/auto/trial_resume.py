@@ -4,8 +4,12 @@ from pathlib import Path
 import re
 import shutil
 
+from . import rollback
 from . import history as auto_history
 from ...core.errors import RunnerError
+from ...core.file_io import publish_product, write_json_report
+from .ng import trial_decision
+from .trial_evidence import has_full_iterations
 
 NAME = 'global-ng-resume.json'
 MAX_RESUMES = 2
@@ -20,8 +24,7 @@ def _policy_version():
 def begin(model, plan, decision, recovery, journal):
     """Before seeding, bind the original state and diagnostics to this trial."""
     from ...core.workflow_permissions import copy_readable, mkdir_readable
-    from .controller import RECOVERY_NAMES
-    if any(auto_history.digest(model/n) != auto_history.digest(recovery/n) for n in RECOVERY_NAMES):
+    if any(auto_history.digest(model/n) != auto_history.digest(recovery/n) for n in rollback.RECOVERY_NAMES):
         raise RunnerError('Trial baseline does not match its conservative recovery')
     if (model/'.cmfgen-runs'/NAME).exists():
         retire(model)
@@ -58,18 +61,16 @@ def _candidate(model, name):
 
 
 def save_pair(model, plan, state, pair, evidence, journal, action):
-    from ..run import write_json_report
-    from .controller import capture_recovery, RECOVERY_NAMES
     from ...core.workflow_permissions import copy_readable
     if pair not in (1, 2) or evidence['checkpoint'] != state['baseline']['checkpoint']+2*pair:
         raise RunnerError('Only fully validated intermediate pairs can be saved')
     folder = journal/'trial-resume'
     folder.mkdir(exist_ok=True)
     previous = state.get('candidate')
-    candidate = capture_recovery(model, folder)
+    candidate = rollback.capture_recovery(model, folder)
     for name in EXTRA:
         copy_readable(model/name, candidate/name)
-    hashes = {name: auto_history.digest(candidate/name) for name in (*RECOVERY_NAMES, *EXTRA)}
+    hashes = {name: auto_history.digest(candidate/name) for name in (*rollback.RECOVERY_NAMES, *EXTRA)}
     value = {**state, 'completed_pairs': pair, 'candidate': str(candidate.relative_to(model)),
              'candidate_hashes': hashes, 'candidate_identity': auto_history.identity(model, plan),
              'owner': str(journal.relative_to(model)),
@@ -102,7 +103,6 @@ def load(model, plan):
             raise RunnerError('No supported provisional trial remains within its resume limit')
         if set(value.get('baseline_diagnostics', {})) != set(EXTRA):
             raise RunnerError('Incomplete accepted diagnostic manifest')
-        from .ng import has_full_iterations
         evidence = value['evidence']
         end = value['baseline']['checkpoint']+2*value['completed_pairs']
         if (not has_full_iterations(evidence) or evidence['checkpoint'] != end or
@@ -123,8 +123,7 @@ def load(model, plan):
             raise RunnerError('The source journal does not confirm the completed pair')
         if value['baseline_identity'] != auto_history.identity(model, plan):
             raise RunnerError('The accepted baseline changed; do not rewind newer progress')
-        from .controller import RECOVERY_NAMES
-        if set(value['candidate_hashes']) != set((*RECOVERY_NAMES, *EXTRA)):
+        if set(value['candidate_hashes']) != set((*rollback.RECOVERY_NAMES, *EXTRA)):
             raise RunnerError('Incomplete provisional snapshot manifest')
         candidate = _candidate(model, value['candidate'])
         for name, digest in value['candidate_hashes'].items():
@@ -144,10 +143,7 @@ def load(model, plan):
 
 def activate(model, plan, value, journal, *, action_directory):
     """Restore the saved pair; caller already retained the conservative baseline."""
-    from ..run import write_json_report, publish_product
-    from .controller import restore_recovery
     from ...core.workflow_permissions import mkdir_readable
-    from .ng import trial_decision
     candidate = _candidate(model, value['candidate'])
     decision = replace(trial_decision(value['baseline'], global_trial=True), policy_id='global_ng')
     action_dir = Path(action_directory)
@@ -164,7 +160,7 @@ def activate(model, plan, value, journal, *, action_directory):
     updated = {**value, 'resumes': value['resumes']+1, 'owner': str(journal.relative_to(model)),
                'owner_action': str(action_dir.relative_to(model))}
     write_json_report(model/'.cmfgen-runs'/NAME, updated)
-    restore_recovery(model, candidate, report_directory=journal)
+    rollback.restore_recovery(model, candidate, report_directory=journal)
     for name in EXTRA:
         publish_product(candidate/name, model/name)
     if auto_history.identity(model, plan) != value['candidate_identity']:
@@ -175,7 +171,6 @@ def activate(model, plan, value, journal, *, action_directory):
 
 
 def restore_diagnostics(model, state):
-    from ..run import publish_product
     if set(state['baseline_diagnostics']) != set(EXTRA):
         raise RunnerError('Invalid accepted diagnostic file names')
     folder = _path(model, state['baseline_folder'])

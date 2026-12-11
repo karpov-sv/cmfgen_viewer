@@ -5,6 +5,7 @@ import pytest
 
 from test_runner_auto import auto_workspace
 from cmfgen_viewer.runner.auto import policies
+from cmfgen_viewer.runner.auto import decisions
 from cmfgen_viewer.runner.auto.diagnostics import control_value
 from cmfgen_viewer.runner.auto.recovery import ray_refinement, repaired_runtime
 from cmfgen_viewer.runner.checkpoint_physics import checkpoint_physics, compare_physics
@@ -159,7 +160,7 @@ def ray_context(model, minimum=-1):
     (model/'VADAT').write_text('F [DO_HYDRO]\n20000 [VFRAC_FG]\n20000 [VFRAC_MOM]\n')
     (model/'MODEL_SPEC').write_text('2 [ND]\n')
     (model/'OBSFLUX').write_text('Normalized luminosity check (normalized by L[ND])\n'+str(minimum)+' 1\n')
-    return policies.Context(model,'failure',{'restart':{'mode':'continuation'}},
+    return decisions.Context(model,'failure',{'restart':{'mode':'continuation'}},
         {'passes':[{'diagnostic_findings':[{'code':'inner_flux_accuracy','severity':'error'}]}]},
         {'OBSFLUX':{}},{},[],'iterate',[],'')
 
@@ -173,10 +174,10 @@ def test_ray_refinement_requires_negative_fresh_profile_and_original_moment_grid
     assert ray_refinement(ray_context(tmp_path,.4)) is None
     ctx=ray_context(tmp_path)
     (tmp_path/'VADAT').write_text('0.5 [VFRAC_MOM]\n')
-    with pytest.raises(policies.Declined,match='moment grids'):ray_refinement(ctx)
+    with pytest.raises(decisions.Declined,match='moment grids'):ray_refinement(ctx)
     ctx=ray_context(tmp_path)
     from cmfgen_viewer.core.file_snapshot import snapshot
-    with pytest.raises(policies.Declined,match='refreshed'):
+    with pytest.raises(decisions.Declined,match='refreshed'):
         ray_refinement(replace(ctx,before={'OBSFLUX':snapshot(tmp_path/'OBSFLUX')}))
 
 
@@ -189,12 +190,12 @@ def test_ray_refinement_requires_dated_inserted_moment_repair(tmp_path):
     exe.write_text(f'#!{sys.executable}\n')
     stamp_version(exe, '2026-10-30.1')
     ctx = replace(ctx, native_plan={**ctx.native_plan, 'executable': str(exe)})
-    with pytest.raises(policies.Declined, match='2026-10-31.1'):
+    with pytest.raises(decisions.Declined, match='2026-10-31.1'):
         ray_refinement(ctx)
     stamp_version(exe)
     assert ray_refinement(ctx).changes['VADAT']['VFRAC_FG'] == '0.1'
     stamp_version(exe, 'unknown')
-    with pytest.raises(policies.Declined, match='2026-10-31.1'):
+    with pytest.raises(decisions.Declined, match='2026-10-31.1'):
         ray_refinement(ctx)
 
 
@@ -209,12 +210,12 @@ def test_ray_refinement_requires_dated_solver_family_repair(tmp_path, flag, mome
     exe.write_text(f'#!{sys.executable}\n')
     stamp_version(exe, '2026-10-30.1')
     ctx = replace(ctx, native_plan={**ctx.native_plan, 'executable': str(exe)})
-    with pytest.raises(policies.Declined, match='2026-10-31.1'):
+    with pytest.raises(decisions.Declined, match='2026-10-31.1'):
         ray_refinement(ctx)
     stamp_version(exe)
     assert ray_refinement(ctx).changes['VADAT']['VFRAC_FG'] == '0.1'
     stamp_version(exe, 'unknown')
-    with pytest.raises(policies.Declined, match='2026-10-31.1'):
+    with pytest.raises(decisions.Declined, match='2026-10-31.1'):
         ray_refinement(ctx)
 
 
@@ -315,7 +316,7 @@ def test_nonautomatic_guard_advice_is_read_only(population_workspace):
 def test_incomplete_population_extrema_do_not_trigger_recovery(tmp_path,value):
     from cmfgen_viewer.runner.auto.recovery import population_bootstrap
     evidence={'records':[{'ba_computed':True,'maximum_increase_percent':value}]*2}
-    ctx=policies.Context(tmp_path,'success',{}, {}, {}, evidence, [],'iterate',[],'')
+    ctx=decisions.Context(tmp_path,'success',{}, {}, {}, evidence, [],'iterate',[],'')
     assert population_bootstrap(ctx) is None
 
 

@@ -10,11 +10,10 @@ import re
 import signal
 import subprocess
 import sys
-import tempfile
 import time
 import uuid
 
-from ..core.workflow_permissions import copy_readable, make_readable, mkdir_readable, open_readable, readable_mode
+from ..core.workflow_permissions import copy_readable, make_readable, mkdir_readable, open_readable
 from ..model.recovery_files import compact_recovery, copy_recovery, retire_recovery, retention_action
 from ..model.activity import model_mutation_guard, model_run_reservation
 from ..model.initialization import lte_initialization_controls, opacity_lte_seed_controls
@@ -29,6 +28,7 @@ from .cleanup import build_cleanup_plan
 from .preparation import build_preparation_plan, run_preparation_plan
 from .promotion import build_promotion_plan
 from ..core.errors import RunnerError
+from ..core.file_io import publish_product, read_tail, write_control_file, write_json_report
 from ..core.file_snapshot import snapshot
 from .recipe import build_run_plan
 from ..model.validation import validate_rosseland_table, validate_rvsig_structure, validate_rvtj_core
@@ -47,52 +47,6 @@ STAGE_CHOICES = ("prepare-lte", "lte", "hydro", "promote-hydro", "main", "flux",
 
 def _stage_succeeded(stage: str, status: str) -> bool:
     return status == "succeeded" or (stage == "test" and status == "tested")
-
-
-def write_json_report(path, value):
-    descriptor, temporary = tempfile.mkstemp(prefix=".report-", dir=path.parent)
-    try:
-        with os.fdopen(descriptor, "w") as handle:
-            json.dump(value, handle, indent=2)
-            handle.write("\n")
-        make_readable(Path(temporary))
-        os.replace(temporary, path)
-    finally:
-        if os.path.exists(temporary):
-            os.unlink(temporary)
-
-
-def read_tail(path, limit=1024*1024):
-    if not path.is_file():
-        return ""
-    with path.open("rb") as handle:
-        handle.seek(max(0, path.stat().st_size - limit))
-        return handle.read(limit).decode(errors="replace")
-
-
-def write_control_file(path, contents, mode=0o644):
-    descriptor, temporary = tempfile.mkstemp(prefix=".runner-control-", dir=path.parent)
-    try:
-        with os.fdopen(descriptor, "wb") as handle:
-            handle.write(contents)
-            handle.flush()
-            os.fsync(handle.fileno())
-        os.chmod(temporary, readable_mode(mode))
-        os.replace(temporary, path)
-    finally:
-        if os.path.exists(temporary):
-            os.unlink(temporary)
-
-
-def publish_product(source, destination):
-    descriptor, temporary = tempfile.mkstemp(prefix=".runner-product-", dir=destination.parent)
-    os.close(descriptor)
-    try:
-        copy_readable(source, temporary)
-        os.replace(temporary, destination)
-    finally:
-        if os.path.exists(temporary):
-            os.unlink(temporary)
 
 
 def _stop(process):

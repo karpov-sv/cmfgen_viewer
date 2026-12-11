@@ -7,7 +7,7 @@ eligible. A successful bridge is provisional until an actual guarded run.
 import math
 import re
 
-from .diagnostics import control_value, number
+from .diagnostics import control_value, number, revisions
 from ...model.control_files import control_occurrences
 from ...model.convergence import parse_iteration_records
 from ..native_diagnostics import latest_main_log
@@ -15,28 +15,17 @@ from ...formats.tokens import parse_float_token
 from ...core.errors import RunnerError
 from ...core.file_snapshot import snapshot
 from ...model.validation import validate_rvsig_structure
+from ...core.file_io import read_tail
+from .native_cycle import replay
+from .native_events import grid_revisions
+from .native_updates import native_rewrite_only, ramp_updates, truth
 
 COUPLED_CONTROLS = ('VADAT', 'RVSIG_COL', 'HYDRO_DEFAULTS')
 NATIVE_CONTROLS = (*COUPLED_CONTROLS, 'IN_ITS', 'ADJUST_R_DEFAULTS', 'IT_SPECIFIER')
-HYDRO_MESSAGE = 'Revised hydrostatic structure and output new RVSIG_COL file'
 
 
 def enabled(model, key, default='F'):
     return control_value(model, 'VADAT', key, default).upper().strip('.') in {'T', 'TRUE'}
-
-
-def revisions(text):
-    """Return solver iterations followed by a completed native hydro revision."""
-    result, current = [], None
-    for line in text.splitlines():
-        match = re.search(r'Current great iteration count is\s+(\d+)', line)
-        if match:
-            current = int(match[1])
-        if HYDRO_MESSAGE in line:
-            if current is None or current in result:
-                raise RunnerError('Ambiguous native hydro completion evidence')
-            result.append(current)
-    return result
 
 
 def _values(text):
@@ -65,7 +54,6 @@ def native_updates(model, text, before, *, fresh_start=False, process_text='', i
     completed = revisions(text)
     after = capture_controls(model)
     changed = {n for n in NATIVE_CONTROLS if after[n] != before[n]}
-    from .native_events import grid_revisions
     grids = grid_revisions(process_text)
     normalizing = bool(re.search(r'^\s*XRAY_NORMALIZATION_FACTOR:', text, re.M))
     if not changed and not completed and not grids and not normalizing:
@@ -75,14 +63,12 @@ def native_updates(model, text, before, *, fresh_start=False, process_text='', i
     vd_keys = {k for k in old.keys() | new.keys() if old.get(k) != new.get(k)}
     allowed = set()
     records = parse_iteration_records(text)
-    from .native_updates import ramp_updates, truth, native_rewrite_only
     its = _values(before['IN_ITS'] or '')
     its.update({k: str(v) for k, v in (iteration_overrides or {}).items()
                 if k in {'DO_LAM_IT', 'DO_LAM_AUTO', 'DO_T_AUTO', 'DO_GT_AUTO'}})
     ramp_keys, transitions = ramp_updates(old, new, its, text, process_text)
     allowed.update(ramp_keys)
     slow_release = 'xray_ramp' in transitions and not truth(new, 'XSLOW')
-    from .native_cycle import replay
     scheduled = replay(before['IT_SPECIFIER'], after['IT_SPECIFIER'],
                        [r['global_iteration']-1 for r in records[1:]])
     if grids or scheduled:
@@ -232,7 +218,6 @@ def native_updates(model, text, before, *, fresh_start=False, process_text='', i
 
 def guard_measurements(model, before, *, require_positive=True):
     """Require fresh, complete, finite luminosity and optical-depth profiles."""
-    from ..run import read_tail
     nd = int(number(model, 'MODEL_SPEC', 'ND'))
     for name in ('OBSFLUX', 'MEANOPAC'):
         path = model/name
@@ -274,7 +259,6 @@ def guard_measurements(model, before, *, require_positive=True):
 
 def bridge_evidence(model, native, result, before):
     """Restrict bypass to a guard stop immediately before a scheduled revision."""
-    from ..run import read_tail
     passes = result.get('passes', [])
     codes = {f['code'] for p in passes for f in p.get('diagnostic_findings', [])
              if f.get('severity') == 'error'}
@@ -330,55 +314,3 @@ def structure_fixed(model):
     return all(v is not None and math.isfinite(v) and v >= 1 and v == int(v) for v in values)
 
 
-def startup_hydro_evidence(model, native, result, before):
-    """Bstar3512: copied zero-revision schedule blocks a positive POP startup."""
-    from ...model.pop_initialization import POP_MARKER
-    from ..checkpoint_physics import checkpoint_physics
-    from .recovery import repaired_runtime
-    from ..run import read_tail
-    passes = result.get('passes', [])
-    codes = {f['code'] for p in passes for f in p.get('diagnostic_findings', [])
-             if f.get('severity') == 'error'}
-    if (result['status'] != 'invalid_output' or len(passes) != 1 or
-            codes != {'inner_flux_accuracy'} or passes[0].get('returncode') != 0):
-        raise RunnerError('Startup hydro recovery needs an isolated zero-exit luminosity safeguard stop')
-    if not enabled(model, 'DO_HYDRO') or not enabled(model, 'STOP_IF_MW', 'T'):
-        raise RunnerError('Startup hydro recovery requires DO_HYDRO=T and STOP_IF_MW=T')
-    if (number(model, 'HYDRO_DEFAULTS', 'N_ITS') != 0 or
-            number(model, 'HYDRO_DEFAULTS', 'ITS_DONE') != 0 or
-            number(model, 'HYDRO_DEFAULTS', 'STRT_ITS') != 2):
-        raise RunnerError('Startup hydro recovery requires an unperformed zero-revision schedule starting at iteration 2')
-    freq = number(model, 'HYDRO_DEFAULTS', 'FREQ_ITS')
-    if freq is None or freq <= 0 or freq != int(freq):
-        raise RunnerError('Startup hydro recovery needs a valid explicit hydro frequency')
-    if (control_value(model, 'VADAT', 'DC_METH', '').upper() != 'POP' or
-            enabled(model, 'FIX_T') or
-            control_value(model, 'IN_ITS', 'DO_LAM_IT', 'F').upper().strip('.') not in {'F','FALSE'}):
-        raise RunnerError('Startup hydro recovery is established only for variable-T full POP startup')
-    if not repaired_runtime(native):
-        raise RunnerError('Startup hydro recovery requires a supported dated CMFGEN patch revision')
-    text = latest_main_log(read_tail(model/'OUTGEN', 32*1024*1024))
-    if re.search(r'SIG(?:SEGV|FPE|ILL|ABRT)|Fortran runtime error|segmentation fault',
-                 text+'\n'+passes[0].get('diagnostic_tail', ''), re.I):
-        raise RunnerError('Startup guard stop includes another native failure')
-    restart = native['restart']
-    fresh = restart['mode'] == 'fresh'
-    observed = passes[0].get('startup_observed', {}).get('mode')
-    if fresh:
-        if observed != 'fresh' or POP_MARKER not in text:
-            raise RunnerError('Fresh startup did not confirm native POP initialization')
-        iteration = 1
-    else:
-        if (restart['mode'] != 'continuation' or observed != 'continuation' or
-                restart['pointer']['iterations'] != 1):
-            raise RunnerError('Unscheduled startup hydro recovery applies only at the first continuation')
-        checkpoint_physics(model)
-        iteration = 2
-    records = parse_iteration_records(text)
-    if (len(records) != 1 or records[0]['global_iteration'] != iteration or
-            'solver_maximum_change' in records[0]):
-        raise RunnerError('Startup guard stop was not before its first population solve')
-    measured = guard_measurements(model, before)
-    if not (.25 <= measured['luminosity_min'] < .5 and measured['luminosity_max'] <= 2):
-        raise RunnerError('Startup hydro recovery requires a moderate positive luminosity deficit (minimum 0.25–0.5, maximum <=2)')
-    return {'fresh_seed_required': fresh, 'stopped_iteration': iteration, **measured}

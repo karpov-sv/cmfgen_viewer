@@ -17,7 +17,13 @@ after investigation, the validated remedy becomes another registered policy.
 - `runner/auto/hydro.py`: native hydro handoff evidence and profile/scheduling checks.
 - `runner/radiation_cache.py`: bounded inspection of supported native EDDFACTOR layouts.
 - `runner/auto/policies.py`: ordered, versioned `POLICIES` and read-only decision functions.
-- `runner/auto/controller.py`: shared execution engine, locks, budgets, recovery snapshots,
+- `runner/auto/decisions.py`: the shared vocabulary of rules and remedies (`Context`, `Decision`,
+  `RecoveryStep`, `Policy`, `Declined` and the trial exceptions). Remedy modules import it from
+  here, never from `policies.py`, which imports every remedy.
+- `runner/auto/stall.py`: stalled-correction detection and the fresh-matrix decision.
+- `runner/auto/trial_evidence.py`: measurements shared by the performance and Ng trials.
+- `runner/auto/rollback.py`: rolling full recovery snapshots and their restoration.
+- `runner/auto/controller.py`: shared execution engine, locks, budgets, rollback,
   guarded mutations, provisional procedures, policy events, and issue reports.
 - `runner/run.py`: native process execution and temporary-control restoration.
 - `model/checkpoint_health.py`: bounded read-only inspection of the selected `SCRTEMP` record for recognized native binary layouts; unsupported layouts are explicitly unverified.
@@ -29,7 +35,7 @@ journals. Establish an exact recognition signature, the conditions where the
 remedy applies, which files it changes, and an independent check of its effect.
 Do not turn a generic crash into a speculative adjustment.
 
-Implement a read-only evaluator accepting `Context`. Return `None` when the
+Implement a read-only evaluator accepting `Context` (import the vocabulary from `decisions.py`). Return `None` when the
 problem does not match. Raise `Declined(reason)` when it matches but the remedy's
 prerequisites cannot be established; the refusal is retained in the policy
 trail. Return a `Decision` when a supported action, continuation, or stop is

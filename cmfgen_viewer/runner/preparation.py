@@ -14,6 +14,7 @@ from .lte_hydro_workflow import (
     prepare_lte_hydro_workspace,
 )
 from ..core.errors import RunnerError
+from ..core.file_io import write_json_report
 
 
 def build_preparation_plan(model: Path, *, template_root: Path | None = None) -> dict:
@@ -69,7 +70,6 @@ def build_preparation_plan(model: Path, *, template_root: Path | None = None) ->
 
 def run_preparation_plan(plan: dict, emit=None) -> dict:
     # Import only at execution time to avoid a circular runner dependency.
-    from .run import write_json_report
 
     if not plan["ready"]:
         raise RunnerError("Preflight failed: " + "; ".join(plan["errors"]))

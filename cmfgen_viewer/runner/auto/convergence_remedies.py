@@ -11,6 +11,8 @@ from .hydro import guard_measurements, structure_fixed
 from .recovery import repaired_runtime
 from ...model.control_files import control_occurrences
 from ...core.errors import RunnerError
+from .decisions import Decision, Declined, RecoveryStep, VerificationPending
+from .stall import stall_decision, stall_window
 
 
 
@@ -44,7 +46,6 @@ def _baseline(ctx, records=None):
 def _validate(ctx, baseline):
     from ..checkpoint_physics import checkpoint_physics, compare_physics
     records = ctx.evidence['records']
-    from .policies import VerificationPending
     if 'physical' not in baseline:
         raise RunnerError('Convergence remedy requires an audited physical baseline')
     physics = compare_physics(baseline['physical'], checkpoint_physics(ctx.model))
@@ -86,7 +87,6 @@ def _validate(ctx, baseline):
 
 
 def population_relaxation(ctx):
-    from .policies import Decision, Declined, RecoveryStep
     if ctx.evidence.get('candidate'):
         return None
     cycle, records = recent_population_cycle(ctx.model, ctx.evidence, ctx.history)
@@ -116,7 +116,6 @@ def population_relaxation(ctx):
 
 
 def stalled_transfer_refinement(ctx):
-    from .policies import Decision, RecoveryStep, stall_decision, stall_window
     stalled = stall_decision(ctx)
     if stalled is None or stalled.kind != 'stop':
         return None

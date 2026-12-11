@@ -10,7 +10,7 @@ from cmfgen_viewer.model.checkpoint_health import RECORD_BYTES, read_words
 from cmfgen_viewer.runner.checkpoint_physics import checkpoint_physics, compare_physics
 from cmfgen_viewer.runner.auto.population_projection import apply_projection, propose_projection, projected_raw_requests
 from cmfgen_viewer.runner.auto.population_projection import localized_population_projection
-from cmfgen_viewer.runner.auto.policies import Context, Declined
+from cmfgen_viewer.runner.auto.decisions import Context, Declined
 from cmfgen_viewer.core.errors import RunnerError
 
 
@@ -397,7 +397,7 @@ def test_settling_refuses_excited_or_electron_failures_large_or_repeated_oversho
 @pytest.mark.parametrize('second', [1.03, 2., 2.2])
 def test_two_settling_batches_require_improving_ground_request_and_never_grant_credit(settling_context, second):
     from cmfgen_viewer.runner.auto.population_projection import _projection_response
-    from cmfgen_viewer.runner.auto.policies import VerificationPending
+    from cmfgen_viewer.runner.auto.decisions import VerificationPending
     ctx, proposal, raw_solutions = settling_context
     first = replace(ctx, evidence={**ctx.evidence, 'iterations': 2, 'records': ctx.evidence['records'][:2]})
     raw_solutions(count=2)

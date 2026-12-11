@@ -4,6 +4,8 @@ import re
 from ...model.control_files import control_occurrences
 from ...model.convergence import parse_iteration_records
 from ...core.errors import RunnerError
+from ...model.checkpoint_state import read_pointer
+from .diagnostics import ng_accelerations, revisions
 
 
 def grid_revisions(process_text):
@@ -59,9 +61,6 @@ def checkpoint_updates(model, text, *, grids=(), grey_release=False):
         if grey and grey_release and record.get('lambda_iteration') and solved and record['solver_maximum_change'] < 50:
             # Hydro can also invoke the same grey helper. Select the fixed-J
             # release only where one additional saved update is corroborated.
-            from .diagnostics import ng_accelerations
-            from .hydro import revisions
-            from ...model.checkpoint_state import read_pointer
             end = (int(headers[i+1][1])-1 if i+1 < len(headers)
                    else read_pointer(model/'POINT1')['iterations'])
             known = len(kinds) + (counter in revisions(text)) + (counter in ng_accelerations(text))

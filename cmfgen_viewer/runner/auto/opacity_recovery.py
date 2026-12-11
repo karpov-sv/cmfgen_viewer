@@ -1,9 +1,16 @@
 """Evidence for the native source-function opacity limiter's invalid floor."""
 
+from .decisions import Decision, Declined, RecoveryStep
+from ...core.errors import RunnerError
+from ...model.convergence import parse_iteration_records
+from ...model.initialization import opacity_lte_seed_controls
+from ...model.lte_structure_seed import lte_structure_source
+from ...model.pop_initialization import POP_MARKER
+from .diagnostics import control_value, number
+from .hydro import enabled
+
 
 def source_opacity_recovery(ctx):
-    from .policies import Decision, Declined
-    from .diagnostics import control_value, number
     findings = [f for p in ctx.native_result.get('passes', [])
                 for f in p.get('diagnostic_findings', []) if f.get('severity') == 'error']
     matches = [f for f in findings if f.get('code') == 'source_opacity_floor']
@@ -36,7 +43,6 @@ def source_opacity_recovery(ctx):
 
 
 def _opacity_lte_seed_check(ctx):
-    from ...core.errors import RunnerError
     if not ctx.evidence.get('initialized_only') or not ctx.evidence.get('charge_relative_error', 1) < 1e-6:
         raise RunnerError('Opacity LTE recovery did not establish an audited initialization-only checkpoint')
     return {'opacity_lte_seed_initialized': True}
@@ -44,13 +50,8 @@ def _opacity_lte_seed_check(ctx):
 
 def opacity_lte_seed(ctx):
     """Reset a diagnosed fresh radiation seed before guarded continuation."""
-    from .policies import Decision, Declined, RecoveryStep
-    from .diagnostics import control_value
     from .hydro import guard_measurements, structure_fixed
     from .recovery import repaired_runtime, bootstrap_check, population_full_check
-    from ...model.initialization import opacity_lte_seed_controls
-    from ...model.pop_initialization import POP_MARKER
-    from ...model.convergence import parse_iteration_records
     codes = {f.get('code') for p in ctx.native_result.get('passes', [])
              for f in p.get('diagnostic_findings', []) if f.get('severity') == 'error'}
     repaired_floor = any(a.get('policy_id') == 'source_opacity' for a in ctx.actions)
@@ -75,7 +76,6 @@ def opacity_lte_seed(ctx):
         if (not has_structure or 'LTE assumed for departure coefficients.' not in ctx.log or
                 'LTE charge consistency:' not in ctx.log):
             raise Declined('Fresh LTE thermal recovery needs confirmed charge-consistent LTE initialization and a matching LTE/hydro profile')
-        from .hydro import enabled
         if enabled(ctx.model, 'LTE_EST') and not enabled(ctx.model, 'IT_ON_T', 'T'):
             raise Declined('The reviewed LTE profile is already selected without grey refinement; repeating its seed is not a remedy')
     else:
@@ -89,7 +89,6 @@ def opacity_lte_seed(ctx):
     measured = guard_measurements(ctx.model, ctx.before, require_positive=False)
     if measured['luminosity_min'] >= 0:
         return None  # A moderate positive deficit belongs to startup hydro.
-    from ...model.lte_structure_seed import lte_structure_source
     structure = None
     if has_structure:
         try:

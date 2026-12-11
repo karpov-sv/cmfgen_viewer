@@ -6,6 +6,7 @@ import pytest
 from test_runner_auto import auto_workspace
 from test_auto_hydro import hydro_workspace
 from cmfgen_viewer.runner.auto import policies
+from cmfgen_viewer.runner.auto import decisions
 from cmfgen_viewer.runner.run import run_plan
 
 pytestmark = [pytest.mark.slow, pytest.mark.stub_process_scan]
@@ -40,7 +41,7 @@ def _context(model, history, *, fresh=True):
                     raw = ' '.join(str(-v/100) for v in batch['raw_temperature_steps'][-1])
                     log.write(f' STEQ SOLUTION ARRAY\n{nt}( 1)# {raw}\n'.encode())
             batch.update(records=rows, checkpoint=iteration, solution_end_offset=log.tell())
-    return policies.Context(model, 'success', {}, {}, {}, history[-1], history, 'iterate', [], '')
+    return decisions.Context(model, 'success', {}, {}, {}, history[-1], history, 'iterate', [], '')
 
 
 @pytest.mark.parametrize('diagnostic,values', [

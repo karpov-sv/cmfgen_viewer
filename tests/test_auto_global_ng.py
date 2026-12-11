@@ -11,9 +11,9 @@ from test_global_ng import global_model as ng_model
 from test_population_projection import projection_model
 from test_runner_auto import auto_workspace
 from cmfgen_viewer.runner.auto import ng as auto_ng
-from cmfgen_viewer.runner.auto.policies import Context, TrialRejected
+from cmfgen_viewer.runner.auto.decisions import Context, Policy, TrialRejected
 from cmfgen_viewer.runner.run import run_plan
-from cmfgen_viewer.runner.auto.controller import RECOVERY_NAMES
+from cmfgen_viewer.runner.auto.rollback import RECOVERY_NAMES
 
 pytestmark = [pytest.mark.slow, pytest.mark.stub_process_scan]
 
@@ -220,7 +220,7 @@ def ng_workspace(auto_workspace, ng_model, monkeypatch):
     exe=model.parent/'cmf/exe/cmfgen_dev.exe'
     exe.write_text(f'#!{sys.executable}\n'+NATIVE);exe.chmod(0o755)
     from cmfgen_viewer.runner.auto import policies as auto_policies
-    entry=auto_policies.Policy('global_ng',1,'success','Positive global trial',auto_ng.global_ng_trial,3)
+    entry=Policy('global_ng',1,'success','Positive global trial',auto_ng.global_ng_trial,3)
     policies=[p for p in auto_policies.POLICIES if p.id!='global_ng']
     policies.insert(next(i for i,p in enumerate(policies) if p.id=='bounded_ng'),entry)
     monkeypatch.setattr(auto_policies,'POLICIES',tuple(policies))
@@ -301,7 +301,7 @@ def test_controller_early_exit_or_receipt_failure_never_accepts_seed(ng_workspac
 
 def test_energy_aggregate_must_be_finite(ng_context):
     (ng_context.model/'OBSFLUX').write_text('Departure from Rad Equilibrium Correction\n'+'1e308 '*5+'\n')
-    from cmfgen_viewer.runner.auto.policies import Declined
+    from cmfgen_viewer.runner.auto.decisions import Declined
     with pytest.raises(Declined,match='Unrepresentable'):
         auto_ng.global_ng_trial(ng_context)
 
@@ -336,7 +336,7 @@ def test_global_acceptance_rejects_a_small_energy_nudge(ng_context,monkeypatch):
 
 def test_global_trial_budget_stops_without_claiming_convergence(ng_context,monkeypatch):
     from cmfgen_viewer.runner.auto import policies as auto_policies
-    entry=auto_policies.Policy('global_ng',1,'success','Positive global trial',auto_ng.global_ng_trial,3)
+    entry=Policy('global_ng',1,'success','Positive global trial',auto_ng.global_ng_trial,3)
     monkeypatch.setattr(auto_policies,'POLICIES',(entry,))
     old={'policy_id':'global_ng','evidence':{'checkpoint':14},'trial_outcome':'accepted'}
     history=[evidence(34,(3.26,3.25)),*ng_context.history]

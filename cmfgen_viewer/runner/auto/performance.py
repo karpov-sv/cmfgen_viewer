@@ -2,17 +2,17 @@
 import math
 
 from .diagnostics import number, oscillating_region
-from .hydro import enabled, guard_measurements
+from .hydro import enabled, guard_measurements, structure_fixed
 from ...core.errors import RunnerError
-
-
-def solver_change_metrics(evidence):
-    values = [[r.get(k) for k in ('solver_maximum_change', 'maximum_increase_percent',
-                                'maximum_decrease_percent')] for r in evidence['records']]
-    if not values or not all(isinstance(v, (int, float)) and math.isfinite(v) and v >= 0
-                             for row in values for v in row):
-        raise RunnerError('Performance trial needs finite uncapped correction measurements')
-    return [max(row) for row in values]
+from .decisions import Decision, RecoveryStep, TrialRejected
+from .trial_evidence import (
+    has_full_iterations,
+    radiative_equilibrium_residual,
+    slow_thermal_tail,
+    solver_change_metrics,
+    thermal_steps_complete,
+)
+from ...formats.tokens import parse_float_token
 
 
 def _counts_ok(current, previous, *, significant=False):
@@ -24,12 +24,6 @@ def _counts_ok(current, previous, *, significant=False):
             current['counts']['totals'].keys() == previous['counts']['totals'].keys() and
             all(v <= previous['counts']['totals'][k] for k, v in current['counts']['totals'].items()
                 if float(k.removesuffix('%')) >= epsilon))
-
-
-def thermal_steps_complete(evidence):
-    rows = evidence.get('raw_temperature_steps', [])
-    return len(rows) >= 2 and all(len(v) == evidence['counts']['nd'] and
-        all(isinstance(x, (float, int)) and math.isfinite(x) for x in v) for v in rows)
 
 
 def _baseline(ctx, *, reuse=False):
@@ -64,8 +58,6 @@ def _baseline(ctx, *, reuse=False):
         # The deep thermal tail can be healthy while relative corrections of
         # trace ions barely move. Test computational savings separately from
         # extrapolation; require six ordinary observations of this regime.
-        from .ng import has_full_iterations, slow_thermal_tail
-        from .hydro import structure_fixed
         history = ctx.history[-3:]
         rows = [r for e in history for r in e['records']][-6:]
         try:
@@ -103,7 +95,6 @@ def _baseline(ctx, *, reuse=False):
                 physical=physical, guard=guard,
                 temperature_steps=thermal[-3:])
     if slow:
-        from .ng import radiative_equilibrium_residual
         deviation = max(abs(guard['luminosity_min']-1), abs(guard['luminosity_max']-1))
         if guard.get('inner_tau_ross', 0) < 50 or deviation < .02:
             return None
@@ -120,7 +111,6 @@ def _baseline(ctx, *, reuse=False):
 
 
 def _validate(ctx, baseline, *, reuse):
-    from .policies import TrialRejected
     e = ctx.evidence
     try:
         from ..checkpoint_physics import checkpoint_physics, compare_physics
@@ -157,7 +147,6 @@ def _validate(ctx, baseline, *, reuse):
             raise RunnerError('Trial degraded the normalized luminosity profile')
         physics = compare_physics(baseline['physical'], checkpoint_physics(ctx.model))
         if slow:
-            from .ng import radiative_equilibrium_residual
             old_deviation = max(abs(old['luminosity_min']-1), abs(old['luminosity_max']-1))
             deviation = max(abs(guard['luminosity_min']-1), abs(guard['luminosity_max']-1))
             if (radiative_equilibrium_residual(ctx.model, e['counts']['nd']) > .999*baseline['energy'] or
@@ -170,7 +159,6 @@ def _validate(ctx, baseline, *, reuse):
 
 
 def ba_reuse_trial(ctx):
-    from .policies import Decision, RecoveryStep
     if (any(a.get('policy_id') == 'ba_reuse_trial' for a in ctx.actions) or
             number(ctx.model, 'VADAT', 'N_FIX_BA', -1) != 0 or
             not enabled(ctx.model, 'COMP_BA') or not enabled(ctx.model, 'STORE_BA')):
@@ -197,7 +185,6 @@ def _damping_release_settings(ctx):
         return None
     current = number(ctx.model, 'ADJUST_CORRECTIONS', 'RELAX', 1)
     original = ctx.original_controls.get('ADJUST_CORRECTIONS', {}).get('RELAX', '1')
-    from ...formats.tokens import parse_float_token
     ceiling = parse_float_token(original)
     if ceiling is None or not math.isfinite(ceiling) or not 0 < current < ceiling <= 1:
         return None
@@ -208,7 +195,6 @@ def _damping_release_settings(ctx):
 
 
 def relaxation_release(ctx):
-    from .policies import Decision, RecoveryStep
     settings = _damping_release_settings(ctx)
     if settings is None:
         return None
