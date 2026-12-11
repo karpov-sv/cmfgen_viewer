@@ -17,7 +17,8 @@ from ..model.quick_editor import (
     save_quick_model_parameter_edit,
 )
 from ..model.staging import ModelStagingError, plan_model_from_solution, create_model_from_solution
-from ..runner.lte_hydro_workflow import ModelWorkflowError, cleanup_lte_workspace
+from ..runner.lte_hydro_workflow import cleanup_lte_workspace
+from ..core.errors import ModelWorkflowError
 from ..model.lte_cleanup import inspect_lte_cleanup
 from ..runner.full_cleanup import build_full_cleanup_plan, run_full_cleanup
 from ..model.reseed import build_reseed_plan, run_reseed_plan

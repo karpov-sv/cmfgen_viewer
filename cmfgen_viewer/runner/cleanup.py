@@ -7,15 +7,9 @@ from pathlib import Path
 from ..model.activity import inspect_model_activity
 from ..model.staging import ModelStagingError, plan_model_cleanup
 from ..core.errors import RunnerError
+from ..core.sizes import human_size
 
 
-def _human_size(size: int) -> str:
-    value = float(max(0, size))
-    for unit in ("B", "KB", "MB", "GB", "TB"):
-        if value < 1024 or unit == "TB":
-            return f"{int(value)} {unit}" if unit == "B" else f"{value:.1f} {unit}"
-        value /= 1024
-    return f"{size} B"
 
 
 def build_cleanup_plan(
@@ -75,7 +69,7 @@ def build_cleanup_plan(
         "selected_names": [str(item["name"]) for item in entries],
         "entry_count": len(entries),
         "total_size": total_size,
-        "human_size": _human_size(total_size),
+        "human_size": human_size(total_size),
         "timeout": None,
         "passes": [{"id": "cleanup", "overrides": {}}],
         "warnings": [

@@ -1018,7 +1018,8 @@ def _run_promotion_plan(plan: dict, emit=None) -> dict:
     write_json_report(journal / "result.json", result)
     event("stage_started", stage="promote-hydro")
     try:
-        from .lte_hydro_workflow import ModelWorkflowError, promote_lte_hydro_results
+        from .lte_hydro_workflow import promote_lte_hydro_results
+        from ..core.errors import ModelWorkflowError
 
         promotion = promote_lte_hydro_results(
             str(model.parent),

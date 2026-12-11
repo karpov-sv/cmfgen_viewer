@@ -7,12 +7,8 @@ from pathlib import Path
 import uuid
 
 from ..core.workflow_permissions import mkdir_readable, open_readable
-from .lte_hydro_workflow import (
-    ModelWorkflowError,
-    hydro_alignment_from_records,
-    inspect_lte_hydro_workflow,
-    prepare_lte_hydro_workspace,
-)
+from .lte_hydro_workflow import hydro_alignment_from_records, inspect_lte_hydro_workflow, prepare_lte_hydro_workspace
+from ..core.errors import ModelWorkflowError
 from ..core.errors import RunnerError
 from ..core.file_io import write_json_report
 

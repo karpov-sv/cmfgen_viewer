@@ -8,7 +8,7 @@ from .main_recommendations import current_main_recommendations
 from ...model.convergence import inspect_model_convergence, parse_run_started_epoch
 from ..run_diagnostics import diagnose_main_run
 from ..native_diagnostics import latest_main_log
-from ...model.convergence import read_limited_tail
+from ...model.run_files import read_limited_tail
 
 
 def inspect_main_recommendations(model, *, active=False, force=False, native=None):

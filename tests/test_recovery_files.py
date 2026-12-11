@@ -5,7 +5,8 @@ import pytest
 
 from cmfgen_viewer.runner import lte_hydro_workflow as model_workflow
 from cmfgen_viewer.model.recovery_files import RECOVERY_FILE_LIMIT, compact_recovery, copy_recovery, retire_recovery
-from cmfgen_viewer.runner.lte_hydro_workflow import cleanup_lte_workspace, promote_lte_hydro_results, ModelWorkflowError
+from cmfgen_viewer.runner.lte_hydro_workflow import cleanup_lte_workspace, promote_lte_hydro_results
+from cmfgen_viewer.core.errors import ModelWorkflowError
 from cmfgen_viewer.runner.run import run_plan
 from test_runner import workspace, SUCCESS
 from test_runner_promotion import promotable_model

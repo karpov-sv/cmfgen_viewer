@@ -14,6 +14,8 @@ import shutil
 from ..model.control_files import control_occurrences
 from ..model.activity import inspect_model_activity
 from ..formats.tokens import parse_float_token
+from .hydro_lte_alignment import preview_lte_hydro_alignment
+from .recipe import resolve_atomic_links
 
 STAGE_INPUTS = {
     "main": ("VADAT", "MODEL_SPEC", "IN_ITS"),
@@ -215,7 +217,6 @@ def inspect_stage_preflight(model_dir: Path, stage: str, *, config: dict | None 
         elif source["exists"] is None:
             issue("warning", "sourced-file-unresolved", f"Cannot resolve sourced script statically: {source['expression']}")
     if stage != "hydro" and environment["ATOMIC"]:
-        from .recipe import resolve_atomic_links
         try:
             links, _, notes = resolve_atomic_links(model_dir, stage, Path(environment["ATOMIC"]).expanduser().resolve())
             for link in links:
@@ -257,7 +258,6 @@ def inspect_stage_preflight(model_dir: Path, stage: str, *, config: dict | None 
                 if not valid:
                     issue("error", "lte-grid", "LTE requires positive ND, nonnegative NC, and NP = ND + NC.", "lte/MODEL_SPEC")
     if stage == "hydro":
-        from .hydro_lte_alignment import preview_lte_hydro_alignment
         alignment = preview_lte_hydro_alignment(model_dir)
         if not alignment["ready"]:
             issue("error", "lte-composition", " ".join(alignment["issues"]), "lte/ROSSELAND_LTE_TAB")

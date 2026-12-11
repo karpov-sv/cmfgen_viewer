@@ -10,7 +10,8 @@ import math
 import re
 
 from ...model.control_files import control_occurrences
-from ...model.convergence import ITERATION_RE, SOLVER_CHANGE_RE, correction_summary, parse_iteration_records, parse_run_started_epoch, read_limited_tail, run_segments
+from ...model.convergence import ITERATION_RE, SOLVER_CHANGE_RE, correction_summary, parse_iteration_records, parse_run_started_epoch, run_segments
+from ...model.run_files import read_limited_tail
 from ...model.quality import inspect_quality
 from ..native_diagnostics import latest_main_log
 from ...formats.tokens import parse_float_token
