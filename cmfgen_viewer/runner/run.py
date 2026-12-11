@@ -389,6 +389,13 @@ def _sequence_stage_plan(
     return plan
 
 
+def _check_probe(model, plan, stage, probe):
+    from .auto.entry import probe_problem
+    problem = probe_problem(model, plan, stage, probe)
+    if problem:
+        raise RunnerError(problem)
+
+
 def run_plan(plan: dict, emit=None, *, diagnose_main=True, stop_requested=None) -> dict:
     if plan.get("kind") == "auto":
         from .auto.entry import run_auto_plan
@@ -488,20 +495,8 @@ def run_plan(plan: dict, emit=None, *, diagnose_main=True, stop_requested=None) 
                     if plan.get("fresh_start") and path.is_file():
                         path.unlink()
             if plan.get('hydro_recovery_probe') or plan.get('hydro_seed_probe'):
-                from .auto.entry import control_enabled
+                _check_probe(model, plan, stage, 'hydro')
                 seed = plan.get('hydro_seed_probe', False)
-                from .auto.entry import control_number
-                seed_valid = (plan.get('restart', {}).get('mode') == 'fresh' and
-                    (plan.get('initialization') or {}).get('method') == 'POP' and
-                    control_number(model, 'HYDRO_DEFAULTS', 'N_ITS') == 1 and
-                    control_number(model, 'HYDRO_DEFAULTS', 'STRT_ITS') == 2 and
-                    control_number(model, 'HYDRO_DEFAULTS', 'ITS_DONE') == 0)
-                if (stage != 'main' or len(plan['passes']) != 1 or
-                        str(plan['passes'][0]['overrides'].get('NUM_ITS')) != '1' or
-                        (not seed_valid if seed else plan.get('restart', {}).get('mode') != 'continuation') or
-                        (seed and plan.get('hydro_recovery_probe')) or
-                        not control_enabled(model, 'DO_HYDRO') or not control_enabled(model, 'STOP_IF_MW', 'T')):
-                    raise RunnerError('Invalid one-iteration hydro recovery probe')
                 path = cwd/'VADAT'
                 controls[path] = TemporaryControl(path, write_control_file)
                 controls[path].apply({'STOP_IF_MW': 'F'})
@@ -561,13 +556,7 @@ def run_plan(plan: dict, emit=None, *, diagnose_main=True, stop_requested=None) 
                     raise RunnerError(f"Refusing symlinked control: {path}")
                 controls[path] = TemporaryControl(path, write_control_file)
             if plan.get('population_recovery_probe'):
-                from .auto.entry import repaired_runtime, structure_fixed
-                if (stage != 'main' or len(plan['passes']) != 1 or
-                        str(plan['passes'][0]['overrides'].get('NUM_ITS')) != '3' or
-                        plan.get('restart', {}).get('mode') != 'continuation' or
-                        plan.get('initialization') or plan.get('hydro_recovery_probe') or
-                        not structure_fixed(model) or not repaired_runtime(plan)):
-                    raise RunnerError('Invalid fixed-T Lambda population recovery probe')
+                _check_probe(model, plan, stage, 'population_recovery')
                 path = cwd/'VADAT'
                 controls[path] = TemporaryControl(path, write_control_file)
                 controls[path].apply({'FIX_T': 'T', 'MAX_LAM': '1.0D12', 'COMP_BA': 'T',
@@ -580,16 +569,7 @@ def run_plan(plan: dict, emit=None, *, diagnose_main=True, stop_requested=None) 
                 event('population_guard_override', stage='main',
                       message='Three fixed-T Lambda solves, MAX_LAM=1e12; normal controls restored on every exit')
             if plan.get('global_ng_probe'):
-                from .auto.entry import repaired_runtime, structure_fixed, control_enabled
-                if (plan['global_ng_probe'] is not True or stage != 'main' or
-                        len(plan['passes']) != 1 or
-                        str(plan['passes'][0]['overrides'].get('NUM_ITS')) != '2' or
-                        plan.get('restart', {}).get('mode') != 'continuation' or
-                        plan.get('initialization') or plan.get('hydro_recovery_probe') or
-                        plan.get('population_recovery_probe') or
-                        control_enabled(model, 'FIX_T') or not structure_fixed(model) or
-                        not repaired_runtime(plan, minimum='2026-11-02.1')):
-                    raise RunnerError('Invalid ordinary full-solve global Ng probe')
+                _check_probe(model, plan, stage, 'global_ng')
                 overrides = {
                     'VADAT': {'FIX_T': 'F', 'COMP_F': 'T', 'COMP_BA': 'T', 'N_FIX_BA': '0',
                               'FIX_BA': '0.0', 'DO_NG': 'F'},
@@ -606,19 +586,9 @@ def run_plan(plan: dict, emit=None, *, diagnose_main=True, stop_requested=None) 
                 event('global_ng_override', stage='main',
                       message='Two ordinary free-T fresh-BA solves with native Ng disabled; controls restored on every exit')
             if plan.get('restart_history_probe'):
-                from .auto.entry import repaired_runtime, structure_fixed, control_enabled, history_digest
-                if (plan['restart_history_probe'] is not True or stage != 'main' or
-                        len(plan['passes']) != 1 or
-                        str(plan['passes'][0]['overrides'].get('NUM_ITS')) != '1' or
-                        plan.get('restart', {}).get('mode') != 'continuation' or
-                        plan.get('initialization') or
-                        any(plan.get(k) for k in ('global_ng_probe', 'population_recovery_probe',
-                                                 'hydro_recovery_probe', 'hydro_seed_probe')) or
-                        any(control_enabled(model, k) for k in ('SN_MODEL', 'USE_FIXED_J', 'IMPURITY_CODE',
-                                                        'USE_J_REL', 'USE_DJDT_RTE')) or
-                        not structure_fixed(model) or not repaired_runtime(plan, minimum='2026-11-02.1')):
-                    raise RunnerError('Invalid output-only restart-history probe')
-                history_refresh_before = {n: history_digest(model/n) for n in RESTART_FILES}
+                _check_probe(model, plan, stage, 'restart_history')
+                from .auto.entry import history_refresh_baseline
+                history_refresh_before = history_refresh_baseline(model)
                 path = cwd/'VADAT'
                 if path not in controls:
                     controls[path] = TemporaryControl(path, write_control_file)
@@ -669,16 +639,8 @@ def run_plan(plan: dict, emit=None, *, diagnose_main=True, stop_requested=None) 
                             ("ROSSELAND_LTE_TAB",) if stage == "lte" else
                             ("RVSIG_COL_NEW",) if stage == "hydro" else ("OBSFRAME",))
                 if stage == "main" and diagnose_main and main_before is None:
-                    from .auto.entry import main_evidence_files
-                    main_before = {name: snapshot(cwd / name) for name in main_evidence_files()}
-                    if plan.get('restart', {}).get('mode') == 'continuation':
-                        from .auto.entry import repaired_runtime
-                        if repaired_runtime(plan):
-                            from .checkpoint_physics import checkpoint_physics
-                            try:
-                                main_before['checkpoint_physics'] = checkpoint_physics(model)
-                            except (OSError, ValueError):
-                                pass
+                    from .auto.entry import capture_main_evidence
+                    main_before = capture_main_evidence(model, cwd, plan)
                     solution_offset = (cwd / "STEQ_VALS").stat().st_size if (cwd / "STEQ_VALS").is_file() else 0
                 retired = (*logs, *plan.get("cache_files", []))
                 native_names = tuple(dict.fromkeys((*retired, *products, "TIMING", "OUT_PARAMS")))

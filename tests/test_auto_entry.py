@@ -17,4 +17,3 @@ def test_entry_lookups_resolve() -> None:
         assert hasattr(importlib.import_module(f"{package}.{module}"), name), (module, name)
     attempts, iterations = entry.default_budgets()
     assert attempts > 0 and iterations > 0
-    assert entry.main_evidence_files()

@@ -123,6 +123,9 @@ The hydro temporary guard override and the existing temporary LTE initialization
 (`lte_initialization`/`t_exc` and `pop_initialization` builder options) are reviewed native options;
 POP requires the exact native completion marker and a normal-continuation check;
 additional native options require corresponding runner validation/restoration support.
+A probe option's prerequisites belong in `runner/auto/probes.py`; the runner asks
+`probe_problem()` through `runner/auto/entry.py`, refuses the plan when it returns a
+message, and applies and restores the temporary controls itself.
 
 The entire recipe is budgeted before applying it. Initial control changes and
 all intermediate native states remain provisional against one complete baseline.

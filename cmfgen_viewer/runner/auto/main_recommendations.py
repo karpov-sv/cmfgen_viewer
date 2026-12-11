@@ -86,6 +86,20 @@ def _history(model, plan, result, key, before):
     return history
 
 
+def capture_main_evidence(model, cwd, plan):
+    """Snapshot what analyze_main_end compares, just before a main run starts."""
+    before = {name: snapshot(Path(cwd)/name) for name in EVIDENCE_FILES}
+    if plan.get('restart', {}).get('mode') == 'continuation':
+        from .recovery import repaired_runtime
+        if repaired_runtime(plan):
+            from ..checkpoint_physics import checkpoint_physics
+            try:
+                before['checkpoint_physics'] = checkpoint_physics(model)
+            except (OSError, ValueError):
+                pass
+    return before
+
+
 def analyze_main_end(model, plan, result, before, solution_offset, *, accepted_history=None):
     from ..run import read_tail
     model = Path(model)
