@@ -249,3 +249,96 @@ def test_malformed_manifest_paths_are_refused(tmp_path):
     manifest.write_text(json.dumps(data))
     with pytest.raises(patcher.PatchError, match='Unsafe source path'):
         patcher.Bundle.load(manifest)
+
+
+def test_revert_to_earlier_patch_set_then_update_forward(tmp_path, tree):
+    first, old = release(tmp_path/'first', {'new_main/a.f': b'      A=2\n',
+                         'new_main/obsolete.f': b'      OLD_FIX=1\n'}, '2026-10-31.1')
+    second, new = release(tmp_path/'second', {'new_main/a.f': b'      A=3\n',
+                          'new_main/new.f': b'      NEW_FIX=1\n'}, '2026-11-01.1')
+    patcher.update(tree, first)
+    patcher.update(tree, second)
+    listing = patcher.catalog(tree, second, repo=tmp_path)
+    rows = {r['revision']: r for r in listing['patch_sets']}
+    assert [r['revision'] for r in listing['patch_sets']] == ['2026-11-01.1', '2026-10-31.1']
+    assert rows['2026-11-01.1']['installed'] and not rows['2026-10-31.1']['installed']
+    assert rows['2026-10-31.1']['sources'] == ['tree']
+    with pytest.raises(patcher.PatchError, match='downgrade'):
+        patcher.update(tree, first)
+    before = snapshot(tree)
+    assert patcher.revert(tree, '2026-10-31.1', second, check=True, repo=tmp_path)['status'] == 'ready'
+    assert snapshot(tree) == before
+    assert patcher.revert(tree, '2026-10-31.1', second, repo=tmp_path)['status'] == 'applied'
+    for name in ['new_main/a.f', 'new_main/obsolete.f', 'new_main/cmfgen_version.inc']:
+        assert (tree/name).read_bytes() == old[name]
+    assert not (tree/'new_main/new.f').exists()
+    assert patcher.read_state(tree).revision == '2026-10-31.1'
+    assert_settings(tree)
+    assert patcher.update(tree, second)['status'] == 'applied'
+    assert (tree/'new_main/new.f').read_bytes() == new['new_main/new.f']
+
+
+def test_revert_to_upstream_restores_baseline_and_keeps_retained_patch(tmp_path, tree):
+    manifest, _ = release(tmp_path/'release', {'new_main/a.f': b'      A=2\n',
+                          'new_main/added.f': b'      ADDED=1\n'}, '2026-10-31.1')
+    patcher.update(tree, manifest)
+    sha = patcher.read_state(tree).sha
+    report = patcher.revert(tree, 'upstream', manifest, repo=tmp_path)
+    assert report['status'] == 'applied' and report['revision'] == 'upstream'
+    for name, data in BASE.items():
+        if name not in patcher.PRESERVED:
+            assert (tree/name).read_bytes() == data
+    assert not (tree/'new_main/added.f').exists()
+    assert not (tree/'new_main/cmfgen_version.inc').exists()
+    assert patcher.read_state(tree) is None
+    assert (tree/patcher.STATE_DIR/(sha+'.patch')).exists()
+    assert_settings(tree)
+    listing = patcher.catalog(tree, manifest, repo=tmp_path)
+    assert listing['installed'] is None
+    # The patch set is still listed from the working manifest and the tree backup.
+    assert set(listing['patch_sets'][0]['sources']) == {'working', 'tree'}
+    with pytest.raises(patcher.PatchError, match='No recorded'):
+        patcher.revert(tree, 'upstream', manifest, repo=tmp_path)
+    assert patcher.update(tree, manifest)['status'] == 'applied'
+
+
+def test_revert_target_errors(tmp_path, tree):
+    manifest, _ = release(tmp_path/'release', {'new_main/a.f': b'      A=2\n'}, '2026-10-31.1')
+    patcher.update(tree, manifest)
+    with pytest.raises(patcher.PatchError, match='Unknown patch set'):
+        patcher.revert(tree, '2020-01-01.1', manifest, repo=tmp_path)
+    orphan = 'ab'*32
+    (tree/patcher.STATE_DIR/(orphan+'.patch')).write_bytes(b'')
+    listing = patcher.catalog(tree, manifest, repo=tmp_path)
+    assert listing['manifest_missing'] == [orphan]
+    with pytest.raises(patcher.PatchError, match='manifest is missing'):
+        patcher.revert(tree, orphan[:10], manifest, repo=tmp_path)
+    (tree/'new_main/a.f').write_bytes(b'my private edits\n')
+    with pytest.raises(patcher.PatchError, match='unrecognized local edits'):
+        patcher.revert(tree, 'upstream', manifest, repo=tmp_path)
+    assert (tree/'new_main/a.f').read_bytes() == b'my private edits\n'
+
+
+def test_catalog_lists_git_history_and_resolves_commits(tmp_path, tree, capsys, monkeypatch):
+    repo = tmp_path/'repo';repo.mkdir()
+    subprocess.run(['git', 'init', '-q', str(repo)], check=True)
+    manifest, old = release(repo/'release', {'new_main/a.f': b'      A=2\n'}, '2026-10-31.1')
+    for args in [['add', '.'], ['-c', 'user.name=Test', '-c', 'user.email=test@example.com',
+                              'commit', '-qm', 'old patch']]:
+        subprocess.run(['git', '-C', str(repo), *args], check=True)
+    commit = subprocess.run(['git', '-C', str(repo), 'rev-parse', 'HEAD'], check=True,
+                            capture_output=True, text=True).stdout.strip()
+    newer, _ = release(tmp_path/'newer', {'new_main/a.f': b'      A=3\n'}, '2026-11-01.1')
+    shutil.copy2(newer, manifest);shutil.copy2(newer.parent/'source.patch', manifest.parent/'source.patch')
+    patcher.update(tree, manifest, repo=repo)
+    listing = patcher.catalog(tree, manifest, repo=repo)
+    working, committed = listing['patch_sets']
+    assert set(working['sources']) == {'working', 'tree'} and working['installed']
+    assert committed['sources'] == ['git'] and committed['commits'][0]['commit'] == commit
+    patcher.revert(tree, commit[:8], manifest, repo=repo)
+    assert (tree/'new_main/a.f').read_bytes() == old['new_main/a.f']
+    catalog = patcher.catalog
+    monkeypatch.setattr(patcher, 'catalog', lambda root, manifest: catalog(root, manifest, repo=repo))
+    assert patcher.main([str(tree), '--list', '--manifest', str(manifest)]) == 0
+    out = capsys.readouterr().out
+    assert '* 2026-10-31.1' in out and commit[:7] in out and 'upstream' in out

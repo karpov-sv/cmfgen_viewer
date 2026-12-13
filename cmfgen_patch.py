@@ -152,36 +152,148 @@ def read_state(root):
     return Bundle(data['manifest'], patch)
 
 
-def history_bundles(repo, manifest_path):
-    """Bootstrap older unrecorded installs from local repository history."""
+def history_entries(repo, manifest_path):
+    """Yield (commit, date, bundle) for each committed manifest, newest first."""
     try:
-        relative = Path(manifest_path).resolve().relative_to(repo.resolve()).as_posix()
-        revisions = git('log', '--format=%H', '--', relative, cwd=repo).decode().splitlines()
+        relative = Path(manifest_path).resolve().relative_to(Path(repo).resolve()).as_posix()
+        commits = git('log', '--format=%H %cs', '--', relative, cwd=repo).decode().splitlines()
     except (ValueError, PatchError):
         return
-    seen = set()
-    for revision in revisions:
+    for line in commits:
         try:
-            data = json.loads(git('show', revision+':'+relative, cwd=repo))
-            if data['patch_sha256'] in seen:
-                continue
-            seen.add(data['patch_sha256'])
+            commit, date = line.split()
+            data = json.loads(git('show', commit+':'+relative, cwd=repo))
             name = source_path(data['patch_file'])
             patch_path = str(PurePosixPath(relative).parent/name)
-            yield Bundle(data, git('show', revision+':'+patch_path, cwd=repo))
+            yield commit, date, Bundle(data, git('show', commit+':'+patch_path, cwd=repo))
         except (OSError, ValueError, KeyError, IndexError, PatchError):
             continue  # Historical manifests may predate the updater's schema.
 
 
-def plan_update(root, desired, previous=None, *, history=()):
+def history_bundles(repo, manifest_path):
+    """Bootstrap older unrecorded installs from local repository history."""
+    seen = set()
+    for _, _, bundle in history_entries(repo, manifest_path):
+        if bundle.sha not in seen:
+            seen.add(bundle.sha)
+            yield bundle
+
+
+class Upstream:
+    """Revert target without patches: every patched file returns to its baseline."""
+    sha = None
+    revision = None
+    files = {}
+
+    def __init__(self, baseline_release):
+        self.manifest = {'baseline_release': baseline_release}
+
+
+def revision_key(value):
+    if not isinstance(value, str) or not re.fullmatch(r'\d{4}-\d{2}-\d{2}\.[1-9]\d*', value):
+        raise PatchError(f'Invalid source patch revision: {value}')
+    day, serial = value.rsplit('.', 1)
+    return datetime.strptime(day, '%Y-%m-%d'), int(serial)
+
+
+def tree_bundles(root):
+    """Patch sets recorded in the source tree: the installed one and earlier ones.
+
+    The tree retains every installed patch body, but only the current manifest.
+    Earlier manifests come from installed-before.json in the update backups.
+    """
+    found = {}
+    try:
+        current = read_state(root)
+    except (OSError, ValueError, KeyError, PatchError):
+        current = None
+    if current:
+        found[current.sha] = current
+    backups = root/'.cmfgen-backups'
+    if backups.is_dir() and not backups.is_symlink():
+        for path in sorted(backups.glob('*/installed-before.json')):
+            try:
+                data = json.loads(path.read_text())['manifest']
+                if data['patch_sha256'] in found:
+                    continue
+                patch = safe_file(root, STATE_DIR+'/'+data['patch_sha256']+'.patch').read_bytes()
+                found[data['patch_sha256']] = Bundle(data, patch)
+            except (OSError, ValueError, KeyError, TypeError, PatchError):
+                continue
+    retained = set()
+    folder = root/STATE_DIR
+    if folder.is_dir() and not folder.is_symlink():
+        retained = {p.stem for p in folder.glob('*.patch') if re.fullmatch('[0-9a-f]{64}', p.stem)}
+    return current, found, sorted(retained-set(found))
+
+
+def catalog(root, manifest=DEFAULT_MANIFEST, repo=REPO):
+    """All restorable patch sets known from the repository and the source tree."""
+    root = Path(root).expanduser().resolve()
+    entries = {}
+
+    def add(bundle, source, commit=None, date=None):
+        entry = entries.setdefault(bundle.sha, {'bundle': bundle, 'sources': [], 'commits': []})
+        if source not in entry['sources']:
+            entry['sources'].append(source)
+        if commit:
+            entry['commits'].append({'commit': commit, 'date': date})
+
+    try:
+        add(Bundle.load(manifest), 'working')
+    except (OSError, ValueError, KeyError, PatchError):
+        pass
+    for commit, date, bundle in history_entries(Path(repo), Path(manifest)):
+        add(bundle, 'git', commit, date)
+    current, recorded, orphans = tree_bundles(root)
+    for bundle in recorded.values():
+        add(bundle, 'tree')
+    baseline = current.manifest['baseline_release'] if current else None
+
+    def order(entry):
+        try:
+            return revision_key(entry['bundle'].revision)
+        except PatchError:
+            dates = [c['date'] for c in entry['commits']]
+            return (datetime.strptime(min(dates), '%Y-%m-%d') if dates else datetime.min), 0
+    rows = []
+    for entry in sorted(entries.values(), key=order, reverse=True):
+        bundle = entry['bundle']
+        version = bundle.manifest.get('dated_patch_version', {})
+        rows.append({'revision': bundle.revision, 'patch_sha256': bundle.sha,
+                     'group': version.get('group'), 'description': version.get('description'),
+                     'baseline_release': bundle.manifest['baseline_release'],
+                     'installed': bool(current) and bundle.sha == current.sha,
+                     'restorable': baseline is None or bundle.manifest['baseline_release'] == baseline,
+                     'sources': entry['sources'], 'commits': entry['commits'], 'bundle': bundle})
+    return {'installed': current.sha if current else None,
+            'installed_revision': current.revision if current else None,
+            'baseline_release': baseline, 'patch_sets': rows, 'manifest_missing': orphans}
+
+
+def resolve_target(listing, target):
+    """Match a revision, a patch hash prefix or a commit prefix to one patch set."""
+    rows = listing['patch_sets']
+    matches = [r for r in rows if r['revision'] == target]
+    if not matches and re.fullmatch('[0-9a-f]{6,64}', target):
+        matches = [r for r in rows if r['patch_sha256'].startswith(target)]
+        if not matches:
+            matches = [r for r in rows if any(c['commit'].startswith(target) for c in r['commits'])]
+    if not matches:
+        hint = ' Its manifest is missing, so it cannot be restored.' if any(
+            s.startswith(target) for s in listing['manifest_missing']) else ''
+        raise PatchError(f'Unknown patch set: {target}.{hint} Use --list to see the available ones')
+    if len(matches) > 1:
+        raise PatchError(f'Ambiguous patch set {target}: ' +
+                         ', '.join(r['patch_sha256'][:12] for r in matches))
+    return matches[0]['bundle']
+
+
+def plan_update(root, desired, previous=None, *, history=(), allow_downgrade=False):
     if previous and previous.manifest['baseline_release'] != desired.manifest['baseline_release']:
         raise PatchError('Changing the upstream release requires a fresh source tree')
     # Source stamps and retained patch state both guard against downgrades.
-    def revision_key(value):
-        if not re.fullmatch(r'\d{4}-\d{2}-\d{2}\.[1-9]\d*', value):
-            raise PatchError('Invalid source patch revision: '+value)
-        day, serial = value.rsplit('.', 1)
-        return datetime.strptime(day, '%Y-%m-%d'), int(serial)
+    # Only an explicit revert to a named patch set may go backwards.
     revisions = [previous.revision] if previous and previous.revision else []
     version_file = safe_file(root, 'new_main/cmfgen_version.inc')
     if version_file.exists():
@@ -190,7 +302,8 @@ def plan_update(root, desired, previous=None, *, history=()):
             revisions.append(match[1])
     if desired.revision:
         target_revision = revision_key(desired.revision)
-    if revisions and (not desired.revision or any(revision_key(v) > target_revision for v in revisions)):
+    if not allow_downgrade and revisions and (
+            not desired.revision or any(revision_key(v) > target_revision for v in revisions)):
         raise PatchError('Installed source revision is newer than this patch set; refusing downgrade')
     names = set(desired.files) | (set(previous.files) if previous else set())
     changes, errors, images = [], [], {}
@@ -296,8 +409,9 @@ def install(root, desired, report, images, initial):
         shutil.copy2(state, backup/'installed-before.json')
     (backup/'plan.json').write_text(json.dumps(report, indent=2)+'\n')
     state_before = state.read_bytes() if state.exists() else None
-    state_after = (json.dumps({'schema_version': 1, 'manifest': desired.compact(),
-                              'backup': str(backup)}, indent=2)+'\n').encode()
+    # Upstream has no patch set to record. Retained patch bodies stay for later reverts.
+    state_after = None if desired.sha is None else (json.dumps(
+        {'schema_version': 1, 'manifest': desired.compact(), 'backup': str(backup)}, indent=2)+'\n').encode()
     written = []
     try:
         for name, data in images.items():
@@ -315,16 +429,20 @@ def install(root, desired, report, images, initial):
                 raise PatchError(f'Source changed during installation: {name}')
         # Retain the old patch too; one atomic state publication is enough for
         # the next update, even when releases remove or replace old hunks.
-        atomic_write(root/STATE_DIR/(desired.sha+'.patch'), desired.patch)
+        if desired.sha is not None:
+            atomic_write(root/STATE_DIR/(desired.sha+'.patch'), desired.patch)
         if (state.read_bytes() if state.exists() else None) != state_before:
             raise PatchError('Patch state changed during installation')
-        atomic_write(state, state_after)
+        if state_after is None:
+            state.unlink(missing_ok=True)
+        else:
+            atomic_write(state, state_after)
     except BaseException as exc:
         conflicts = []
         current_state = state.read_bytes() if state.exists() else None
         if current_state == state_after:
             if state_before is None:
-                state.unlink()
+                state.unlink(missing_ok=True)
             else:
                 atomic_write(state, state_before)
         elif current_state != state_before:
@@ -347,28 +465,79 @@ def install(root, desired, report, images, initial):
     return str(backup)
 
 
-def update(root, manifest=DEFAULT_MANIFEST, *, check=False, repo=REPO):
+def source_root(root):
     root = Path(root).expanduser().resolve()
     if not root.is_dir() or not (root/'new_main').is_dir():
         raise PatchError('Not a CMFGEN source tree (new_main/ is required)')
-    desired = Bundle.load(manifest)
+    return root
+
+
+def _transition(root, choose, *, check, repo, manifest, allow_downgrade=False):
+    """Plan, and unless checking, install the bundle choose(previous) returns."""
     def prepare():
         previous = read_state(root)
-        return previous, plan_update(root, desired, previous,
-                                     history=history_bundles(Path(repo), Path(manifest)))
+        desired = choose(previous)
+        return previous, desired, plan_update(root, desired, previous, allow_downgrade=allow_downgrade,
+                                              history=history_bundles(Path(repo), Path(manifest)))
     if check:
-        previous, (report, _, _) = prepare()
+        _, _, (report, _, _) = prepare()
         report['status'] = 'conflict' if report['errors'] else 'ready' if report['changes'] else 'current'
         return report
     with patch_lock(root):
-        previous, (report, images, initial) = prepare()
+        previous, desired, (report, images, initial) = prepare()
         if report['errors']:
             raise PatchError('\n'.join(report['errors']))
-        if not images and previous and previous.sha == desired.sha:
+        if not images and (previous.sha if previous else None) == desired.sha:
             report['status'] = 'current';return report
         report['backup'] = install(root, desired, report, images, initial)
         report['status'] = 'applied' if images else 'registered'
         return report
+
+
+def update(root, manifest=DEFAULT_MANIFEST, *, check=False, repo=REPO):
+    root = source_root(root)
+    desired = Bundle.load(manifest)
+    return _transition(root, lambda previous: desired, check=check, repo=repo, manifest=manifest)
+
+
+def revert(root, target, manifest=DEFAULT_MANIFEST, *, check=False, repo=REPO):
+    """Replace the installed patch set with an earlier one, or with plain upstream.
+
+    The target is a revision, a patch hash or commit prefix (see catalog), or
+    'upstream'. This is the only operation that may lower the source revision.
+    """
+    root = source_root(root)
+    if target == 'upstream':
+        def choose(previous):
+            if previous is None:
+                raise PatchError('No recorded patch installation to remove')
+            return Upstream(previous.manifest['baseline_release'])
+    else:
+        bundle = resolve_target(catalog(root, manifest, repo), target)
+        choose = lambda previous: bundle  # noqa: E731
+    report = _transition(root, choose, check=check, repo=repo, manifest=manifest, allow_downgrade=True)
+    if target == 'upstream':
+        report['revision'] = 'upstream'
+    return report
+
+
+def print_catalog(listing):
+    print(f"CMFGEN source patch sets (upstream {listing['baseline_release'] or 'unknown'}; * installed):")
+    for row in listing['patch_sets']:
+        where = ', '.join(row['sources'])
+        if row['commits']:
+            first = row['commits'][-1]
+            where += f" {first['commit'][:7]} {first['date']}"
+        group = f"group {row['group']}" if row['group'] is not None else ''
+        note = '' if row['restorable'] else '  [different upstream release]'
+        print(f"{'*' if row['installed'] else ' '} {row['revision'] or 'unversioned':<13} "
+              f"{row['patch_sha256'][:12]}  {group:<9} {where}{note}")
+        if row['description']:
+            print(f"    {row['description']}")
+    print(f"{'*' if listing['installed'] is None else ' '} upstream      (no viewer patches)")
+    if listing['manifest_missing']:
+        print('Retained patches without a manifest (not restorable): ' +
+              ', '.join(s[:12] for s in listing['manifest_missing']))
 
 
 def main(argv=None):
@@ -377,9 +546,26 @@ def main(argv=None):
     parser.add_argument('--check', action='store_true', help='Read-only preview; do not change the source tree')
     parser.add_argument('--manifest', type=Path, default=DEFAULT_MANIFEST, help='Alternate cumulative patch manifest')
     parser.add_argument('--json', action='store_true', help='Print the update plan as JSON')
+    action = parser.add_mutually_exclusive_group()
+    action.add_argument('--list', action='store_true',
+                        help='List known patch sets from this repository and the source tree')
+    action.add_argument('--revert-to', metavar='TARGET',
+                        help="Install an earlier patch set (revision, patch hash or commit prefix) or 'upstream'")
     args = parser.parse_args(argv)
     try:
-        report = update(args.source, args.manifest, check=args.check)
+        if args.list:
+            listing = catalog(source_root(args.source), args.manifest)
+            for row in listing['patch_sets']:
+                del row['bundle']
+            if args.json:
+                print(json.dumps(listing, indent=2))
+            else:
+                print_catalog(listing)
+            return 0
+        if args.revert_to:
+            report = revert(args.source, args.revert_to, args.manifest, check=args.check)
+        else:
+            report = update(args.source, args.manifest, check=args.check)
     except (OSError, ValueError, KeyError, IndexError, PatchError) as exc:
         print('ERROR: '+str(exc), file=sys.stderr);return 2
     if args.json:

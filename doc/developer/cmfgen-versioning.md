@@ -100,7 +100,34 @@ record and runtime remedy eligibility. On subsequent updates the script reverses
 only recognized old changes in an isolated staging directory, applies the new
 patch, and verifies the resulting file hashes. Fixes removed from a newer patch
 are restored to their upstream content; files added only by a retired patch
-are removed. Source revision downgrades are refused.
+are removed. Ordinary updates refuse source revision downgrades.
+
+### List or revert to an earlier patch set
+
+```sh
+python3 cmfgen_patch.py /path/to/cur_cmf --list
+python3 cmfgen_patch.py /path/to/cur_cmf --revert-to 2026-11-02.1 --check
+python3 cmfgen_patch.py /path/to/cur_cmf --revert-to 2026-11-02.1
+python3 cmfgen_patch.py /path/to/cur_cmf --revert-to upstream
+```
+
+`--list` shows the patch sets known from three sources: the working manifest,
+its committed versions in the viewer repository's history, and the patch sets
+previously installed in this source tree. The installed one is marked with
+`*`. The tree retains every installed patch, but only the current manifest.
+Earlier manifests are recovered from `installed-before.json` in the update
+backups. A retained patch without any manifest is listed but cannot be
+restored. Revisions that were never committed or installed are not available.
+
+`--revert-to` takes a revision, a patch hash prefix or a commit prefix from
+that list, or `upstream` for the unpatched release. It is the only operation
+that lowers the source revision. It uses the same checks, backup, locking
+and rollback as an update, and refuses unrecognized local edits. Reverting
+to `upstream` removes the installation record but keeps the retained patches.
+A later ordinary update moves forward again. Rebuild with `make -j1 clean all`
+after a revert, so that objects from removed sources do not stay in the
+libraries. An older executable reports its older revision, so the runner
+disables remedies that need a later one.
 
 Pre-update files and the change plan are kept under
 `.cmfgen-backups/*-source-patch-*/`. Writes are atomic per file, competing updater
