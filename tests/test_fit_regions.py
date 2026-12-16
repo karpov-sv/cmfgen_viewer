@@ -97,3 +97,24 @@ def test_exclusion_only_fit_starts_with_complete_coverage():
     assert params["redshift"] == 0
     assert metrics["rmse"] < 1e-8
     assert metrics["window_scores"][0]["label"] == "Selected spectrum"
+
+
+def test_region_rows_skip_incomplete_lines_while_editing():
+    from cmfgen_viewer.spectra.fit_regions import parse_region_rows
+
+    rows = parse_region_rows("He I, 4455, 4485\nhalf typed, 44\n4500, 4510\n4600,\n5000, 4900\n")
+    assert rows == [{"label": "He I", "min": 4455.0, "max": 4485.0},
+                    {"label": "4500–4510 Å", "min": 4500.0, "max": 4510.0}]
+
+
+def test_telluric_exclusions_follow_the_browser_rules():
+    # Same cases as appendTelluricExclusions in tests/custom_spectral_lines.cjs.
+    from cmfgen_viewer.spectra.fit_regions import append_telluric_exclusions
+    from cmfgen_viewer.spectra.line_catalog import telluric_bands
+
+    bands = [{**band, "label": f"Telluric {band['label']}"} for band in telluric_bands("air")]
+    text, added = append_telluric_exclusions("Manual core, 6300, 6310", bands, (6200, 7500))
+    assert added == 3 and text.startswith("Manual core, 6300, 6310\n") and "Telluric O₂ B, 6860, 6970" in text
+    assert append_telluric_exclusions(text, bands, (6200, 7500)) == (text, 0)
+    assert append_telluric_exclusions("Broad mask, 6200, 7000", bands, (6200, 7500))[1] == 1
+    assert append_telluric_exclusions("", bands, (4400, 4500))[1] == 0

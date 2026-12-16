@@ -570,6 +570,22 @@ best results are listed by χ²/dof with their velocity and σ; **Add to plot**
 plus the shift, flux factor and offset the observed spectrum is shown with,
 so it lies on top of it.
 
+**Regions → Edit…** on the Fit tab sets diagnostic windows and exclusions
+for the selected spectrum, as in the upload viewer's grid fit: one
+`[label,] min, max` per line, in the file's own wavelengths and air/vacuum
+convention, before its display velocity. Windows restrict the fit to their
+union, exclusions remove samples, and the same checks apply (no overlapping
+windows, at least 30 samples, two per window); the editor shows them as you
+type, and an invalid selection stops a fit before it starts. **Add plotted
+range** appends the plotted limits converted to the file's wavelengths, and
+**Add telluric bands** the telluric bands overlapping the spectrum that no
+exclusion covers yet. Windows are drawn as amber bands and exclusions as red
+bands where the spectrum is shown (**Diagnostic regions** under Reference
+lines hides them), and **Zoom to → Diagnostic windows** jumps to each window.
+Results list each window's samples and summed squared weighted residuals.
+Regions are kept per spectrum in sessions. The OB-star presets and
+per-window plots of the upload viewer are not available here.
+
 **File → Save session** writes the open files, their settings and the view to
 a JSON file. A session stores file paths, not data. Each path is saved
 absolute and relative to the session file, so a folder moved together with

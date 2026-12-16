@@ -34,6 +34,7 @@ class SpectrumEntry:
     transform: DisplayTransform = field(default_factory=DisplayTransform)
     grid_model: dict | None = None  # model_reference() of a fitted grid model
     fit: dict | None = None  # the last grid fit: {"settings", "status", "error", "results"}
+    regions: dict | None = None  # diagnostic region text: {"windows": str, "exclusions": str}
 
     def __post_init__(self):
         self.display = DisplaySpectrum(self.data.wavelength, self.data.flux, self.data.medium)
@@ -45,7 +46,8 @@ class SpectrumEntry:
     def with_medium(self, medium: str) -> "SpectrumEntry":
         """The same file read on another wavelength convention."""
         data = replace(self.data, medium=normalize_wavelength_medium(medium))
-        return SpectrumEntry(data, self.color, self.visible, self.transform, self.grid_model, self.fit)
+        return SpectrumEntry(data, self.color, self.visible, self.transform, self.grid_model, self.fit,
+                             self.regions)
 
 
 @dataclass
@@ -81,13 +83,14 @@ class ViewSettings:
 
 def open_entry(path, *, color: str, medium: str | None = None, visible: bool = True,
                transform: DisplayTransform | None = None, grid_model: dict | None = None,
-               fit: dict | None = None, grid_config: dict | None = None) -> SpectrumEntry:
+               fit: dict | None = None, grid_config: dict | None = None,
+               regions: dict | None = None) -> SpectrumEntry:
     """Open a file, or with *grid_model* the referenced grid model instead.
 
     *grid_config* may name grid roots (e.g. "bosz_root") other than data/.
     """
     data = load_grid_model(grid_model, grid_config) if grid_model else load_spectrum_file(path, medium=medium)
-    return SpectrumEntry(data, color, visible, transform or DisplayTransform(), grid_model, fit)
+    return SpectrumEntry(data, color, visible, transform or DisplayTransform(), grid_model, fit, regions)
 
 
 def next_color(entries) -> str:
@@ -105,12 +108,19 @@ def save_session(path, entries, view: ViewSettings) -> None:
             relative = None
         spectra.append({"path": str(entry.data.path), "relative_path": relative, "medium": entry.data.medium,
                         "color": entry.color, "visible": entry.visible, "transform": asdict(entry.transform),
-                        "grid_model": entry.grid_model, "fit": entry.fit})
+                        "grid_model": entry.grid_model, "fit": entry.fit, "regions": entry.regions})
     payload = {"format": "cmfgen-spectra-session", "version": SESSION_VERSION,
                "view": asdict(view), "spectra": spectra}
     temporary = path.with_name(path.name + ".tmp")
     temporary.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
     temporary.replace(path)
+
+
+def _region_texts(value) -> dict | None:
+    if not isinstance(value, dict):
+        return None
+    texts = {key: str(value.get(key) or "") for key in ("windows", "exclusions")}
+    return texts if any(texts.values()) else None
 
 
 def read_session(path) -> tuple[list[dict], ViewSettings]:
@@ -130,5 +140,6 @@ def read_session(path) -> tuple[list[dict], ViewSettings]:
                      "color": str(item.get("color") or PALETTE[len(rows) % len(PALETTE)]),
                      "visible": bool(item.get("visible", True)),
                      "transform": DisplayTransform.from_dict(item.get("transform", {})),
-                     "grid_model": item.get("grid_model") or None, "fit": item.get("fit") or None})
+                     "grid_model": item.get("grid_model") or None, "fit": item.get("fit") or None,
+                     "regions": _region_texts(item.get("regions"))})
     return rows, ViewSettings.from_dict(payload.get("view", {}))

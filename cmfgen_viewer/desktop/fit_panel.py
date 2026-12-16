@@ -15,8 +15,11 @@ from tkinter import ttk
 
 from ..core.job_store import JobStore
 from ..spectra.constants import LIGHT_SPEED_KM_PER_S
+from ..spectra.fit_regions import parse_fit_regions
 from ..spectra.spectrum_grid_fit import (available_grids, create_fit_job, default_fit_bounds, fit_mode,
                                          grid_params_label, reduced_chi2, run_fit_job, session_result)
+from .regions_window import region_summary
+from .widgets import Tooltip
 
 # name, label, factor from the fitter's unit to the shown one, absolute fits only
 BOUND_ROWS = (("redshift", "Velocity (km/s)", LIGHT_SPEED_KM_PER_S, False),
@@ -37,11 +40,15 @@ def _number(text: str) -> float | None:
 
 class FitPanel(ttk.Frame):
     """*view_range(entry)* gives the plotted range in the entry's file wavelengths;
-    *on_add(entry, result)* adds a fitted model to the plot."""
+    *on_add(entry, result)* adds a fitted model to the plot; *on_regions(entry)*
+    runs when the entry's diagnostic regions are edited."""
 
-    def __init__(self, master, *, view_range, on_add, pool_size: int = 0, grid_config: dict | None = None):
+    def __init__(self, master, *, view_range, on_add, pool_size: int = 0, grid_config: dict | None = None,
+                 on_regions=None):
         super().__init__(master, padding=6)
         self.view_range, self.on_add, self.pool_size = view_range, on_add, pool_size
+        self.on_regions = on_regions or (lambda entry: None)
+        self.regions_window = None
         self.grid_config = grid_config or {}
         self.store = JobStore(max_jobs=8)
         self.entry = None  # the spectrum shown in the tab
@@ -82,8 +89,15 @@ class FitPanel(ttk.Frame):
         self.lam_max.pack(side="left")
         self.use_view = ttk.Button(span, text="View", width=5, command=self._use_view)
         self.use_view.pack(side="left", padx=(4, 0))
-        ttk.Label(self, text="Empty fields use the defaults and the whole spectrum.",
-                  foreground="gray").grid(row=5, column=0, columnspan=3, sticky="w")
+        hint = "Empty fields use the defaults and the whole spectrum."
+        for widget in (bounds, self.lam_min, self.lam_max):
+            Tooltip(widget, hint)
+        ttk.Label(self, text="Regions").grid(row=5, column=0, sticky="w", pady=(2, 0))
+        self.regions_summary = ttk.Label(self)
+        self.regions_summary.grid(row=5, column=1, sticky="w", pady=(2, 0))
+        self.regions_button = ttk.Button(self, text="Edit…", width=6, command=self.edit_regions)
+        self.regions_button.grid(row=5, column=2, sticky="e", pady=(2, 0))
+        Tooltip(self.regions_button, "Diagnostic windows and exclusions for the fit")
 
         buttons = ttk.Frame(self)
         buttons.grid(row=6, column=0, columnspan=3, sticky="ew", pady=(6, 2))
@@ -132,6 +146,9 @@ class FitPanel(ttk.Frame):
     def _refresh(self) -> None:
         self.stale = False
         entry = self.entry
+        if self.regions_window is not None and self.regions_window.exists() and self.regions_window.entry is not entry:
+            self.regions_window.close()  # it edits another spectrum
+        self.regions_summary.config(text=region_summary(entry.regions) if entry and not entry.grid_model else "")
         if entry is None or entry.grid_model:
             self.target.config(text="Select an observed spectrum to fit." if entry else "Select a spectrum to fit.")
             self._show_results([])
@@ -221,18 +238,38 @@ class FitPanel(ttk.Frame):
         return {"source": source, "mode": mode, "pattern": self.pattern.get().strip(),
                 "bounds": {name: list(pair) for name, pair in bounds.items()}, "wavelength_range": window}
 
+    def edit_regions(self):
+        from .regions_window import RegionsWindow
+
+        if self.entry is None or self.entry.grid_model:
+            return None
+        if self.regions_window is not None and self.regions_window.exists():
+            self.regions_window.top.lift()
+        else:
+            self.regions_window = RegionsWindow(self, self.entry, self._regions_changed, self.view_range)
+        return self.regions_window
+
+    def _regions_changed(self, entry):
+        if entry is self.entry:
+            self.regions_summary.config(text=region_summary(entry.regions))
+        self.on_regions(entry)
+
     def start(self) -> None:
         if self.entry is None or self.job is not None:
             return
         try:
             settings = self.settings()
+            texts = dict(self.entry.regions or {})
+            regions = parse_fit_regions(texts.get("windows", ""), texts.get("exclusions", ""))
         except ValueError as exc:
             self.status.config(text=str(exc))
             return
         entry = self.entry
+        settings["regions"] = texts
         kwargs = dict(source=settings["source"], bounds={k: tuple(v) for k, v in settings["bounds"].items()},
                       wavelength_range=tuple(settings["wavelength_range"]) if settings["wavelength_range"] else None,
-                      pattern=settings["pattern"])
+                      pattern=settings["pattern"],
+                      regions=regions if regions["windows"] or regions["exclusions"] else None)
         job_id = create_fit_job(self.store, entry.data, **kwargs)
         self.job = (job_id, entry, settings)
         threading.Thread(target=run_fit_job, args=(self.store, job_id, entry.data),
@@ -315,6 +352,10 @@ class FitPanel(ttk.Frame):
                 scale = (f"distance {float(params['distance_kpc']):.3g} kpc" if "normalization" not in params
                          else f"flux factor {float(params['normalization']):.3g}")
                 lines.append(f"E(B−V) {float(params.get('ebv', 0.0)):.3f}, {scale}")
+            # Per-window sums of squared weighted residuals, as the web viewer's diagnostic scores.
+            for score in item.get("window_scores") or []:
+                lines.append(f"{score['label']}: {score['points']} px, Σr² {score['chi2']:.4g}, "
+                             f"mean {score['mean_square_residual']:.3g}")
             self.details.config(text="\n".join(lines))
         self._update_state()
 
@@ -330,3 +371,4 @@ class FitPanel(ttk.Frame):
         self.cancel_button.state(["!disabled" if running else "disabled"])
         self.add_button.state(["!disabled" if self.selected_result() is not None else "disabled"])
         self.use_view.state(["!disabled" if fittable else "disabled"])
+        self.regions_button.state(["!disabled" if fittable else "disabled"])

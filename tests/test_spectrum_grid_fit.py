@@ -116,14 +116,14 @@ def test_result_labels_and_inventory(grid):
 def test_session_keeps_fit_results_and_fitted_models(grid, tmp_path):
     observed_path = write_text_spectrum(tmp_path/"obs.txt")
     result = {**model_result(grid, "both"), "rmse": 0.1, "fit_params": {"redshift": 1e-4, "normalization": 2.0},
-              "window_scores": [1, 2]}
+              "dof_eff_method": "autocorr"}
     fit = {"settings": {"source": "bosz", "mode": "normalized", "pattern": "", "bounds": {"redshift": [-0.01, 0.01]},
                         "wavelength_range": None},
            "status": "completed", "error": "", "results": [session_result(result)]}
     entries = [open_entry(observed_path, color=PALETTE[0], fit=fit),
                open_entry(None, color=PALETTE[1], grid_model=model_reference(result, "both"),
                           transform=fitted_transform(result, "both"), grid_config=grid)]
-    assert "window_scores" not in fit["results"][0]
+    assert "dof_eff_method" not in fit["results"][0]  # search diagnostics are not kept
     assert entries[1].data.kind == "model" and entries[1].name == result["model_path"]
     assert entries[1].transform.log_scale == pytest.approx(np.log10(2.0))
     session = tmp_path/"fit.json"
@@ -347,3 +347,82 @@ def test_grid_browser_opens_cmfgen_models(cmfgen_grid, tmp_path):
         assert list(app.entries.values())[0].grid_model == entry.grid_model
     finally:
         root.destroy()
+
+
+def test_fit_with_diagnostic_regions_scores_each_window(grid):
+    from cmfgen_viewer.spectra.fit_regions import parse_fit_regions
+
+    observed = observed_from_model(grid, "normalized", DisplayTransform(redshift=80/C, broadening_km_s=30))
+    regions = parse_fit_regions("Line 5000, 4985, 5015\nLine 5800, 5785, 5815", "Mask, 4990, 4995")
+    snapshot = run_search(grid, observed, "normalized", regions=regions)
+    assert snapshot["status"] == "completed" and snapshot["fit_regions"] == regions
+    best = snapshot["result"]["best_model"]
+    assert "_ap_" in best["model_name"] and best["fit_params"]["redshift"]*C == pytest.approx(80, abs=2)
+    scores = {score["label"]: score for score in best["window_scores"]}
+    assert set(scores) == {"Line 5000", "Line 5800"}
+    # The excluded pixels are not scored: the first window keeps fewer samples than the second.
+    assert scores["Line 5000"]["points"] < scores["Line 5800"]["points"]
+    assert "window_scores" in session_result(best)
+    with pytest.raises(ValueError, match="30 usable"):
+        observed_for_fit(observed, None, parse_fit_regions("4985, 4990", ""))
+
+
+def test_fit_tab_regions_are_edited_drawn_zoomed_and_fitted(fit_app, grid, tmp_path):
+    app, panel = fit_app, fit_app.fit_panel
+    observed = observed_from_model(grid, "normalized", DisplayTransform(redshift=80/C, broadening_km_s=30),
+                                   medium="vacuum")
+    path = tmp_path/"obs.txt"
+    path.write_text("\n".join(f"{w} {f}" for w, f in zip(observed.wavelength, observed.flux)) + "\n")
+    app.open_files([path])
+    app.native.set("vacuum"); app.set_native_medium()
+    app.tabs.select(panel); app.root.update()
+    row, entry = app.selected()
+    assert panel.regions_summary.cget("text") == "none (whole range)"
+    editor = panel.edit_regions()
+    editor.top.attributes("-alpha", 0.0)
+    assert panel.edit_regions() is editor
+    editor.set_text("windows", "Line 5000, 4985, 5015\nLine 5800, 5785, 5815")
+    app.plot.set_limits([4990, 4995], [0, 2])  # air on the plot; the file is vacuum
+    editor.add_view("exclusions")
+    low, high = air_to_vacuum(np.array([4990.0, 4995.0]))
+    assert entry.regions == {"windows": "Line 5000, 4985, 5015\nLine 5800, 5785, 5815",
+                             "exclusions": f"{low:.2f}, {high:.2f}"}
+    assert panel.regions_summary.cget("text") == "2 windows, 1 exclusion"
+    assert editor.status.cget("text") == "Selection: 2 windows, 1 exclusion."
+    # Bands are drawn for the selected spectrum, where its wavelengths are shown (air here).
+    app.plot.set_limits([4900, 5100], [0, 2]); app.plot.refresh()
+    colors = [m.get_facecolor()[:3] for m in app.plot.markers if m.__class__.__name__ == "Rectangle"]
+    assert len(colors) == 2
+    app.show_regions.set(False); app.draw_markers()
+    assert not [m for m in app.plot.markers if m.__class__.__name__ == "Rectangle"]
+    app.show_regions.set(True); app.draw_markers()
+    # Zoom to offers the windows, at their drawn positions.
+    menu = app.zoom_menu(app.root)
+    app.fill_zoom_menu(menu)
+    windows = menu.nametowidget(menu.entrycget(3, "menu"))
+    assert menu.entrycget(3, "label") == "Diagnostic windows"
+    assert windows.entrycget(0, "label") == "Line 5000 · 4985–5015 Å"
+    windows.invoke(0)
+    assert app.plot.limits()[0] == pytest.approx(app.to_display(entry, [4985, 5015]))
+    editor.add_tellurics()  # the O₂ γ band overlaps 4300-6700 Å; added in the file's vacuum wavelengths
+    assert editor.get()["exclusions"].splitlines()[1].startswith("Telluric O₂ γ + O₄, 627")
+    editor.add_tellurics()
+    assert "No telluric band" in editor.status.cget("text") and len(editor.get()["exclusions"].splitlines()) == 2
+    # A fit uses the regions and reports per-window scores.
+    panel.start()
+    deadline = time.monotonic() + 60
+    while panel.job is not None and time.monotonic() < deadline:
+        app.root.update()
+        time.sleep(0.02)
+    assert entry.fit["status"] == "completed" and entry.fit["settings"]["regions"] == entry.regions
+    assert "Line 5000:" in panel.details.cget("text")
+    # Invalid regions stop a fit before it starts.
+    editor.set_text("windows", "4985, 5015\n5000, 5050")
+    assert "overlap" in editor.status.cget("text")
+    panel.start()
+    assert panel.job is None and "overlap" in panel.status.cget("text")
+    editor.set_text("windows", "Line 5000, 4985, 5015")
+    session = tmp_path/"s.json"
+    app.save_session(session)
+    app.open_session(session)
+    assert not editor.exists() and list(app.entries.values())[0].regions == entry.regions

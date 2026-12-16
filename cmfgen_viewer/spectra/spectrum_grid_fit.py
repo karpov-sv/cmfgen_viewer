@@ -25,6 +25,7 @@ import numpy as np
 from ..core.locations import SUMMARY_CACHE_DB
 from ..core.paths import resolve_path
 from .display import DisplayTransform
+from .fit_regions import validate_fit_region_samples
 from .grid_catalog import cmfgen_fit_params_payload, discover_grid_fit_candidates
 from .grid_config import (GRID_FIT_SOURCE_BOSZ, GRID_FIT_SOURCE_CMFGEN, GRID_FIT_SOURCE_PHOENIX,
                           GRID_FIT_SOURCE_POWR, GRID_FIT_SOURCE_TLUSTY, TLUSTY_CONFIDENCE_PARAM_SPECS,
@@ -43,7 +44,7 @@ CMFGEN_KEY_PREFIX = "cmfgen:"
 # Result fields worth keeping in a session; the rest are search diagnostics.
 RESULT_KEYS = ("fit_source", "model_name", "model_path", "rmse", "chi2", "dof", "points", "fit_params",
                "grid_params", "grid_metadata", "spectrum_relpath", "continuum_relpath", "cmfgen_params",
-               "fin", "model_dir")
+               "fin", "model_dir", "window_scores")
 # CMFGEN fits crop the model spectra to the observed range widened by this
 # fraction, leaving room for the fitted velocity shift.
 CMFGEN_RANGE_PADDING = 0.05
@@ -92,8 +93,13 @@ def default_fit_bounds(mode: str, source: str) -> dict[str, tuple[float, float]]
     return normalize_fit_bounds({}, mode=mode, fit_source=grid_source(source))
 
 
-def observed_for_fit(spectrum: SpectrumFile, wavelength_range: tuple[float, float] | None = None) -> dict:
-    """The upload-style payload the fitter reads, optionally cropped to a range."""
+def observed_for_fit(spectrum: SpectrumFile, wavelength_range: tuple[float, float] | None = None,
+                     regions: dict | None = None) -> dict:
+    """The upload-style payload the fitter reads, optionally cropped to a range.
+
+    *regions* (from `parse_fit_regions`: windows and exclusions, in the file's
+    wavelengths) restrict the fitted samples, as in the web viewer's grid fit.
+    """
     x, y, err = spectrum.wavelength, spectrum.flux, spectrum.flux_err
     if wavelength_range is not None:
         keep = (x >= min(wavelength_range)) & (x <= max(wavelength_range))
@@ -106,22 +112,26 @@ def observed_for_fit(spectrum: SpectrumFile, wavelength_range: tuple[float, floa
                 "observation_type": "spectrum"}
     if err is not None:
         observed["flux_err"] = [float(v) if math.isfinite(v) else None for v in err]
+    if regions and (regions.get("windows") or regions.get("exclusions")):
+        validate_fit_region_samples(x, regions)
+        observed["fit_regions"] = regions
     return observed
 
 
 def create_fit_job(store, spectrum: SpectrumFile, *, source: str, bounds: dict,
-                   wavelength_range: tuple[float, float] | None, pattern: str = "") -> str:
+                   wavelength_range: tuple[float, float] | None, pattern: str = "",
+                   regions: dict | None = None) -> str:
     """Register a running job; `run_fit_job` then discovers candidates and fits them."""
     return grid_search_job_create(
         store, upload_token=str(spectrum.path), fit_source=grid_source(source), mode=fit_mode(spectrum),
         fit_bounds=bounds,
         fit_wavelength_range=wavelength_range, model_name_pattern=pattern, total_models=0,
-        wavelength_medium=spectrum.medium)
+        fit_regions=regions, wavelength_medium=spectrum.medium)
 
 
 def run_fit_job(store, job_id: str, spectrum: SpectrumFile, *, source: str, bounds: dict,
                 wavelength_range: tuple[float, float] | None, pattern: str = "", pool_size: int = 0,
-                config: dict | None = None) -> None:
+                config: dict | None = None, regions: dict | None = None) -> None:
     """Run a whole search in the calling thread, reporting through *store*.
 
     *source* is a grid key. CMFGEN model spectra are read cropped to the
@@ -132,7 +142,7 @@ def run_fit_job(store, job_id: str, spectrum: SpectrumFile, *, source: str, boun
 
     mode, base = fit_mode(spectrum), grid_source(source)
     try:
-        observed = observed_for_fit(spectrum, wavelength_range)
+        observed = observed_for_fit(spectrum, wavelength_range, regions)
         if base == GRID_FIT_SOURCE_CMFGEN:
             candidates, error = grid_models(source, mode, config)
             candidates = [c for c in candidates if not pattern or fnmatch.fnmatch(c["model_name"], pattern)]

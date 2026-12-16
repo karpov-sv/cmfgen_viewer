@@ -61,7 +61,8 @@ def test_desktop_modules_do_not_load_flask():
     pytest.importorskip("tkinter")
     code = ("import sys; import cmfgen_viewer.desktop.app, cmfgen_viewer.desktop.plot_panel, cmfgen_viewer.desktop.info_window, "
             "cmfgen_viewer.desktop.custom_lines, cmfgen_viewer.desktop.grid_browser, "
-            "cmfgen_viewer.desktop.menus, cmfgen_viewer.desktop.macos, cmfgen_viewer.desktop.help_window; "
+            "cmfgen_viewer.desktop.menus, cmfgen_viewer.desktop.macos, cmfgen_viewer.desktop.help_window, "
+            "cmfgen_viewer.desktop.regions_window, cmfgen_viewer.desktop.widgets; "
             "assert 'flask' not in sys.modules")
     subprocess.run([sys.executable, "-c", code], check=True)
 

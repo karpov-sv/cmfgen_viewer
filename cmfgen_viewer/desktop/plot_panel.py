@@ -202,7 +202,8 @@ class SpectrumPlot:
         self.schedule_refresh()
 
     def set_markers(self, lines, bands) -> None:
-        """lines: dicts with label, wavelength, color; bands: label, min, max."""
+        """lines: dicts with label, wavelength, color; bands: label, min, max and
+        optionally color and alpha (telluric blue by default)."""
         self.marker_spec = (list(lines), list(bands))
         self._place_markers()
         self.request_draw()
@@ -227,7 +228,7 @@ class SpectrumPlot:
             # add_artist, unlike axvspan/axvline, leaves the data limits alone.
             self.markers.append(self.ax.add_artist(Rectangle(
                 (band["min"], 0), band["max"] - band["min"], 1, transform=transform,
-                color="#4d8fa8", alpha=0.12, lw=0)))
+                color=band.get("color", "#4d8fa8"), alpha=band.get("alpha", 0.12), lw=0)))
         for line in lines:
             self.markers.append(self.ax.add_artist(Line2D(
                 [line["wavelength"]]*2, [0, 1], transform=transform, color=line["color"], ls="--", lw=0.7)))

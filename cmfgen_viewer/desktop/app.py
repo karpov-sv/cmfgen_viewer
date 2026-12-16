@@ -14,10 +14,12 @@ from tkinter import colorchooser, filedialog, messagebox, ttk
 
 from ..spectra.constants import LIGHT_SPEED_KM_PER_S
 from ..spectra.display import DisplayTransform
+from ..spectra.fit_regions import parse_region_rows
 from ..spectra.line_catalog import line_groups, parse_custom_lines, reference_lines, telluric_bands
 from ..spectra.spectrum_grid_fit import fit_mode, fitted_transform, model_reference
 from ..spectra.wavelengths import air_to_vacuum, vacuum_to_air
 from .fit_panel import FitPanel
+from .widgets import Tooltip
 from .menus import APP_NAME, build_menus
 from .session import ViewSettings, next_color, open_entry, read_session, save_session
 
@@ -77,37 +79,6 @@ def dot_grid_icon(color: str = "#333333", size: int = 14, dot: int = 2, gap: int
             x, y = start + i*(dot + gap), start + j*(dot + gap)
             image.put(color, to=(x, y, x + dot, y + dot))
     return image
-
-
-class Tooltip:
-    """A short hint shown after the pointer rests on *widget*."""
-
-    def __init__(self, widget, text: str, delay_ms: int = 500):
-        self.widget, self.text, self.delay, self.tip, self.job = widget, text, delay_ms, None, None
-        widget.bind("<Enter>", self._schedule, add="+")
-        widget.bind("<Leave>", self._hide, add="+")
-        widget.bind("<ButtonPress>", self._hide, add="+")
-
-    def _schedule(self, event=None):
-        self._hide()
-        self.job = self.widget.after(self.delay, self._show)
-
-    def _show(self):
-        self.job = None
-        self.tip = tk.Toplevel(self.widget)
-        self.tip.wm_overrideredirect(True)
-        x, y = self.widget.winfo_rootx(), self.widget.winfo_rooty() + self.widget.winfo_height() + 2
-        self.tip.wm_geometry(f"+{x}+{y}")
-        tk.Label(self.tip, text=self.text, background="#ffffe0", foreground="black", relief="solid",
-                 borderwidth=1, padx=4, pady=1).pack()
-
-    def _hide(self, event=None):
-        if self.job is not None:
-            self.widget.after_cancel(self.job)
-            self.job = None
-        if self.tip is not None:
-            self.tip.destroy()
-            self.tip = None
 
 
 class Param:
@@ -187,7 +158,8 @@ class SpectrumApp:
         self._build_view(display)
         self._build_lines(display)
         self.fit_panel = FitPanel(self.tabs, view_range=self.view_range, on_add=self.add_fitted_model,
-                                  pool_size=fit_pool_size, grid_config=self.grid_config)
+                                  pool_size=fit_pool_size, grid_config=self.grid_config,
+                                  on_regions=lambda entry: self.draw_markers())
         self.tabs.add(display, text="Display")
         self.tabs.add(self.fit_panel, text="Fit")
         # After idle: the Fit tab fills itself when first mapped, changing its height.
@@ -315,8 +287,13 @@ class SpectrumApp:
                             command=self.draw_markers).pack(side="left")
         ttk.Button(row, text="Edit…", width=5, command=self.edit_custom_lines).pack(side="left")
         self.tellurics, self.follow = tk.BooleanVar(), tk.BooleanVar()
-        ttk.Checkbutton(lines, text="Telluric bands", variable=self.tellurics,
-                        command=self.draw_markers).pack(anchor="w")
+        self.show_regions = tk.BooleanVar(value=True)
+        row = ttk.Frame(lines)
+        row.pack(anchor="w")
+        ttk.Checkbutton(row, text="Telluric bands", variable=self.tellurics,
+                        command=self.draw_markers).pack(side="left", padx=(0, 8))
+        ttk.Checkbutton(row, text="Diagnostic regions", variable=self.show_regions,
+                        command=self.draw_markers).pack(side="left")
         ttk.Checkbutton(lines, text="Shift lines by the selected spectrum's velocity", variable=self.follow,
                         command=self.draw_markers).pack(anchor="w")
 
@@ -442,6 +419,7 @@ class SpectrumApp:
             self.entries[row] = entry.with_medium(self.native.get())
             self._draw(row)
             self.fit_panel.show(self.entries[row])
+            self.draw_markers()  # its regions are in the file's convention
 
     def _toggle_visible(self, event):
         row = self.tree.identify_row(event.y)
@@ -466,8 +444,7 @@ class SpectrumApp:
                 param.show(getattr(entry.transform, name))
             self.native.set(entry.data.medium)
         self._enable_controls()
-        if self.follow.get():
-            self.draw_markers()
+        self.draw_markers()  # lines may follow, and regions belong to, the selected spectrum
 
     def add_fitted_model(self, source, result):
         """Add a grid fit result, drawn over *source* as that spectrum is shown."""
@@ -490,6 +467,24 @@ class SpectrumApp:
         self.update_labels()
         self._enable_controls()
         return row
+
+    def to_display(self, entry, values):
+        """File wavelengths of *entry* where they are drawn: its velocity, the shown convention."""
+        vacuum = air_to_vacuum(values) if entry.data.medium == "air" else values
+        shifted = [value*(1 + entry.transform.redshift) for value in vacuum]
+        return [float(value) for value in (vacuum_to_air(shifted) if self.medium.get() == "air" else shifted)]
+
+    def region_bands(self):
+        """Amber windows and red exclusions of the selected spectrum, where they are drawn."""
+        _, entry = self.selected()
+        if entry is None or not entry.regions or not self.show_regions.get():
+            return []
+        bands = []
+        for key, color, alpha in (("windows", "#e8a33d", 0.22), ("exclusions", "#d9534f", 0.18)):
+            for row in parse_region_rows(entry.regions.get(key, "")):
+                low, high = self.to_display(entry, [row["min"], row["max"]])
+                bands.append({"label": row["label"], "min": low, "max": high, "color": color, "alpha": alpha})
+        return bands
 
     def view_range(self, entry):
         """The plotted wavelength range in *entry*'s file wavelengths (before its shift)."""
@@ -528,7 +523,7 @@ class SpectrumApp:
         for target in rows:
             setattr(self.entries[target].transform, name, value)
             self._draw(target)
-        if name == "redshift" and self.follow.get():
+        if name == "redshift":  # lines may follow it; regions move with it
             self.draw_markers()
 
     def reset_transform(self):
@@ -601,7 +596,7 @@ class SpectrumApp:
         lines = [{"label": line["label"], "wavelength": line["wavelength"], "color": colors[line["group"]]["color"]}
                  for line in reference_lines(medium, redshift, custom)
                  if line["group"] in self.groups and self.groups[line["group"]].get()]
-        bands = telluric_bands(medium) if self.tellurics.get() else []
+        bands = (telluric_bands(medium) if self.tellurics.get() else []) + self.region_bands()
         self.plot.set_markers(lines, bands)
 
     # Zoom to --------------------------------------------------------------
@@ -639,6 +634,15 @@ class SpectrumApp:
         menu.add_command(label="Optical (3800–7500 Å)", state=state(*self.OPTICAL),
                          command=lambda: self.plot.zoom_to(*self.OPTICAL))
         menu.add_separator()
+        _, entry = self.selected()
+        windows = parse_region_rows((entry.regions or {}).get("windows", "")) if entry is not None else []
+        if windows:  # exact bounds, drawn with the spectrum's velocity and the shown convention
+            submenu = tk.Menu(menu, tearoff=False)
+            for row in windows:
+                low, high = self.to_display(entry, [row["min"], row["max"]])
+                submenu.add_command(label=f"{row['label']} · {row['min']:g}–{row['max']:g} Å", state=state(low, high),
+                                    command=lambda low=low, high=high: self.plot.zoom_to(low, high))
+            menu.add_cascade(label="Diagnostic windows", menu=submenu)
         lines = self.zoom_lines()
         for name, info in line_groups().items():
             if not lines.get(name):
@@ -717,7 +721,8 @@ class SpectrumApp:
             try:
                 entry = open_entry(item["path"], color=item["color"], medium=item["medium"],
                                    visible=item["visible"], transform=item["transform"],
-                                   grid_model=item["grid_model"], fit=item["fit"], grid_config=self.grid_config)
+                                   grid_model=item["grid_model"], fit=item["fit"], grid_config=self.grid_config,
+                                   regions=item["regions"])
             except Exception as exc:
                 errors.append(f"{item['path']}: {exc}")
                 continue

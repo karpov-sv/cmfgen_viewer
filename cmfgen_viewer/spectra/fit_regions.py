@@ -69,3 +69,34 @@ def validate_fit_region_samples(wavelength, regions: dict) -> None:
         inside = selected & (wavelength >= row["min"]) & (wavelength <= row["max"])
         if np.count_nonzero(inside) < 2:
             raise ValueError(f"Diagnostic window '{row['label']}' needs at least two unmasked samples.")
+
+
+def parse_region_rows(text: str) -> list[dict]:
+    """The valid ``[label,] min, max`` rows of *text*, skipping incomplete or
+    invalid ones: for previews while the field is being edited."""
+    rows = []
+    for line in str(text).splitlines():
+        try:
+            rows.extend(parse_fit_regions(line)["windows"])
+        except ValueError:
+            continue
+    return rows
+
+
+def append_telluric_exclusions(text: str, bands: list[dict], coverage: tuple[float, float]) -> tuple[str, int]:
+    """*text* plus the *bands* (label, min, max) overlapping *coverage* that no
+    existing row already covers, and the number added; as appendTelluricExclusions
+    in static/spectral_lines.js."""
+    existing = parse_region_rows(text)
+    additions = [band for band in bands if band["max"] >= coverage[0] and band["min"] <= coverage[1]
+                 and not any(row["min"] <= band["min"] + 1e-9 and row["max"] >= band["max"] - 1e-9
+                             for row in existing)]
+    if not additions:
+        return str(text or ""), 0
+    original = str(text or "").rstrip()
+    count = len([row for row in original.splitlines() if row.strip()])
+    combined = original + ("\n" if original else "") + "\n".join(
+        f"{band['label']}, {band['min']:.15g}, {band['max']:.15g}" for band in additions)
+    if count + len(additions) > 64 or len(combined) > 16000:
+        raise ValueError("Not enough room for telluric bands: use at most 64 intervals and 16000 characters.")
+    return combined, len(additions)
