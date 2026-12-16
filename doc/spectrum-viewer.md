@@ -494,7 +494,7 @@ wavelength convention, chosen under **View** (air by default).
 The menu bar repeats the panel's controls: **File** (spectra, grid models,
 sessions), **Spectrum** (show or hide, colour, information, reset transform,
 remove), **View** (wavelength convention, log axes, median division, legend,
-grid, reset view, fit flux), **Lines** (line groups, tellurics, editing custom
+grid, reset view, fit flux, zoom to), **Lines** (line groups, tellurics, editing custom
 lines) and **Help** (mouse and keyboard reference, About, and this guide in a
 help window with contents, Find and Back, which follows links between the
 `doc/` guides and opens web links in the browser; on macOS it is the
@@ -545,7 +545,12 @@ The mouse wheel zooms around the cursor; the toolbar pans, zooms to a
 rectangle (the mode active at start) and saves the figure. Its Home button, a double click on the plot
 and **Reset view** all fit the visible spectra; reference lines and telluric
 bands never affect the range. **Fit flux to view** rescales the flux axis to
-the visible wavelengths. Only the visible range is drawn, reduced to the
+the visible wavelengths. **Zoom to** (under **View**, and in the View menu)
+jumps to the whole spectrum, the optical range (3800–7500 Å) or any
+reference or custom line, in a window of **Line window** Å (300 by default)
+centred on the line where its marker is drawn, and fits the flux axis to it,
+like the web viewer's Zoom to; lines outside the shown spectra are disabled,
+and the toolbar's back arrow returns to the previous view. Only the visible range is drawn, reduced to the
 extremes in each pixel column, so large spectra stay responsive.
 
 The **Fit** tab searches a model grid for the selected spectrum, with the

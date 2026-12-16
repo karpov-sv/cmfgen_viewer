@@ -61,6 +61,7 @@ class ViewSettings:
     tellurics: bool = False
     custom_lines: str = ""  # parse_custom_lines() text: wavelength and label per row
     custom_lines_medium: str = "air"
+    zoom_width: float = 300.0  # Å, the window "Zoom to" opens around a line
     xlim: list[float] | None = None
     ylim: list[float] | None = None
 
@@ -70,6 +71,8 @@ class ViewSettings:
         view.medium = normalize_wavelength_medium(view.medium)
         view.custom_lines_medium = normalize_wavelength_medium(view.custom_lines_medium)
         view.custom_lines = str(view.custom_lines)
+        if not (isinstance(view.zoom_width, (int, float)) and view.zoom_width > 0):
+            view.zoom_width = 300.0
         for limits in (view.xlim, view.ylim):
             if limits is not None and (len(limits) != 2 or not all(isinstance(v, (int, float)) for v in limits)):
                 raise ValueError("Invalid saved axis limits")

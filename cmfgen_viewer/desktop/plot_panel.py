@@ -178,6 +178,21 @@ class SpectrumPlot:
             self.ax.set_ylim(*limits)
             self.request_draw()
 
+    def coverage(self):
+        """The wavelength span of the visible spectra, or None."""
+        data = [x for x, _ in self._visible_data() if x.size]
+        return (float(min(x[0] for x in data)), float(max(x[-1] for x in data))) if data else None
+
+    def zoom_to(self, xmin: float, xmax: float) -> None:
+        """Show a wavelength range with the flux axis fitted to it; Back returns."""
+        self.toolbar.push_current()
+        self.ax.set_xlim(xmin, xmax)
+        limits = self._flux_range(xmin, xmax)
+        if limits:
+            self.ax.set_ylim(*limits)
+        self.schedule_refresh()
+        self.toolbar.push_current()
+
     def limits(self):
         return list(map(float, self.ax.get_xlim())), list(map(float, self.ax.get_ylim()))
 

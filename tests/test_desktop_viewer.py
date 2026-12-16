@@ -256,3 +256,47 @@ def test_macos_app_name_is_set_only_on_macos(monkeypatch):
 
     monkeypatch.setattr(macos.sys, "platform", "linux")
     assert macos.set_app_name("X") is False
+
+
+def test_zoom_to_lines_and_ranges(app, tmp_path):
+    app.open_files([write_text_spectrum(tmp_path/"a.txt")])  # 5000-5199.5 Å, read as air
+    app.custom_lines = "5100 [Test]\n"
+    menu = app.zoom_menu(app.root)
+    app.fill_zoom_menu(menu)
+    entries = {menu.entrycget(i, "label"): i for i in range(menu.index("end") + 1) if menu.type(i) != "separator"}
+    assert list(entries) == ["Whole spectrum", "Optical (3800–7500 Å)", "Hydrogen", "Helium", "Metals", "Custom"]
+    hydrogen = menu.nametowidget(menu.entrycget(entries["Hydrogen"], "menu"))
+    states = {hydrogen.entrycget(i, "label").split(" · ")[0]: hydrogen.entrycget(i, "state")
+              for i in range(hydrogen.index("end") + 1)}
+    assert states["Hβ"] == "disabled"  # outside the shown spectrum
+    custom = menu.nametowidget(menu.entrycget(entries["Custom"], "menu"))
+    assert custom.entrycget(0, "label") == "[Test] · 5100.0 Å" and custom.entrycget(0, "state") == "normal"
+    before = app.plot.limits()
+    custom.invoke(0)
+    xlim, ylim = app.plot.limits()
+    assert xlim == pytest.approx([4950, 5250])
+    app.plot.toolbar.back()
+    assert app.plot.limits()[0] == pytest.approx(before[0])  # Back returns to the previous view
+    # Positions follow the shown convention; rebuilding replaces the old submenus.
+    app.medium.set("vacuum"); app.redraw_all()
+    app.fill_zoom_menu(menu)
+    custom = menu.nametowidget(menu.entrycget(menu.index("end"), "menu"))
+    assert custom.entrycget(0, "label") == "[Test] · 5101.4 Å"
+    assert len([w for w in menu.winfo_children()]) == 4
+    menu.invoke(entries["Whole spectrum"])
+    assert app.plot.limits()[0] == pytest.approx(app.plot.coverage())
+    app.zoom_width.set("-5")
+    assert app.zoom_to_line(5100) is False
+    app.zoom_width.set("40")
+    assert app.zoom_to_line(5100) and app.plot.limits()[0] == pytest.approx([5080, 5120])
+    app.zoom_to_line(5170)  # continuum only: the flux axis fits that window
+    low, high = app.plot.limits()[1]
+    assert low > 0.85 and high < 1.15  # flat there; the whole spectrum spans 0.5-1
+    session = tmp_path/"s.json"
+    app.save_session(session)
+    app.zoom_width.set("300")
+    app.open_session(session)
+    assert app.zoom_width.get() == "40"
+    bar = app.root.nametowidget(app.root["menu"])
+    view = bar.nametowidget(bar.entrycget(bar.index("View"), "menu"))
+    assert view.type(view.index("end")) == "cascade" and view.entrycget(view.index("end"), "label") == "Zoom to"

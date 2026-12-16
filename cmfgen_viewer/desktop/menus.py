@@ -103,6 +103,7 @@ def build_menus(app) -> tk.Menu:
     view.add_separator()
     command(view, "Reset view", app.plot.reset_view, "r")
     command(view, "Fit flux to view", app.plot.fit_flux)
+    view.add_cascade(label="Zoom to", menu=app.zoom_menu(view))
     bar.add_cascade(label="View", menu=view)
 
     lines = tk.Menu(bar, tearoff=False)

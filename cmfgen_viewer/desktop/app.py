@@ -290,6 +290,17 @@ class SpectrumApp:
         buttons.pack(fill="x", pady=(4, 0))
         ttk.Button(buttons, text="Reset view", command=self.plot.reset_view).pack(side="left")
         ttk.Button(buttons, text="Fit flux to view", command=self.plot.fit_flux).pack(side="left")
+        # A jump menu, as the web viewer's "Zoom to": rebuilt when opened, so it
+        # follows the shown spectra, convention, velocity and custom lines.
+        row = ttk.Frame(view)
+        row.pack(fill="x", pady=(4, 0))
+        self.zoom_button = ttk.Menubutton(row, text="Zoom to")
+        self.zoom_button.pack(side="left")
+        self.zoom_button["menu"] = self.zoom_menu(self.zoom_button)
+        ttk.Label(row, text="Line window").pack(side="left", padx=(8, 4))
+        self.zoom_width = tk.StringVar(value="300")
+        ttk.Spinbox(row, textvariable=self.zoom_width, from_=1, to=100000, increment=50, width=6).pack(side="left")
+        ttk.Label(row, text="Å").pack(side="left", padx=(2, 0))
 
     def _build_lines(self, panel):
         lines = ttk.LabelFrame(panel, text="Reference lines", padding=6)
@@ -592,6 +603,69 @@ class SpectrumApp:
         bands = telluric_bands(medium) if self.tellurics.get() else []
         self.plot.set_markers(lines, bands)
 
+    # Zoom to --------------------------------------------------------------
+    OPTICAL = (3800.0, 7500.0)
+
+    def zoom_menu(self, master) -> tk.Menu:
+        menu = tk.Menu(master, tearoff=False)
+        menu.configure(postcommand=lambda: self.fill_zoom_menu(menu))
+        return menu
+
+    def zoom_lines(self):
+        """Every catalog and custom line at its marker position, by group."""
+        _, entry = self.selected()
+        redshift = entry.transform.redshift if self.follow.get() and entry is not None else 0.0
+        custom = parse_custom_lines(self.custom_lines, self.custom_medium)[0]
+        groups = {}
+        for line in reference_lines(self.medium.get(), redshift, custom):
+            groups.setdefault(line["group"], []).append(line)
+        return groups
+
+    def fill_zoom_menu(self, menu) -> None:
+        """Whole spectrum, the optical range, and one submenu per line group;
+        entries outside the shown spectra are disabled."""
+        for index in range(menu.index("end") + 1 if menu.index("end") is not None else 0):
+            if menu.type(index) == "cascade":
+                menu.nametowidget(menu.entrycget(index, "menu")).destroy()
+        menu.delete(0, "end")
+        coverage = self.plot.coverage()
+
+        def state(low, high):
+            return "normal" if coverage and high >= coverage[0] and low <= coverage[1] else "disabled"
+
+        menu.add_command(label="Whole spectrum", state="normal" if coverage else "disabled",
+                         command=lambda: self.plot.zoom_to(*coverage))
+        menu.add_command(label="Optical (3800–7500 Å)", state=state(*self.OPTICAL),
+                         command=lambda: self.plot.zoom_to(*self.OPTICAL))
+        menu.add_separator()
+        lines = self.zoom_lines()
+        for name, info in line_groups().items():
+            if not lines.get(name):
+                continue
+            submenu = tk.Menu(menu, tearoff=False)
+            for line in sorted(lines[name], key=lambda row: row["wavelength"]):
+                center = line["wavelength"]
+                submenu.add_command(label=f"{line['label']} · {center:.1f} Å", state=state(center, center),
+                                    command=lambda center=center: self.zoom_to_line(center))
+            menu.add_cascade(label=info["label"], menu=submenu)
+
+    def zoom_line_width(self) -> float | None:
+        """The line window width in Å, or None if the box does not hold a positive number."""
+        try:
+            width = float(self.zoom_width.get())
+        except ValueError:
+            return None
+        return width if math.isfinite(width) and width > 0 else None
+
+    def zoom_to_line(self, center: float) -> bool:
+        """A window of the chosen width centred on *center*; False for an invalid width."""
+        width = self.zoom_line_width()
+        if width is None:
+            self.root.bell()
+            return False
+        self.plot.zoom_to(max(center - width/2, 1.0), center + width/2)
+        return True
+
     def _cursor(self, x, y):
         self.cursor.config(text=f"λ = {x:,.2f} Å    flux = {y:.4g}")
 
@@ -603,7 +677,7 @@ class SpectrumApp:
                             line_groups=[name for name, var in self.groups.items() if var.get()],
                             lines_follow_selected=self.follow.get(), tellurics=self.tellurics.get(),
                             custom_lines=self.custom_lines, custom_lines_medium=self.custom_medium,
-                            xlim=xlim, ylim=ylim)
+                            zoom_width=self.zoom_line_width() or 300.0, xlim=xlim, ylim=ylim)
 
     def save_session(self, path=None):
         if path is None:
@@ -631,6 +705,7 @@ class SpectrumApp:
             var.set(name in view.line_groups)
         self.follow.set(view.lines_follow_selected); self.tellurics.set(view.tellurics)
         self.custom_lines, self.custom_medium = view.custom_lines, view.custom_lines_medium
+        self.zoom_width.set(f"{view.zoom_width:g}")
         if self.custom_window is not None and self.custom_window.exists():
             self.custom_window.close()  # it shows the previous list
         self.plot.legend_on = view.legend
