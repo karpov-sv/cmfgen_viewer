@@ -173,6 +173,8 @@ class SpectrumApp:
         self.remove_button.pack(side="left")
         self.color_button = ttk.Button(buttons, text="Colour…", command=self.choose_color)
         self.color_button.pack(side="left")
+        self.info_button = ttk.Button(buttons, text="Info…", command=self.show_info)
+        self.info_button.pack(side="left")
         medium = ttk.Frame(panel)
         medium.pack(fill="x")
         ttk.Label(medium, text="File wavelengths are in").pack(side="left")
@@ -319,6 +321,13 @@ class SpectrumApp:
             self.tree.item(row, tags=(color,))
             self._draw(row)
 
+    def show_info(self):
+        from .info_window import InfoWindow
+
+        _, entry = self.selected()
+        if entry is not None:
+            return InfoWindow(self.root, entry.data)
+
     def set_native_medium(self):
         row, entry = self.selected()
         if entry is not None and entry.data.medium != self.native.get():
@@ -345,7 +354,7 @@ class SpectrumApp:
 
     def _enable_controls(self):
         state = "!disabled" if self.selected()[0] else "disabled"
-        for widget in (self.remove_button, self.color_button, self.native_box):
+        for widget in (self.remove_button, self.color_button, self.info_button, self.native_box):
             widget.state([state])
         if self.native_box.instate(["!disabled"]):
             self.native_box.state(["readonly"])

@@ -485,13 +485,18 @@ Observed files are read as air wavelengths by default; change **File
 wavelengths are in** for a vacuum file. All curves are shown on one
 wavelength convention, chosen under **View**.
 
-Select a spectrum to set its velocity (km/s, applied as z = v/c like the
-web viewer), Gaussian broadening σ, reddening E(B−V) with R_V, a log₁₀ flux
-factor and an offset, or apply a change to all spectra. Broadening is applied
-in the rest frame, before the velocity shift and reddening. The reference
-lines are the catalog above; they can follow the selected spectrum's
-velocity. Double-click a spectrum to hide it. Wavelength ticks are plain
-numbers on both linear and log axes; the grid and legend can be turned off.
+Select a spectrum to set its velocity (km/s, applied as z = v/c like the web
+viewer), Gaussian broadening σ, reddening E(B−V) with R_V, a log₁₀ flux factor
+and an offset, or apply a change to all spectra. Broadening is applied in the
+rest frame, before the velocity shift and reddening. The reference lines are
+the catalog above; they can follow the selected spectrum's velocity.
+Double-click a spectrum to hide it. **Info…** opens a window describing the
+selected file as read: type and format, points, wavelength range, pixel
+sampling (Δλ and λ/Δλ), the resolving power if a FITS header states it
+(`SPEC_RES` and similar keywords), and every FITS header, one tab per HDU,
+with keywords, values, strings and comments in different colours. **Copy tab**
+puts the current tab on the clipboard. Wavelength ticks are plain numbers on
+both linear and log axes; the grid and legend can be turned off.
 
 The mouse wheel zooms around the cursor; the toolbar pans, zooms to a
 rectangle and saves the figure. Its Home button, like **Reset view**, fits the

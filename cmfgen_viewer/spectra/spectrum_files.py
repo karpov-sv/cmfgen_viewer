@@ -31,6 +31,7 @@ class SpectrumFile:
     medium: str
     flux_mode: str  # "absolute" or "normalized"
     warnings: tuple[str, ...] = ()
+    format: str = ""  # reader's format name, e.g. "fits-table"
 
 
 def is_cmfgen_spectrum(path: Path) -> bool:
@@ -63,7 +64,7 @@ def load_spectrum_file(path: Path | str, *, medium: str | None = None) -> Spectr
         data = load_obs_spectrum(path, as_arrays=True)
         wavelength = np.asarray(data["wavelength"], dtype=float)
         flux = np.asarray(data["flux"], dtype=float)*JY_TO_FLAMBDA_ANGSTROM_FACTOR/np.square(wavelength)
-        kind, mode, warnings = "cmfgen", "absolute", ()
+        kind, mode, warnings, format_name = "cmfgen", "absolute", (), "cmfgen-obs"
     else:
         from .observed_spectrum import parse_uploaded_spectrum
 
@@ -73,10 +74,11 @@ def load_spectrum_file(path: Path | str, *, medium: str | None = None) -> Spectr
         wavelength = np.asarray(data["wavelength"], dtype=float)
         flux = np.asarray(data["flux"], dtype=float)
         kind, mode, warnings = "observed", str(data.get("flux_mode") or "absolute"), tuple(data.get("warnings") or ())
+        format_name = str(data.get("format") or path.suffix.lstrip(".").lower())
     keep = np.isfinite(wavelength) & (wavelength > 0)
     wavelength, flux = wavelength[keep], flux[keep]
     if wavelength.size < 2:
         raise ValueError(f"{path.name} has fewer than two valid points")
     order = np.argsort(wavelength, kind="stable")
     return SpectrumFile(path.resolve(), display_name(path), kind, wavelength[order], flux[order],
-                        medium, mode, warnings)
+                        medium, mode, warnings, format_name)

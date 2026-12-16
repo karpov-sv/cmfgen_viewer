@@ -59,7 +59,7 @@ def test_colors_avoid_those_in_use(tmp_path):
 def test_desktop_modules_do_not_load_flask():
     pytest.importorskip("matplotlib")
     pytest.importorskip("tkinter")
-    code = ("import sys; import cmfgen_viewer.desktop.app, cmfgen_viewer.desktop.plot_panel; "
+    code = ("import sys; import cmfgen_viewer.desktop.app, cmfgen_viewer.desktop.plot_panel, cmfgen_viewer.desktop.info_window; "
             "assert 'flask' not in sys.modules")
     subprocess.run([sys.executable, "-c", code], check=True)
 
@@ -72,7 +72,9 @@ def app():
         root = tk.Tk()
     except tk.TclError as exc:
         pytest.skip(f"No display for Tk: {exc}")
-    root.withdraw()
+    # Mapped but transparent, not withdrawn: on macOS, update() hangs in a
+    # second withdrawn root once a canvas embeds a frame (the side panel).
+    root.attributes("-alpha", 0.0)
     from cmfgen_viewer.desktop.app import SpectrumApp
     application = SpectrumApp(root)
     yield application
