@@ -125,7 +125,13 @@ See [BOSZ 2024, §3.3](https://arxiv.org/pdf/2407.10872#page=5) and
 
 Model broadening uses the native model samples before conversion and before
 interpolation onto observed pixels. Models with inadequate native resolution
-cannot be sharpened. Both the Python fitting pipeline and browser display use
+cannot be sharpened. The Gaussian is applied on an even log-wavelength grid.
+For evenly sampled grids (TLUSTY, BOSZ, PHOENIX) it has the model's own point
+count. CMFGEN `obs_fin` files are sampled very unevenly, at a few km/s inside
+lines and hundreds of km/s between them; for such spectra the grid step is
+the fine native spacing, doubled while it stays within σ/5, so even small σ
+broaden the lines accurately (to about 1% of the effect). Both the Python
+fitting pipeline and browser display use
 the same wavelength conversion and transform order. Normalized model flux values
 are unchanged by the air/vacuum conversion. Absolute F-lambda model densities
 include `d(lambda_vacuum)/d(lambda_air)` so integrated flux is preserved.

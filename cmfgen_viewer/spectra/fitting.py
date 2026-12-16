@@ -18,6 +18,7 @@ from .constants import (
 from .options import spectrum_fit_bounds
 from .photometry_sampling import PreparedPhotometrySampler
 from .transforms import (
+    broadening_log_step,
     build_model_series_for_fit,
     clean_xy_with_band_width,
     crop_model_for_fit,
@@ -644,7 +645,9 @@ def fit_model_to_observed(
         if normalized_mode != "both" and name == "redshift" and abs(value) < 1e-10:
             value = min(max(5e-4, float(lower[index])), float(upper[index]))
         elif name == "broadening_km_s" and value < 1e-9:
-            pixel_velocity = LIGHT_SPEED_KM_PER_S * math.log(model_x[-1] / model_x[0]) / (len(model_x) - 1)
+            # One step of the finest broadening lattice: the mean spacing of an
+            # even model, the fine spacing of an uneven one such as CMFGEN's.
+            pixel_velocity = LIGHT_SPEED_KM_PER_S * (broadening_log_step(model_x) or 0.0)
             value = min(max(20.0, pixel_velocity, float(lower[index])), float(upper[index]))
         elif name == "ebv" and normalized_mode == "both" and value < 1e-9:
             value = min(max(0.05, float(lower[index])), float(upper[index]))

@@ -143,6 +143,36 @@
     return factor;
   }
 
+  // Same lattice as broadening_lattice_size in spectra/transforms.py: the
+  // input's point count for a (nearly) even log axis; for a markedly uneven one
+  // (e.g. CMFGEN obs_fin), the fine spacing times the power of two keeping the
+  // step at or below sigma/5, never above the mean step.
+  var BROADENING_UNEVEN_RATIO = 0.5;
+  var BROADENING_STEPS_PER_SIGMA = 5;
+  var BROADENING_MAX_POINTS = 2000000;
+
+  function broadeningFineLogStep(logWave) {
+    var steps = [];
+    for (var i = 1; i < logWave.length; i += 1) {
+      var step = logWave[i] - logWave[i - 1];
+      if (step > 0) steps.push(step);
+    }
+    if (!steps.length) return 0;
+    steps.sort(function (a, b) { return a - b; });
+    return steps[Math.floor(0.1 * (steps.length - 1))];
+  }
+
+  function broadeningLatticeSize(span, size, fine, sigmaKmPerS) {
+    if (size < 3 || !(span > 0)) return size;
+    var mean = span / (size - 1);
+    if (!(fine > 0) || fine >= BROADENING_UNEVEN_RATIO * mean) return size;
+    var target = sigmaKmPerS / LIGHT_SPEED_KM_PER_S / BROADENING_STEPS_PER_SIGMA;
+    var step = fine;
+    if (target > fine) step = fine * Math.pow(2, Math.floor(Math.log2(target / fine)));
+    if (step >= mean) return size;
+    return Math.min(BROADENING_MAX_POINTS, Math.ceil(span / step) + 1);
+  }
+
   function gaussianBroadenAscending(wavelengths, values, sigmaKmPerS) {
     var n = wavelengths.length;
     if (n < 3 || values.length !== n) {
@@ -157,7 +187,9 @@
 
     var logMin = Math.log(first);
     var logMax = Math.log(last);
-    var dLog = (logMax - logMin) / (n - 1);
+    var logWave = wavelengths.map(Math.log);
+    var size = broadeningLatticeSize(logMax - logMin, n, broadeningFineLogStep(logWave), sigmaKmPerS);
+    var dLog = (logMax - logMin) / (size - 1);
     if (!Number.isFinite(dLog) || dLog <= 0) {
       return values.slice();
     }
@@ -176,9 +208,9 @@
       kernel[offset + halfWidth] = Math.exp(-0.5 * (offset * offset) / (sigmaPixels * sigmaPixels));
     }
 
-    var sampled = new Array(n);
+    var sampled = new Array(size);
     var sourceIndex = 0;
-    for (var sampleIndex = 0; sampleIndex < n; sampleIndex += 1) {
+    for (var sampleIndex = 0; sampleIndex < size; sampleIndex += 1) {
       var sampleLog = logMin + sampleIndex * dLog;
       var sampleX = Math.exp(sampleLog);
       while (sourceIndex < n - 2 && wavelengths[sourceIndex + 1] < sampleX) {
@@ -203,13 +235,13 @@
       sampled[sampleIndex] = y0 + (y1 - y0) * t;
     }
 
-    var smoothed = new Array(n);
-    for (var i = 0; i < n; i += 1) {
+    var smoothed = new Array(size);
+    for (var i = 0; i < size; i += 1) {
       var weightedSum = 0;
       var weightNorm = 0;
       for (var k = -halfWidth; k <= halfWidth; k += 1) {
         var j = i + k;
-        if (j < 0 || j >= n) {
+        if (j < 0 || j >= size) {
           continue;
         }
         var yValue = sampled[j];
@@ -240,8 +272,8 @@
         result[p] = smoothed[0];
         continue;
       }
-      if (at >= n - 1) {
-        result[p] = smoothed[n - 1];
+      if (at >= size - 1) {
+        result[p] = smoothed[size - 1];
         continue;
       }
       var lo = Math.floor(at);

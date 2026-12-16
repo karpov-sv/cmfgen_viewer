@@ -284,6 +284,57 @@ def reddening_scale(wavelength_angstrom: Any, ebv: float, *, r_v: float = 3.1) -
     return attenuation_from_exponent(reddening_exponent(wavelength_angstrom, r_v=r_v), ebv)
 
 
+# Velocity broadening convolves on an even log-wavelength lattice spanning the
+# spectrum. For a (nearly) even input the lattice has the input's point count,
+# as always. A markedly uneven input, such as a CMFGEN obs_fin with ~3 km/s
+# samples in lines and hundreds of km/s between them, would lose its line
+# structure on a lattice at the mean spacing, and sigma below 0.15 mean steps
+# would be skipped. Its lattice step is instead the fine native spacing times
+# the power of two that keeps it at or below sigma/5 (never above the mean
+# step), which bounds the error to about 1% of the broadening's effect while
+# leaving only a few distinct lattices per fit. static/spectrum_transforms.js
+# computes the same lattice.
+BROADENING_UNEVEN_RATIO = 0.5  # fine spacing below this fraction of the mean: uneven
+BROADENING_STEPS_PER_SIGMA = 5.0
+BROADENING_MAX_POINTS = 2_000_000
+
+
+def broadening_fine_log_step(log_wave: Any) -> float:
+    """The 10th-percentile positive spacing of an ascending log-wavelength axis (lower order statistic)."""
+    steps = np.diff(log_wave)
+    steps = steps[steps > 0]
+    if steps.size == 0:
+        return 0.0
+    index = int(0.1 * (steps.size - 1))
+    return float(np.partition(steps, index)[index])
+
+
+def broadening_lattice_size(span: float, size: int, fine: float, sigma_km_s: float) -> int:
+    """Points of the even log lattice over *span* (log units) for an axis of *size* points."""
+    if size < 3 or not span > 0:
+        return size
+    mean = span / (size - 1)
+    if not fine > 0 or fine >= BROADENING_UNEVEN_RATIO * mean:
+        return size
+    target = sigma_km_s / LIGHT_SPEED_KM_PER_S / BROADENING_STEPS_PER_SIGMA
+    step = fine
+    if target > fine:
+        step = fine * 2.0 ** math.floor(math.log2(target / fine))
+    if step >= mean:
+        return size
+    return int(min(BROADENING_MAX_POINTS, math.ceil(span / step) + 1))
+
+
+def broadening_log_step(wavelength: Any) -> float | None:
+    """The finest lattice step used to broaden an ascending axis (log units)."""
+    if wavelength.size < 3 or not wavelength[0] > 0 or not wavelength[-1] > wavelength[0]:
+        return None
+    log_wave = np.log(wavelength)
+    span = float(log_wave[-1] - log_wave[0])
+    size = broadening_lattice_size(span, wavelength.size, broadening_fine_log_step(log_wave), 0.0)
+    return span / (size - 1)
+
+
 def _gaussian_broaden_ascending(wavelength: Any, flux: Any, sigma_km_s: float) -> Any:
     if np is None:
         return flux
@@ -304,7 +355,10 @@ def _gaussian_broaden_ascending(wavelength: Any, flux: Any, sigma_km_s: float) -
 
     log_min = math.log(first)
     log_max = math.log(last)
-    d_log = (log_max - log_min) / float(wavelength.size - 1)
+    log_wave = np.log(wavelength)
+    size = broadening_lattice_size(log_max - log_min, wavelength.size, broadening_fine_log_step(log_wave),
+                                   sigma_km_s)
+    d_log = (log_max - log_min) / float(size - 1)
     if not math.isfinite(d_log) or d_log <= 0:
         return flux.copy()
 
@@ -313,12 +367,12 @@ def _gaussian_broaden_ascending(wavelength: Any, flux: Any, sigma_km_s: float) -
     if not math.isfinite(sigma_pixels) or sigma_pixels < 0.15:
         return flux.copy()
 
-    log_grid = np.linspace(log_min, log_max, wavelength.size, dtype=np.float64)
+    log_grid = np.linspace(log_min, log_max, size, dtype=np.float64)
     sample_x = np.exp(log_grid)
     sampled = np.interp(sample_x, wavelength, flux)
     smoothed = _smooth_gaussian(sampled, sigma_pixels)
-    position = (np.log(wavelength) - log_min) / d_log
-    return np.interp(position, np.arange(wavelength.size, dtype=np.float64), smoothed)
+    position = (log_wave - log_min) / d_log
+    return np.interp(position, np.arange(size, dtype=np.float64), smoothed)
 
 
 def _smooth_gaussian(flux: Any, sigma_pixels: float) -> Any:
@@ -367,42 +421,60 @@ class _PreparedLinearInterpolation:
 
 
 class _PreparedBroadeningGeometry:
-    """Reuse the original log lattice and both interpolation mappings.
+    """Reuse the original log lattices and both interpolation mappings.
 
     A redshift scales all wavelengths equally, leaving this geometry unchanged
     apart from roundoff. Extinction is still applied on the native, shifted
     wavelengths before interpolation and the existing Gaussian convolution.
     Normalized fits can select a portion of the same lattice with a kernel halo.
+    An uneven axis has one lattice per power-of-two step (see
+    `broadening_lattice_size`); their mappings are built on first use.
     """
 
     def __init__(self, wavelength: Any, *, output_slice: slice | None = None,
                  sigma_max: float = 0.0):
+        self.wavelength = wavelength
         self.native_size = wavelength.size
         self.output_slice = output_slice
-        log_min, log_max = math.log(wavelength[0]), math.log(wavelength[-1])
-        self.step = (log_max - log_min) / (wavelength.size - 1)
-        position = (np.log(wavelength if output_slice is None else wavelength[output_slice]) - log_min) / self.step
-        left, right = 0, wavelength.size
-        if output_slice is not None:
-            # Keep the original resampling lattice and its convolution halo.
-            # Recropping the native grid would change both spacing and phase.
-            radius = int(math.ceil(4 * sigma_max / LIGHT_SPEED_KM_PER_S / self.step)) + 3
-            left = max(0, int(math.floor(position[0])) - radius)
-            right = min(wavelength.size, int(math.ceil(position[-1])) + radius + 1)
-        sample_x = np.exp(np.linspace(log_min, log_max, wavelength.size)[left:right])
-        self.to_log = _PreparedLinearInterpolation(wavelength, sample_x)
-        self.to_native = _PreparedLinearInterpolation(np.arange(left, right), position)
+        self.sigma_max = sigma_max
+        self.log_min, self.log_max = math.log(wavelength[0]), math.log(wavelength[-1])
+        self.log_wave = np.log(wavelength)
+        self.fine = broadening_fine_log_step(self.log_wave)
+        self.mappings = {}
+        self.to_log, self.to_native = self._mapping(self.native_size)  # the even-axis lattice
+
+    def lattice_size(self, sigma_km_s: float) -> int:
+        return broadening_lattice_size(self.log_max - self.log_min, self.native_size, self.fine, sigma_km_s)
+
+    def _mapping(self, size: int):
+        if size not in self.mappings:
+            step = (self.log_max - self.log_min) / (size - 1)
+            native = self.log_wave if self.output_slice is None else self.log_wave[self.output_slice]
+            position = (native - self.log_min) / step
+            left, right = 0, size
+            if self.output_slice is not None:
+                # Keep the original resampling lattice and its convolution halo.
+                # Recropping the native grid would change both spacing and phase.
+                radius = int(math.ceil(4 * self.sigma_max / LIGHT_SPEED_KM_PER_S / step)) + 3
+                left = max(0, int(math.floor(position[0])) - radius)
+                right = min(size, int(math.ceil(position[-1])) + radius + 1)
+            sample_x = np.exp(np.linspace(self.log_min, self.log_max, size)[left:right])
+            self.mappings[size] = (_PreparedLinearInterpolation(self.wavelength, sample_x),
+                                   _PreparedLinearInterpolation(np.arange(left, right), position))
+        return self.mappings[size]
 
     def __call__(self, values: Any, sigma_km_s: float, shifted: Any) -> Any:
         # Match the original shifted-axis arithmetic for the discrete kernel's
         # radius/threshold, even exactly at rounding-sensitive boundaries.
-        step = (math.log(shifted[-1]) - math.log(shifted[0])) / (self.native_size - 1)
+        size = self.lattice_size(sigma_km_s)
+        step = (math.log(shifted[-1]) - math.log(shifted[0])) / (size - 1)
         sigma_pixels = sigma_km_s / LIGHT_SPEED_KM_PER_S / step
         if sigma_pixels < 0.15:
             return values if self.output_slice is None else values[self.output_slice]
-        sampled = self.to_log(values)
+        to_log, to_native = self._mapping(size)
+        sampled = to_log(values)
         smoothed = _smooth_gaussian(sampled, sigma_pixels)
-        return self.to_native(smoothed)
+        return to_native(smoothed)
 
 
 class PreparedSpectrumTransform:
@@ -417,6 +489,7 @@ class PreparedSpectrumTransform:
         self.medium_cache = OrderedDict()
         self.broadening_geometry = None
         self.output_slice = None
+        self.fine_log_step = None  # computed on first use
         # Normalized point spectra need only the native samples bracketing all
         # allowed shifts of the observations. Absolute flux and band integration
         # retain their existing full-vector transform order.
@@ -440,8 +513,11 @@ class PreparedSpectrumTransform:
             return False
         if gaussian_filter1d is None or sigma_km_s == 0 or self.wavelength.size < 3:
             return True
-        step = math.log(self.wavelength[-1] / self.wavelength[0]) / (self.wavelength.size - 1)
-        return sigma_km_s / LIGHT_SPEED_KM_PER_S / step < 0.15
+        span = math.log(self.wavelength[-1] / self.wavelength[0])
+        if self.fine_log_step is None:
+            self.fine_log_step = broadening_fine_log_step(np.log(self.wavelength))
+        size = broadening_lattice_size(span, self.wavelength.size, self.fine_log_step, sigma_km_s)
+        return sigma_km_s / LIGHT_SPEED_KM_PER_S / (span / (size - 1)) < 0.15
 
     def sample_unbroadened(self, observed_x: Any, *, redshift: float, ebv: float,
                           distance_kpc: float, normalization: float = 1.0) -> Any:

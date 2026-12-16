@@ -65,6 +65,17 @@ def test_browser_line_broadening_matches_fitting(descending, sigma):
     np.testing.assert_allclose(actual, expected, rtol=3e-5, atol=1e-8)
 
 
+@pytest.mark.parametrize("sigma", [10, 50, 200])
+def test_browser_broadening_of_uneven_spectra_matches_fitting(sigma):
+    # CMFGEN-like sampling: both use the same fine-spacing lattice.
+    from test_fit_performance_paths import uneven_spectrum
+
+    wavelength, flux = uneven_spectrum()
+    actual = browser_calculate("broadening", x=wavelength.tolist(), y=flux.tolist(), sigma=sigma)
+    expected = gaussian_broaden_by_velocity(wavelength, flux, sigma)
+    np.testing.assert_allclose(actual, expected, rtol=3e-5, atol=1e-6)
+
+
 @pytest.mark.parametrize("mode", ["both", "normalized"])
 @pytest.mark.parametrize("medium", ["air", "vacuum"])
 def test_browser_combined_transform_matches_fitting(mode, medium):

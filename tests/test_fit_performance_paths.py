@@ -235,3 +235,56 @@ def test_optimized_absolute_fit_recovers_reddening_and_normalization(sigma):
     assert error is None
     assert params["ebv"] == pytest.approx(0.2, abs=1e-6)
     assert params["normalization"] == pytest.approx(2e-20, rel=1e-6, abs=0)
+
+
+def uneven_spectrum():
+    """CMFGEN-like sampling: 2 km/s across three lines, 300 km/s between them."""
+    c = transforms.LIGHT_SPEED_KM_PER_S
+    coarse = np.exp(np.arange(np.log(3500), np.log(8000), 300 / c))
+    fine = [np.exp(np.arange(np.log(center - 40), np.log(center + 40), 2 / c)) for center in (4861.3, 5875.6, 6562.8)]
+    wave = np.unique(np.concatenate([coarse, *fine]))
+    flux = 1 - sum(0.6 * np.exp(-0.5 * ((wave - center) / 1.5) ** 2) for center in (4861.3, 5875.6, 6562.8))
+    return wave, flux
+
+
+def dense_reference(wave, flux, sigma, step_km_s=0.25):
+    log_wave = np.log(wave)
+    grid = np.arange(log_wave[0], log_wave[-1], step_km_s / transforms.LIGHT_SPEED_KM_PER_S)
+    smoothed = gaussian_filter1d(np.interp(grid, log_wave, flux), sigma / step_km_s, mode="nearest", truncate=4)
+    return np.interp(log_wave, grid, smoothed)
+
+
+@pytest.mark.parametrize("sigma", [10, 50, 200])
+def test_uneven_spectra_broaden_on_their_fine_spacing(sigma):
+    # A lattice at the mean spacing (~40 km/s here) skipped small sigma and
+    # smeared the lines; the fine-spacing lattice stays within ~1% of the effect.
+    wave, flux = uneven_spectrum()
+    expected = dense_reference(wave, flux, sigma)
+    actual = transforms.gaussian_broaden_by_velocity(wave, flux, sigma)
+    effect = np.max(np.abs(expected - flux))
+    assert np.max(np.abs(actual - expected)) < 0.015 * effect
+    prepared = transforms.PreparedSpectrumTransform(wave, flux, "normalized")
+    assert not prepared.is_unbroadened(sigma)
+    shifted = prepared(redshift=0.001, broadening_km_s=sigma, ebv=0, distance_kpc=1)
+    public = transforms._apply_transform_arrays(wave, flux, mode="normalized", redshift=0.001,
+                                                broadening_km_s=sigma, ebv=0, distance_kpc=1)
+    np.testing.assert_allclose(shifted[1], public[1], rtol=2e-10, atol=1e-12)
+
+
+def test_broadening_lattice_keeps_even_axes_and_bounds_uneven_ones():
+    wave, _ = uneven_spectrum()
+    log_wave = np.log(wave)
+    span, fine = log_wave[-1] - log_wave[0], transforms.broadening_fine_log_step(log_wave)
+    # Steps double with sigma, at or below sigma/5, so a fit needs few lattices.
+    def step_km_s(sigma):
+        size = transforms.broadening_lattice_size(span, wave.size, fine, sigma)
+        return span / (size - 1) * transforms.LIGHT_SPEED_KM_PER_S
+
+    assert [round(step_km_s(sigma)) for sigma in (0, 10, 20, 40, 41, 80)] == [2, 2, 4, 8, 8, 16]
+    assert round(step_km_s(10_000)) == round(span / (wave.size - 1) * transforms.LIGHT_SPEED_KM_PER_S)  # never above the mean
+    even = np.geomspace(3000, 25000, 10000)
+    for sigma in (0, 50, 800):
+        assert transforms.broadening_lattice_size(np.log(even[-1] / even[0]), even.size,
+                                                  transforms.broadening_fine_log_step(np.log(even)), sigma) == even.size
+    assert transforms.broadening_log_step(even) == pytest.approx(np.log(even[-1] / even[0]) / (even.size - 1))
+    assert transforms.broadening_log_step(wave) * transforms.LIGHT_SPEED_KM_PER_S == pytest.approx(2, rel=0.01)
