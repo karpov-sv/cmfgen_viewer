@@ -485,6 +485,13 @@ Observed files are read as air wavelengths by default; change **File
 wavelengths are in** for a vacuum file. All curves are shown on one
 wavelength convention, chosen under **View** (air by default).
 
+**Open from grid…** (also in the File menu) opens model spectra straight from
+an imported grid: choose the grid and absolute or normalized flux, filter
+model names (case-insensitive, matching anywhere, with `*` and `?`
+wildcards), sort by a parameter column, and open one or several models.
+Only the parameters that differ within the grid get a column. A model opens
+at the selected spectrum's velocity, and sessions reload it from the grid.
+
 Select a spectrum to set its velocity (km/s, applied as z = v/c like the web
 viewer), Gaussian broadening σ, reddening E(B−V) with R_V, a log₁₀ flux factor
 and an offset, or apply a change to all spectra. Broadening is applied in the

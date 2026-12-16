@@ -119,6 +119,7 @@ class SpectrumApp:
         self.view = ViewSettings()
         self.grid_config = grid_config or {}  # grid roots other than data/, e.g. {"bosz_root": ...}
         self.custom_lines, self.custom_medium, self.custom_window = "", "air", None
+        self.grid_browser = None
 
         self._build_menu()
         status = ttk.Frame(root)
@@ -155,6 +156,7 @@ class SpectrumApp:
         menu = tk.Menu(self.root)
         files = tk.Menu(menu, tearoff=False)
         files.add_command(label="Open spectra…", accelerator="Ctrl+O", command=self.open_files)
+        files.add_command(label="Open from model grid…", command=self.open_grid_browser)
         files.add_separator()
         files.add_command(label="Open session…", command=self.open_session)
         files.add_command(label="Save session…", accelerator="Ctrl+S", command=self.save_session)
@@ -182,9 +184,13 @@ class SpectrumApp:
         scroll.pack(side="left", fill="y")
         self.tree.bind("<<TreeviewSelect>>", lambda e: self._select())
         self.tree.bind("<Double-1>", self._toggle_visible)
+        # Opening on one row, actions on the selected spectrum on the next.
         buttons = ttk.Frame(panel)
-        buttons.pack(fill="x", pady=4)
+        buttons.pack(fill="x", pady=(4, 0))
         ttk.Button(buttons, text="Open…", command=self.open_files).pack(side="left")
+        ttk.Button(buttons, text="Open from grid…", command=self.open_grid_browser).pack(side="left")
+        buttons = ttk.Frame(panel)
+        buttons.pack(fill="x", pady=(0, 4))
         self.remove_button = ttk.Button(buttons, text="Remove", command=self.remove)
         self.remove_button.pack(side="left")
         self.color_button = ttk.Button(buttons, text="Colour…", command=self.choose_color)
@@ -300,6 +306,38 @@ class SpectrumApp:
         self._enable_controls()
         if errors:
             messagebox.showwarning("Spectra", "\n".join(errors))
+
+    def open_grid_browser(self):
+        from .grid_browser import GridBrowser
+
+        if self.grid_browser is not None and self.grid_browser.exists():
+            self.grid_browser.top.lift()
+        else:
+            self.grid_browser = GridBrowser(self.root, self.open_grid_models, grid_config=self.grid_config)
+        return self.grid_browser
+
+    def open_grid_models(self, models, mode):
+        """Add grid models as spectra, at the selected spectrum's velocity if one is selected."""
+        _, selected = self.selected()
+        redshift = selected.transform.redshift if selected is not None else 0.0
+        first = not self.entries
+        errors, rows = [], []
+        for model in models:
+            try:
+                entry = open_entry(None, color=next_color(list(self.entries.values())),
+                                   grid_model=model_reference(model, mode),
+                                   transform=DisplayTransform(redshift=redshift), grid_config=self.grid_config)
+            except (OSError, ValueError, KeyError) as exc:
+                errors.append(f"{model.get('model_name', '?')}: {exc}")
+                continue
+            rows.append(self.add_entry(entry))
+        if first and self.entries:
+            self.plot.reset_view()
+        self.update_labels()
+        self._enable_controls()
+        if errors:
+            messagebox.showwarning("Grid models", "\n".join(errors))
+        return rows
 
     def remove(self):
         row, _ = self.selected()

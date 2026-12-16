@@ -12,9 +12,9 @@ from cmfgen_viewer.spectra.display import DisplaySpectrum, DisplayTransform
 from cmfgen_viewer.spectra.spectrum_files import SpectrumFile
 from cmfgen_viewer.spectra.wavelengths import air_to_vacuum
 from cmfgen_viewer.spectra.spectrum_grid_fit import (available_grids, create_fit_job, default_fit_bounds,
-                                                     fitted_transform, grid_params_label, load_grid_model,
-                                                     model_reference, observed_for_fit, reduced_chi2, run_fit_job,
-                                                     session_result)
+                                                     fitted_transform, grid_models, grid_params_label,
+                                                     load_grid_model, model_columns, model_reference, model_values,
+                                                     observed_for_fit, reduced_chi2, run_fit_job, session_result)
 from scripts.import_bosz_spectra import import_grid
 from test_desktop_viewer import write_text_spectrum
 
@@ -196,3 +196,44 @@ def test_fit_tab_runs_a_search_and_adds_the_model(fit_app, grid, tmp_path):
     entries = list(app.entries.values())
     assert entries[0].fit["status"] == "completed" and entries[1].grid_model == model.grid_model
     assert len(panel.tree.get_children()) == 2
+
+
+def test_grid_model_columns_show_what_varies(grid):
+    models, error = grid_models("bosz", "normalized", grid)
+    assert error is None and len(models) == 2
+    assert model_values(models[0])["teff_k"] == 8000
+    # Only the atmosphere family differs between the two models.
+    assert model_columns(models) == [("atmosphere_family", "family")]
+    assert model_columns([{"grid_params": {"teff_k": 1, "z_over_zsun": 1}, "grid_metadata": {"metallicity_dex": 0}},
+                          {"grid_params": {"teff_k": 2, "z_over_zsun": 2}, "grid_metadata": {"metallicity_dex": 0.3}}]
+                         ) == [("teff_k", "Teff"), ("metallicity_dex", "[M/H]")]
+
+
+def test_grid_browser_filters_sorts_and_opens_models(fit_app, grid, tmp_path):
+    from cmfgen_viewer.desktop.grid_browser import name_matches
+
+    assert name_matches("bosz2024_ap_t8000_g+4.0", "T8000*G+4") and not name_matches("bosz2024_ap", "mp")
+    app = fit_app
+    app.open_files([write_text_spectrum(tmp_path/"obs.txt")])
+    app.selected()[1].transform.redshift = 100/C
+    browser = app.open_grid_browser()
+    assert app.open_grid_browser() is browser
+    browser.top.attributes("-alpha", 0.0)
+    app.root.update()
+    assert browser.grid_box.get() == "BOSZ" and browser.status.cget("text") == "2 of 2 models"
+    assert browser.tree["columns"] == ("atmosphere_family",)
+    browser.sort_by("atmosphere_family"); browser.sort_by("atmosphere_family")
+    assert [browser.tree.set(row, "atmosphere_family") for row in browser.tree.get_children()] == ["mp", "ap"]
+    browser.pattern.set("_ap_")
+    assert browser.status.cget("text") == "1 of 2 models"
+    browser.tree.selection_set(browser.tree.get_children())
+    rows = app.tree.get_children()
+    browser.open_selected()
+    added = [row for row in app.tree.get_children() if row not in rows]
+    model = app.entries[added[0]]
+    assert model.grid_model["mode"] == "both" and "_ap_" in model.name
+    assert model.transform.redshift == pytest.approx(100/C)  # placed at the selected spectrum's velocity
+    session = tmp_path/"s.json"
+    app.save_session(session)
+    app.open_session(session)
+    assert [e.grid_model for e in app.entries.values()][1] == model.grid_model

@@ -143,6 +143,39 @@ def load_grid_model(reference: dict, config: dict | None = None) -> SpectrumFile
                         np.asarray(y, dtype=float), "vacuum", flux_mode, format="npz")
 
 
+# Parameters a grid model may carry: key, column title.
+MODEL_COLUMNS = (("teff_k", "Teff"), ("log_g", "log g"), ("z_over_zsun", "Z/Z☉"), ("metallicity_dex", "[M/H]"),
+                 ("alpha_dex", "[α/M]"), ("carbon_dex", "[C/M]"), ("vturb_km_s", "vturb"),
+                 ("r_trans_rsun", "Rt"), ("log_mdot_msun_yr", "log Ṁ"), ("v_inf_km_s", "v∞"),
+                 ("atmosphere_family", "family"), ("spectrum_label", "part"))
+
+
+def grid_models(source: str, mode: str, config: dict | None = None) -> tuple[list[dict], str | None]:
+    """Every model of a grid usable in *mode*, with the fields `model_reference` needs."""
+    return discover_grid_fit_candidates(config or {}, fit_source=source, mode=mode, basepath="",
+                                        summary_cache_db="", model_name_pattern="")
+
+
+def model_values(model: dict) -> dict:
+    """A grid model's parameters by `MODEL_COLUMNS` key; missing ones are left out."""
+    params = model.get("grid_params") or model.get("tlusty_params") or {}
+    metadata = model.get("grid_metadata") or {}
+    values = {**metadata, **params, "spectrum_label": model.get("spectrum_label")}
+    return {key: values[key] for key, _ in MODEL_COLUMNS if values.get(key) not in (None, "")}
+
+
+def model_columns(models: list[dict]) -> list[tuple[str, str]]:
+    """The columns that tell *models* apart; Z/Z☉ only when [M/H] is absent."""
+    seen = {key: set() for key, _ in MODEL_COLUMNS}
+    for model in models:
+        for key, value in model_values(model).items():
+            seen[key].add(value)
+    varying = [(key, label) for key, label in MODEL_COLUMNS if len(seen[key]) > 1]
+    if any(key == "metallicity_dex" for key, _ in varying):
+        varying = [(key, label) for key, label in varying if key != "z_over_zsun"]
+    return varying
+
+
 def grid_params_label(item: dict) -> str:
     """Grid parameters of a result, e.g. "Teff 30000 K, log g 4.0"."""
     params = item.get("grid_params") or {}

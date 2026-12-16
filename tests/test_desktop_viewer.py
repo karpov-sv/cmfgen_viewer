@@ -59,7 +59,8 @@ def test_colors_avoid_those_in_use(tmp_path):
 def test_desktop_modules_do_not_load_flask():
     pytest.importorskip("matplotlib")
     pytest.importorskip("tkinter")
-    code = ("import sys; import cmfgen_viewer.desktop.app, cmfgen_viewer.desktop.plot_panel, cmfgen_viewer.desktop.info_window; "
+    code = ("import sys; import cmfgen_viewer.desktop.app, cmfgen_viewer.desktop.plot_panel, cmfgen_viewer.desktop.info_window, "
+            "cmfgen_viewer.desktop.custom_lines, cmfgen_viewer.desktop.grid_browser; "
             "assert 'flask' not in sys.modules")
     subprocess.run([sys.executable, "-c", code], check=True)
 
