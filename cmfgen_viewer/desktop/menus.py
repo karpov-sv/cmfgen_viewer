@@ -3,7 +3,8 @@
 The View and Lines menus use the same Tk variables as the side panel, so a
 change in either place shows in both. On macOS the About and Quit entries go
 to the application menu and shortcuts use the Command key; elsewhere they use
-Control, and About sits in the Help menu.
+Control, and About sits in the Help menu. The guide opens from the Help menu:
+on macOS through the entry the system adds there ("<app> Help").
 """
 
 from __future__ import annotations
@@ -11,7 +12,6 @@ from __future__ import annotations
 import platform
 import sys
 import tkinter as tk
-import webbrowser
 from tkinter import messagebox
 
 from ..core.locations import CHECKOUT_ROOT, DOCS_DIR
@@ -62,6 +62,9 @@ def build_menus(app) -> tk.Menu:
         bar.add_cascade(menu=application)
         root.createcommand("tkAboutDialog", lambda: show_about(root))
         root.createcommand("tk::mac::Quit", root.destroy)
+        # macOS adds "<app> Help" to the Help menu; it calls this hook, or else the
+        # system help viewer, which has nothing for a script and reports an error.
+        root.createcommand("tk::mac::ShowHelp", lambda: open_guide(app))
 
     files = tk.Menu(bar, tearoff=False)
     command(files, "Open spectra…", app.open_files, "o")
@@ -113,8 +116,9 @@ def build_menus(app) -> tk.Menu:
     bar.add_cascade(label="Lines", menu=lines)
 
     help_menu = tk.Menu(bar, name="help", tearoff=False)
+    if not MAC:  # on macOS the automatic "<app> Help" entry opens the guide
+        command(help_menu, "Desktop viewer guide", lambda: open_guide(app))
     command(help_menu, "Mouse and keyboard", lambda: show_mouse_and_keys(root))
-    command(help_menu, "Desktop viewer guide", open_guide)
     if not MAC:
         help_menu.add_separator()
         command(help_menu, f"About {APP_NAME}", lambda: show_about(root))
@@ -143,5 +147,14 @@ def show_mouse_and_keys(root) -> None:
     messagebox.showinfo("Mouse and keyboard", "Mouse and keyboard", parent=root, detail=text)
 
 
-def open_guide() -> None:
-    webbrowser.open(GUIDE.as_uri())
+def open_guide(app):
+    """The guide in a help window, at its desktop section; one window at a time."""
+    from .help_window import HelpWindow
+
+    window = getattr(app, "help_window", None)
+    if window is not None and window.exists():
+        window.top.lift()
+        window.scroll_to("desktop-viewer")
+    else:
+        app.help_window = HelpWindow(app.root, GUIDE, "desktop-viewer")
+    return app.help_window

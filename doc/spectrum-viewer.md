@@ -489,7 +489,10 @@ The menu bar repeats the panel's controls: **File** (spectra, grid models,
 sessions), **Spectrum** (show or hide, colour, information, reset transform,
 remove), **View** (wavelength convention, log axes, median division, legend,
 grid, reset view, fit flux), **Lines** (line groups, tellurics, editing custom
-lines) and **Help** (mouse and keyboard reference, this guide, About). Menu
+lines) and **Help** (mouse and keyboard reference, About, and this guide in a
+help window with contents, Find and Back, which follows links between the
+`doc/` guides and opens web links in the browser; on macOS it is the
+**CMFGEN Spectra Help** entry the system adds to that menu). Menu
 and panel settings stay in step. Shortcuts use Command on macOS and Control
 elsewhere: O open, G open from a grid, S save the session, I information,
 R reset the view, L edit custom lines; Delete removes the selected spectrum.
