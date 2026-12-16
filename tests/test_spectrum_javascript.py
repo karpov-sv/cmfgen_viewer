@@ -8,7 +8,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from cmfgen_viewer.spectra.transforms import _gaussian_broaden_by_velocity, reddening_scale, apply_spectrum_transform
+from cmfgen_viewer.spectra.transforms import gaussian_broaden_by_velocity, reddening_scale, apply_spectrum_transform
 
 NODE = shutil.which("node")
 MODULE = (
@@ -59,7 +59,7 @@ def test_browser_line_broadening_matches_fitting(descending, sigma):
     actual = browser_calculate(
         "broadening", x=wavelength.tolist(), y=flux.tolist(), sigma=sigma
     )
-    expected = _gaussian_broaden_by_velocity(wavelength, flux, sigma)
+    expected = gaussian_broaden_by_velocity(wavelength, flux, sigma)
     # The preview and scipy truncate Gaussian kernels at slightly different
     # pixel boundaries; this bound protects line shapes without changing them.
     np.testing.assert_allclose(actual, expected, rtol=3e-5, atol=1e-8)

@@ -463,7 +463,46 @@ Optical Hβ, Hα, [O III], and [S II] positions follow the
 Air/vacuum conversion uses the Ciddor (1996) equation documented on that page.
 Air catalog entries are converted to vacuum before the display convention is
 applied. Source redshift is applied in vacuum before the displayed medium conversion;
-the stored rest catalog is unchanged.
+the stored rest catalog is unchanged. The catalog and the telluric bands are stored
+in `cmfgen_viewer/data/spectral_lines.json`, shared by the web viewer and the
+[desktop viewer](#desktop-viewer).
+
+## Desktop viewer
+
+`cmfgen_spectra.py` is a separate desktop window for viewing and comparing
+spectra, without the web server. It needs Tk, which comes with Python, and
+matplotlib (`pip install -r requirements-desktop.txt`).
+
+```sh
+python3 cmfgen_spectra.py model_a/obs/obs_fin star.fits star2.txt
+python3 cmfgen_spectra.py --session comparison.json
+```
+
+It opens CMFGEN `obs_fin*`, `obs_cont` and `OBSFLUX` files and observed
+spectra in the upload formats (FITS, VOTable, text). CMFGEN fluxes (Jy at
+1 kpc) are converted to F_λ per Å, as in the absolute display mode above.
+Observed files are read as air wavelengths by default; change **File
+wavelengths are in** for a vacuum file. All curves are shown on one
+wavelength convention, chosen under **View**.
+
+Select a spectrum to set its velocity (km/s, applied as z = v/c like the
+web viewer), Gaussian broadening σ, reddening E(B−V) with R_V, a log₁₀ flux
+factor and an offset, or apply a change to all spectra. Broadening is applied
+in the rest frame, before the velocity shift and reddening. The reference
+lines are the catalog above; they can follow the selected spectrum's
+velocity. Double-click a spectrum to hide it. Wavelength ticks are plain
+numbers on both linear and log axes; the grid and legend can be turned off.
+
+The mouse wheel zooms around the cursor; the toolbar pans, zooms to a
+rectangle and saves the figure. Its Home button, like **Reset view**, fits the
+visible spectra; reference lines and telluric bands never affect the range.
+**Fit flux to view** rescales the flux axis to the visible wavelengths. Only the visible range is drawn, reduced
+to the extremes in each pixel column, so large spectra stay responsive.
+
+**File → Save session** writes the open files, their settings and the view to
+a JSON file. A session stores file paths, not data. Each path is saved
+absolute and relative to the session file, so a folder moved together with
+its session still opens.
 
 ### PoWR optical grids
 

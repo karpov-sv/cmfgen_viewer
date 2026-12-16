@@ -30,6 +30,9 @@ optional automatic convergence loop, and maintains fixes to the CMFGEN source.
   ([LTE and hydro](doc/lte-hydro.md), [main computation](doc/main-computation.md)).
 - **Command-line tools:** `cmfgen_run.py` for model status and native execution,
   including automatic convergence, and `cmfgen_model.py` for maintenance.
+- **Desktop spectrum viewer:** `cmfgen_spectra.py`, a Tk/matplotlib window to
+  overlay and transform model and observed spectra, with reference lines and
+  saved sessions ([desktop viewer](doc/spectrum-viewer.md#desktop-viewer)).
 - **CMFGEN source fixes:** a cumulative patch set against the 18jun25 release,
   with a standalone updater.
 - **System page and documentation:** effective settings, background tasks,

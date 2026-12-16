@@ -12,6 +12,7 @@ must be added here. Layers, from the bottom up:
 - auto.entry: the runner's only entry into automatic convergence
 - auto:       automatic convergence
 - web:        Flask application, routes, CLI front ends
+- desktop:    Tk/matplotlib spectrum viewer; independent of web, and web of it
 """
 
 from __future__ import annotations
@@ -33,6 +34,7 @@ LAYER_MODULES = {
     "auto.entry": "runner.auto.entry",
     "auto": "runner.auto",
     "web": "web __main__",
+    "desktop": "desktop",
 }
 
 _BELOW_SPECTRA = {"formats", "core", "model"}
@@ -45,7 +47,8 @@ ALLOWED = {
     "runner": _BELOW_SPECTRA | {"spectra", "auto.entry"},
     "auto.entry": _BELOW_SPECTRA | {"spectra", "runner", "auto"},
     "auto": _BELOW_SPECTRA | {"spectra", "runner", "auto.entry"},
-    "web": set(LAYER_MODULES),
+    "web": set(LAYER_MODULES) - {"desktop"},
+    "desktop": _BELOW_SPECTRA | {"spectra"},
 }
 
 _LAYER_OF = {name: layer for layer, names in LAYER_MODULES.items() for name in names.split()}

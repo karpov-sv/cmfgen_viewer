@@ -504,7 +504,7 @@ class PreparedSpectrumTransform:
                     self.broadening_geometry = _PreparedBroadeningGeometry(self.wavelength)
                 values = self.broadening_geometry(values, broadening_km_s, shifted)
             else:
-                values = _gaussian_broaden_by_velocity(shifted, values, broadening_km_s)
+                values = gaussian_broaden_by_velocity(shifted, values, broadening_km_s)
         if self.wavelength_medium == "air":
             if redshift not in self.medium_cache:
                 air = vacuum_to_air(shifted)
@@ -549,7 +549,7 @@ def crop_model_for_fit(wavelength: Any, flux: Any, observed_x: Any,
     return wavelength[left:right], flux[left:right]
 
 
-def _gaussian_broaden_by_velocity(wavelength: Any, flux: Any, sigma_km_s: float) -> Any:
+def gaussian_broaden_by_velocity(wavelength: Any, flux: Any, sigma_km_s: float) -> Any:
     if np is None:
         return flux
     if sigma_km_s <= 0 or wavelength.size < 3:
@@ -633,7 +633,7 @@ def _apply_transform_arrays(
         transformed_y = transformed_y * reddening_scale(transformed_x, ebv)
 
     if broadening_km_s > 0:
-        transformed_y = _gaussian_broaden_by_velocity(
+        transformed_y = gaussian_broaden_by_velocity(
             transformed_x, transformed_y, broadening_km_s
         )
 

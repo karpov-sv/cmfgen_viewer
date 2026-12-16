@@ -1,0 +1,115 @@
+"""Desktop viewer state and its session file.
+
+A session records which files are open, their wavelength medium, colour,
+visibility and transform, plus the view settings. It stores file paths, not
+data, so reopening reads the files again. A path is saved both absolute and
+relative to the session file, so a folder of spectra plus its session can
+be moved together.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+from dataclasses import asdict, dataclass, field, replace
+from pathlib import Path
+
+from ..spectra.display import DisplaySpectrum, DisplayTransform
+from ..spectra.spectrum_files import SpectrumFile, load_spectrum_file
+from ..spectra.wavelengths import normalize_wavelength_medium
+
+SESSION_VERSION = 1
+PALETTE = ("#1f77b4", "#d62728", "#2ca02c", "#ff7f0e", "#9467bd", "#8c564b",
+           "#e377c2", "#17becf", "#7f7f7f", "#bcbd22")
+
+
+@dataclass
+class SpectrumEntry:
+    """An open spectrum: the file contents, its display cache and settings."""
+    data: SpectrumFile
+    color: str
+    visible: bool = True
+    transform: DisplayTransform = field(default_factory=DisplayTransform)
+
+    def __post_init__(self):
+        self.display = DisplaySpectrum(self.data.wavelength, self.data.flux, self.data.medium)
+
+    @property
+    def name(self) -> str:
+        return self.data.name
+
+    def with_medium(self, medium: str) -> "SpectrumEntry":
+        """The same file read on another wavelength convention."""
+        data = replace(self.data, medium=normalize_wavelength_medium(medium))
+        return SpectrumEntry(data, self.color, self.visible, self.transform)
+
+
+@dataclass
+class ViewSettings:
+    medium: str = "vacuum"
+    log_x: bool = False
+    log_y: bool = False
+    normalize: bool = False
+    legend: bool = True
+    grid: bool = True
+    line_groups: list[str] = field(default_factory=list)
+    lines_follow_selected: bool = False
+    tellurics: bool = False
+    xlim: list[float] | None = None
+    ylim: list[float] | None = None
+
+    @classmethod
+    def from_dict(cls, values: dict) -> "ViewSettings":
+        view = cls(**{key: values[key] for key in cls.__dataclass_fields__ if key in values})
+        view.medium = normalize_wavelength_medium(view.medium)
+        for limits in (view.xlim, view.ylim):
+            if limits is not None and (len(limits) != 2 or not all(isinstance(v, (int, float)) for v in limits)):
+                raise ValueError("Invalid saved axis limits")
+        return view
+
+
+def open_entry(path, *, color: str, medium: str | None = None, visible: bool = True,
+               transform: DisplayTransform | None = None) -> SpectrumEntry:
+    return SpectrumEntry(load_spectrum_file(path, medium=medium), color, visible, transform or DisplayTransform())
+
+
+def next_color(entries) -> str:
+    used = {entry.color for entry in entries}
+    return next((color for color in PALETTE if color not in used), PALETTE[len(entries) % len(PALETTE)])
+
+
+def save_session(path, entries, view: ViewSettings) -> None:
+    path = Path(path)
+    spectra = []
+    for entry in entries:
+        try:
+            relative = os.path.relpath(entry.data.path, path.resolve().parent)
+        except ValueError:  # another drive on Windows
+            relative = None
+        spectra.append({"path": str(entry.data.path), "relative_path": relative, "medium": entry.data.medium,
+                        "color": entry.color, "visible": entry.visible, "transform": asdict(entry.transform)})
+    payload = {"format": "cmfgen-spectra-session", "version": SESSION_VERSION,
+               "view": asdict(view), "spectra": spectra}
+    temporary = path.with_name(path.name + ".tmp")
+    temporary.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
+    temporary.replace(path)
+
+
+def read_session(path) -> tuple[list[dict], ViewSettings]:
+    """Saved spectrum settings (with a resolved "path") and the view."""
+    path = Path(path)
+    payload = json.loads(path.read_text(encoding="utf-8"))
+    if payload.get("format") != "cmfgen-spectra-session" or payload.get("version") != SESSION_VERSION:
+        raise ValueError(f"{path.name} is not a version {SESSION_VERSION} spectrum session")
+    rows = []
+    for item in payload.get("spectra", []):
+        saved = Path(item["path"])
+        relative = item.get("relative_path")
+        candidate = path.resolve().parent/relative if relative else None
+        # Prefer the original location; fall back to the moved folder.
+        resolved = saved if saved.is_file() or candidate is None or not candidate.is_file() else candidate
+        rows.append({"path": resolved, "medium": normalize_wavelength_medium(item.get("medium", "vacuum")),
+                     "color": str(item.get("color") or PALETTE[len(rows) % len(PALETTE)]),
+                     "visible": bool(item.get("visible", True)),
+                     "transform": DisplayTransform.from_dict(item.get("transform", {}))})
+    return rows, ViewSettings.from_dict(payload.get("view", {}))

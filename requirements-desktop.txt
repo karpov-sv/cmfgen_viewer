@@ -1,0 +1,3 @@
+# Optional: desktop spectrum viewer (cmfgen_spectra.py). Tk comes with Python.
+-r requirements.txt
+matplotlib>=3.5,<4.0

@@ -23,6 +23,7 @@ python3 cmfgen_model.py show|get|set|copy|cleanup|structure ... [--plan] [--json
 python3 cmfgen_patch.py /path/to/cur_cmf [--check]                    # apply bundled CMFGEN source patch
 python3 cmfgen_patch.py /path/to/cur_cmf --list                       # known patch sets (working, git history, installed)
 python3 cmfgen_patch.py /path/to/cur_cmf --revert-to REV|upstream [--check]  # install an earlier patch set
+python3 cmfgen_spectra.py [files...] [--session FILE]                # desktop spectrum viewer (Tk + matplotlib, requirements-desktop.txt)
 
 # Checks
 python3 -m compileall cmfgen_viewer viewer.py
@@ -38,7 +39,7 @@ JavaScript is tested through pytest. `tests/test_*_javascript.py` run the `tests
 
 **App and routes.** `web/cli.py` parses the `.cmfgenrc` settings and CLI flags, then calls `web/app.create_app()`. That function stores all runtime settings in `app.config["CMFGEN_VIEWER"]` and registers the job stores in `app.extensions`. It registers a single blueprint, `bp`, defined in `web/view_common.py`. Route modules (`*_views.py`) attach handlers to that blueprint when imported. `web/views.py` only imports them all, so a new route module has to be added there.
 
-**Layering.** Every module belongs to one layer: `formats` < `core` < `model` < `spectra`/`parsers` < `runner` < `runner.auto` < `web`, each a subpackage of `cmfgen_viewer`. `tests/test_layers.py` holds the module → layer table and the allowed imports; add each new module there. Runner modules reach automatic convergence only through `runner/auto/entry.py`, imported inside functions. Subpackage `__init__.py` files stay free of imports; paths to templates, static files, `doc/` and `data/` come from `core/locations.py`. `tests/test_domain_imports.py` checks that non-web modules load without Flask and that runner modules load no automatic-convergence module. `tests/test_private_imports.py` forbids importing another module's underscore names. Put logic in a plain module and keep `*_views.py` thin.
+**Layering.** Every module belongs to one layer: `formats` < `core` < `model` < `spectra`/`parsers` < `runner` < `runner.auto` < `web`, each a subpackage of `cmfgen_viewer`. The `desktop` layer (Tk/matplotlib spectrum viewer) sits on `spectra`; `web` and `desktop` never import each other. `tests/test_layers.py` holds the module → layer table and the allowed imports; add each new module there. Runner modules reach automatic convergence only through `runner/auto/entry.py`, imported inside functions. Subpackage `__init__.py` files stay free of imports; paths to templates, static files, `doc/` and `data/` come from `core/locations.py`. `tests/test_domain_imports.py` checks that non-web modules load without Flask and that runner modules load no automatic-convergence module. `tests/test_private_imports.py` forbids importing another module's underscore names. Put logic in a plain module and keep `*_views.py` thin.
 
 **File browsing and parsing.**
 - `web/browser.py`: directory listing (paths resolved by `core/paths.py`), plus `classify_cmfgen_role()`, which maps filenames and patterns to roles.

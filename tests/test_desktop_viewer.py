@@ -1,0 +1,142 @@
+"""Desktop spectrum viewer: session files, and the Tk app with its window hidden."""
+import json
+import subprocess
+import sys
+
+import numpy as np
+import pytest
+
+from cmfgen_viewer.desktop.session import (PALETTE, ViewSettings, next_color, open_entry, read_session,
+                                           save_session)
+from cmfgen_viewer.spectra.display import DisplayTransform
+
+
+def write_text_spectrum(path, start=5000.0, points=400):
+    wavelength = start + np.arange(points)*0.5
+    flux = 1 - 0.5*np.exp(-0.5*((wavelength - wavelength.mean())/2)**2)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("\n".join(f"{w} {f}" for w, f in zip(wavelength, flux)) + "\n")
+    return path
+
+
+def test_session_round_trip_and_moved_folder(tmp_path):
+    first = write_text_spectrum(tmp_path/"data"/"a.txt")
+    second = write_text_spectrum(tmp_path/"data"/"b.txt", start=6000)
+    entries = [open_entry(first, color=PALETTE[0], medium="vacuum",
+                          transform=DisplayTransform(redshift=0.01, ebv=0.2)),
+               open_entry(second, color=PALETTE[1], visible=False)]
+    view = ViewSettings(medium="air", log_y=True, line_groups=["hydrogen"], xlim=[5000., 6100.], ylim=[0.4, 1.1])
+    session = tmp_path/"data"/"compare.json"
+    save_session(session, entries, view)
+    rows, restored = read_session(session)
+    assert restored == view
+    assert [row["path"] for row in rows] == [first.resolve(), second.resolve()]
+    assert rows[0]["medium"] == "vacuum" and rows[1]["medium"] == "air"
+    assert rows[0]["transform"] == DisplayTransform(redshift=0.01, ebv=0.2) and rows[1]["visible"] is False
+    # Moving the folder with its session still finds the spectra.
+    moved = tmp_path/"moved"
+    (tmp_path/"data").rename(moved)
+    rows, _ = read_session(moved/"compare.json")
+    assert [row["path"] for row in rows] == [moved/"a.txt", moved/"b.txt"]
+
+
+def test_invalid_sessions_are_refused(tmp_path):
+    path = tmp_path/"bad.json"
+    path.write_text(json.dumps({"format": "something else", "version": 1}))
+    with pytest.raises(ValueError, match="not a version"):
+        read_session(path)
+    path.write_text(json.dumps({"format": "cmfgen-spectra-session", "version": 1,
+                                "spectra": [{"path": "x", "transform": {"redshift": -2}}]}))
+    with pytest.raises(ValueError):
+        read_session(path)
+
+
+def test_colors_avoid_those_in_use(tmp_path):
+    entry = open_entry(write_text_spectrum(tmp_path/"a.txt"), color=PALETTE[0])
+    assert next_color([entry]) == PALETTE[1]
+
+
+def test_desktop_modules_do_not_load_flask():
+    pytest.importorskip("matplotlib")
+    pytest.importorskip("tkinter")
+    code = ("import sys; import cmfgen_viewer.desktop.app, cmfgen_viewer.desktop.plot_panel; "
+            "assert 'flask' not in sys.modules")
+    subprocess.run([sys.executable, "-c", code], check=True)
+
+
+@pytest.fixture
+def app():
+    pytest.importorskip("matplotlib")
+    tk = pytest.importorskip("tkinter")
+    try:
+        root = tk.Tk()
+    except tk.TclError as exc:
+        pytest.skip(f"No display for Tk: {exc}")
+    root.withdraw()
+    from cmfgen_viewer.desktop.app import SpectrumApp
+    application = SpectrumApp(root)
+    yield application
+    root.destroy()
+
+
+def test_app_opens_transforms_and_saves_a_session(app, tmp_path, monkeypatch):
+    warnings = []
+    monkeypatch.setattr("cmfgen_viewer.desktop.app.messagebox.showwarning", lambda *a: warnings.append(a))
+    first = write_text_spectrum(tmp_path/"a.txt")
+    second = write_text_spectrum(tmp_path/"b.txt", start=5050)
+    app.open_files([first, second, tmp_path/"missing.txt"])
+    app.root.update()
+    assert len(app.entries) == 2 and warnings and "missing.txt" in warnings[0][1]
+    row, entry = app.selected()
+    assert entry.name == "b.txt"
+    app.params["redshift"]._from_scale(0.01*299792.458)  # velocity control, km/s
+    assert entry.transform.redshift == pytest.approx(0.01)
+    assert app.params["redshift"].spin.get() == "2997.9"
+    # Text uploads are read as air; the default display is vacuum.
+    assert entry.data.medium == "air" and app.medium.get() == "vacuum"
+    assert np.allclose(app.plot.full[row][0], entry.display.vacuum*1.01)
+    app.medium.set("air"); app.redraw_all()
+    assert np.allclose(app.plot.full[row][0], entry.data.wavelength*1.01, rtol=1e-6)
+    app.medium.set("vacuum"); app.redraw_all()
+    # Zoomed curves cover the whole visible range.
+    app.plot.set_limits([5150, 5200], [0, 2]); app.plot.refresh(); app.root.update()
+    shown = app.plot.artists[row].get_xdata()
+    assert shown.min() <= 5150 and shown.max() >= 5200
+    for var in app.groups.values():
+        var.set(True)
+    app.tellurics.set(True); app.follow.set(True); app.draw_markers()
+    # Overlays near the view are drawn; they never enter the data limits.
+    app.plot.set_limits([4850, 4950], [0, 2]); app.plot.refresh(); app.root.update()
+    labels = {m.get_text() for m in app.plot.markers if hasattr(m, "get_text")}
+    assert "Hβ" in labels and "Hα" not in labels
+    assert not np.isfinite(app.plot.ax.dataLim.intervalx).any()
+    # Home fits the visible spectra, as Reset view does.
+    app.plot.toolbar.home(); app.root.update()
+    lo, hi = app.plot.ax.get_xlim()
+    data = np.concatenate([x for x, _ in app.plot.full.values()])
+    assert lo == pytest.approx(data.min()) and hi == pytest.approx(data.max())
+    app.log_y.set(True); app.set_scales(); app.normalize.set(True); app.redraw_all(); app.root.update()
+    session = tmp_path/"s.json"
+    app.save_session(session)
+    app.close_all()
+    assert not app.entries and not app.plot.artists
+    app.open_session(session); app.root.update()
+    assert [e.name for e in app.entries.values()] == ["a.txt", "b.txt"]
+    restored = list(app.entries.values())[1]
+    assert restored.transform.redshift == pytest.approx(0.01)
+    assert app.log_y.get() and app.normalize.get() and app.medium.get() == "vacuum"
+    app.grid.set(False); app.set_grid(); app.save_session(session); app.open_session(session)
+    assert app.grid.get() is False and not any(line.get_visible() for line in app.plot.ax.get_xgridlines())
+    app.remove(); app.root.update()
+    assert len(app.entries) == 1
+
+
+def test_wavelength_ticks_are_plain_numbers(app, tmp_path):
+    app.open_files([write_text_spectrum(tmp_path/"a.txt", start=6560, points=20)])
+    ax = app.plot.ax
+    for log, xlim in ((False, (6560, 6565)), (False, (900, 45000)), (True, (900, 45000)), (True, (6000, 7000))):
+        app.log_x.set(log); app.set_scales(); app.plot.set_limits(list(xlim), [0, 2])
+        app.plot.canvas.draw()
+        labels = [t.get_text() for t in ax.get_xticklabels() + ax.get_xticklabels(minor=True) if t.get_text()]
+        assert labels and all(text.replace(".", "").replace("−", "").isdigit() for text in labels), labels
+        assert not ax.xaxis.get_offset_text().get_text()
