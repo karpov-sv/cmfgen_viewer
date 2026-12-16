@@ -150,3 +150,37 @@ def test_wavelength_ticks_are_plain_numbers(app, tmp_path):
         labels = [t.get_text() for t in ax.get_xticklabels() + ax.get_xticklabels(minor=True) if t.get_text()]
         assert labels and all(text.replace(".", "").replace("−", "").isdigit() for text in labels), labels
         assert not ax.xaxis.get_offset_text().get_text()
+
+
+def test_custom_lines_are_edited_drawn_and_saved(app, tmp_path):
+    app.open_files([write_text_spectrum(tmp_path/"a.txt")])
+    window = app.edit_custom_lines()
+    assert app.edit_custom_lines() is window  # one editor at a time
+    window.top.attributes("-alpha", 0.0)
+    window.clear()
+    window.text.insert("1.0", "5100 [Test]\nbad row\n")
+    app.root.update()
+    assert "1 custom line(s)" in window.status.cget("text") and "Ignored rows: 2" in window.status.cget("text")
+    assert app.groups["custom"].get()  # entering lines turns them on
+    app.plot.set_limits([5000, 5200], [0, 2]); app.draw_markers(); app.root.update()
+    labels = {m.get_text() for m in app.plot.markers if hasattr(m, "get_text")}
+    assert "[Test]" in labels
+
+    def custom_position():
+        return next(m.get_xdata()[0] for m in app.plot.markers
+                    if getattr(m, "get_xdata", None) and 5099 < m.get_xdata()[0] < 5102)
+
+    # Air input is drawn at its vacuum position on a vacuum axis.
+    assert custom_position() == pytest.approx(5101.42, abs=0.01)
+    app.medium.set("air"); app.redraw_all()
+    assert custom_position() == pytest.approx(5100)
+    window.medium.set("vacuum"); window._changed()
+    assert app.custom_medium == "vacuum"
+    session = tmp_path/"s.json"
+    app.save_session(session)
+    app.custom_lines = ""
+    app.open_session(session); app.root.update()
+    assert app.custom_lines.startswith("5100 [Test]") and app.custom_medium == "vacuum"
+    assert app.groups["custom"].get() and not window.exists()
+    app.groups["custom"].set(False); app.draw_markers()
+    assert "[Test]" not in {m.get_text() for m in app.plot.markers if hasattr(m, "get_text")}

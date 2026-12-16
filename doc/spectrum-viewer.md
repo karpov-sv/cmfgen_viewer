@@ -490,6 +490,9 @@ viewer), Gaussian broadening σ, reddening E(B−V) with R_V, a log₁₀ flux f
 and an offset, or apply a change to all spectra. Broadening is applied in the
 rest frame, before the velocity shift and reddening. The reference lines are
 the catalog above; they can follow the selected spectrum's velocity.
+**Custom** shows your own lines: **Edit…** opens a list with one wavelength
+and optional label per row, in air or vacuum, read like the web viewer's
+custom lines. Edits apply as you type, and the list is saved in sessions.
 Double-click a spectrum to hide it. **Info…** opens a window describing the
 selected file as read: type and format, points, wavelength range, pixel
 sampling (Δλ and λ/Δλ), the resolving power if a FITS header states it

@@ -59,6 +59,8 @@ class ViewSettings:
     line_groups: list[str] = field(default_factory=list)
     lines_follow_selected: bool = False
     tellurics: bool = False
+    custom_lines: str = ""  # parse_custom_lines() text: wavelength and label per row
+    custom_lines_medium: str = "air"
     xlim: list[float] | None = None
     ylim: list[float] | None = None
 
@@ -66,6 +68,8 @@ class ViewSettings:
     def from_dict(cls, values: dict) -> "ViewSettings":
         view = cls(**{key: values[key] for key in cls.__dataclass_fields__ if key in values})
         view.medium = normalize_wavelength_medium(view.medium)
+        view.custom_lines_medium = normalize_wavelength_medium(view.custom_lines_medium)
+        view.custom_lines = str(view.custom_lines)
         for limits in (view.xlim, view.ylim):
             if limits is not None and (len(limits) != 2 or not all(isinstance(v, (int, float)) for v in limits)):
                 raise ValueError("Invalid saved axis limits")

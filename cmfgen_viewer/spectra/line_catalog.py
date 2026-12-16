@@ -8,6 +8,8 @@ the file; callers get vacuum and air positions.
 from __future__ import annotations
 
 import json
+import math
+import re
 from functools import lru_cache
 
 from ..core.locations import SPECTRAL_LINES_FILE
@@ -25,11 +27,42 @@ def line_catalog() -> dict:
     return data
 
 
-def reference_lines(medium: str = "vacuum", redshift: float = 0.0) -> list[dict]:
-    """Lines sorted by wavelength, redshifted in vacuum, then shown in *medium*."""
+# A wavelength (Fortran D exponents allowed), then an optional label after
+# spaces, a comma or a semicolon; the same rule as parseCustomLines in
+# static/spectral_lines.js.
+_CUSTOM_LINE = re.compile(r"^([+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eEdD][+-]?\d+)?)(?:[\s,;]+(.*))?$")
+
+
+def parse_custom_lines(text: str, medium: str = "air") -> tuple[list[list], list[int]]:
+    """Custom line rows in catalog form ([label, "custom", wavelength, medium])
+    and the 1-based numbers of rows that are not a positive wavelength.
+
+    Blank rows and `#` comments are skipped; a missing label becomes "λ Å".
+    """
+    medium = normalize_wavelength_medium(medium)
+    lines, invalid = [], []
+    for number, row in enumerate(str(text).splitlines(), start=1):
+        row = row.strip()
+        if not row or row.startswith("#"):
+            continue
+        match = _CUSTOM_LINE.match(row)
+        wavelength = float(match.group(1).replace("d", "e").replace("D", "e")) if match else math.nan
+        if not (math.isfinite(wavelength) and wavelength > 0):
+            invalid.append(number)
+            continue
+        label = (match.group(2) or "").strip() or f"{wavelength:.15g} Å"
+        lines.append([label, "custom", wavelength, medium])
+    return lines, invalid
+
+
+def reference_lines(medium: str = "vacuum", redshift: float = 0.0, custom=()) -> list[dict]:
+    """Lines sorted by wavelength, redshifted in vacuum, then shown in *medium*.
+
+    *custom* adds rows from `parse_custom_lines`.
+    """
     medium = normalize_wavelength_medium(medium)
     rows = []
-    for label, group, wavelength, native in line_catalog()["lines"]:
+    for label, group, wavelength, native in [*line_catalog()["lines"], *custom]:
         vacuum = float(air_to_vacuum(wavelength)) if native == "air" else float(wavelength)
         shifted = vacuum*(1 + redshift)
         rows.append({"label": label, "group": group, "vacuum": vacuum,

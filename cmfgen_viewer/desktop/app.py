@@ -14,7 +14,7 @@ from tkinter import colorchooser, filedialog, messagebox, ttk
 
 from ..spectra.constants import LIGHT_SPEED_KM_PER_S
 from ..spectra.display import DisplayTransform
-from ..spectra.line_catalog import line_groups, reference_lines, telluric_bands
+from ..spectra.line_catalog import line_groups, parse_custom_lines, reference_lines, telluric_bands
 from ..spectra.spectrum_grid_fit import fit_mode, fitted_transform, model_reference
 from ..spectra.wavelengths import air_to_vacuum, vacuum_to_air
 from .fit_panel import FitPanel
@@ -118,6 +118,7 @@ class SpectrumApp:
         self.entries: dict[str, object] = {}  # tree row id -> SpectrumEntry
         self.view = ViewSettings()
         self.grid_config = grid_config or {}  # grid roots other than data/, e.g. {"bosz_root": ...}
+        self.custom_lines, self.custom_medium, self.custom_window = "", "air", None
 
         self._build_menu()
         status = ttk.Frame(root)
@@ -253,11 +254,10 @@ class SpectrumApp:
         row = ttk.Frame(lines)
         row.pack(anchor="w")
         for name, info in line_groups().items():
-            if name == "custom":
-                continue
             self.groups[name] = tk.BooleanVar()
             ttk.Checkbutton(row, text=info["label"], variable=self.groups[name],
                             command=self.draw_markers).pack(side="left")
+        ttk.Button(row, text="Edit…", width=5, command=self.edit_custom_lines).pack(side="left")
         self.tellurics, self.follow = tk.BooleanVar(), tk.BooleanVar()
         ttk.Checkbutton(lines, text="Telluric bands", variable=self.tellurics,
                         command=self.draw_markers).pack(anchor="w")
@@ -462,13 +462,30 @@ class SpectrumApp:
     def set_grid(self):
         self.plot.set_grid(self.grid.get())
 
+    def edit_custom_lines(self):
+        from .custom_lines import CustomLinesWindow
+
+        if self.custom_window is not None and self.custom_window.exists():
+            self.custom_window.top.lift()
+        else:
+            self.custom_window = CustomLinesWindow(self.root, self.custom_lines, self.custom_medium,
+                                                   self.set_custom_lines)
+        return self.custom_window
+
+    def set_custom_lines(self, text, medium):
+        self.custom_lines, self.custom_medium = text, medium
+        if parse_custom_lines(text, medium)[0]:
+            self.groups["custom"].set(True)  # entering lines means showing them
+        self.draw_markers()
+
     def draw_markers(self):
         _, entry = self.selected()
         redshift = entry.transform.redshift if self.follow.get() and entry is not None else 0.0
         medium = self.medium.get()
         colors = line_groups()
+        custom = parse_custom_lines(self.custom_lines, self.custom_medium)[0] if self.groups["custom"].get() else ()
         lines = [{"label": line["label"], "wavelength": line["wavelength"], "color": colors[line["group"]]["color"]}
-                 for line in reference_lines(medium, redshift)
+                 for line in reference_lines(medium, redshift, custom)
                  if line["group"] in self.groups and self.groups[line["group"]].get()]
         bands = telluric_bands(medium) if self.tellurics.get() else []
         self.plot.set_markers(lines, bands)
@@ -483,6 +500,7 @@ class SpectrumApp:
                             normalize=self.normalize.get(), legend=self.legend.get(), grid=self.grid.get(),
                             line_groups=[name for name, var in self.groups.items() if var.get()],
                             lines_follow_selected=self.follow.get(), tellurics=self.tellurics.get(),
+                            custom_lines=self.custom_lines, custom_lines_medium=self.custom_medium,
                             xlim=xlim, ylim=ylim)
 
     def save_session(self, path=None):
@@ -510,6 +528,9 @@ class SpectrumApp:
         for name, var in self.groups.items():
             var.set(name in view.line_groups)
         self.follow.set(view.lines_follow_selected); self.tellurics.set(view.tellurics)
+        self.custom_lines, self.custom_medium = view.custom_lines, view.custom_lines_medium
+        if self.custom_window is not None and self.custom_window.exists():
+            self.custom_window.close()  # it shows the previous list
         self.plot.legend_on = view.legend
         self.plot.set_grid(view.grid)
         self.plot.set_scales(view.log_x, view.log_y)
