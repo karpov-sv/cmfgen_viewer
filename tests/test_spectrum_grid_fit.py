@@ -1,4 +1,4 @@
-"""Grid fitting of an opened spectrum against a tiny imported BOSZ grid."""
+"""Grid fitting of an opened spectrum against a tiny imported BOSZ grid, and its session data."""
 import gzip
 from pathlib import Path
 
@@ -6,6 +6,7 @@ import numpy as np
 import pytest
 
 from cmfgen_viewer.core.job_store import JobStore
+from cmfgen_viewer.desktop.session import PALETTE, ViewSettings, open_entry, read_session, save_session
 from cmfgen_viewer.spectra.display import DisplaySpectrum, DisplayTransform
 from cmfgen_viewer.spectra.spectrum_files import SpectrumFile
 from cmfgen_viewer.spectra.spectrum_grid_fit import (available_grids, create_fit_job, default_fit_bounds,
@@ -13,6 +14,7 @@ from cmfgen_viewer.spectra.spectrum_grid_fit import (available_grids, create_fit
                                                      model_reference, observed_for_fit, reduced_chi2, run_fit_job,
                                                      session_result)
 from scripts.import_bosz_spectra import import_grid
+from test_desktop_viewer import write_text_spectrum
 
 C = 299792.458
 
@@ -106,3 +108,25 @@ def test_result_labels_and_inventory(grid):
     assert grid_params_label(item) == "Teff 8000 K, log g 4, [M/H] -0.5"
     assert reduced_chi2(item) == 3.0 and reduced_chi2({"rmse": 1}) is None
     assert available_grids("normalized", grid) == [("bosz", "BOSZ", 2)]
+
+
+def test_session_keeps_fit_results_and_fitted_models(grid, tmp_path):
+    observed_path = write_text_spectrum(tmp_path/"obs.txt")
+    result = {**model_result(grid, "both"), "rmse": 0.1, "fit_params": {"redshift": 1e-4, "normalization": 2.0},
+              "window_scores": [1, 2]}
+    fit = {"settings": {"source": "bosz", "mode": "normalized", "pattern": "", "bounds": {"redshift": [-0.01, 0.01]},
+                        "wavelength_range": None},
+           "status": "completed", "error": "", "results": [session_result(result)]}
+    entries = [open_entry(observed_path, color=PALETTE[0], fit=fit),
+               open_entry(None, color=PALETTE[1], grid_model=model_reference(result, "both"),
+                          transform=fitted_transform(result, "both"), grid_config=grid)]
+    assert "window_scores" not in fit["results"][0]
+    assert entries[1].data.kind == "model" and entries[1].name == result["model_path"]
+    assert entries[1].transform.log_scale == pytest.approx(np.log10(2.0))
+    session = tmp_path/"fit.json"
+    save_session(session, entries, ViewSettings())
+    rows, _ = read_session(session)
+    assert rows[0]["fit"] == fit and rows[0]["grid_model"] is None
+    reopened = open_entry(rows[1]["path"], color=PALETTE[1], grid_model=rows[1]["grid_model"],
+                          transform=rows[1]["transform"], grid_config=grid)
+    assert np.array_equal(reopened.data.flux, entries[1].data.flux)

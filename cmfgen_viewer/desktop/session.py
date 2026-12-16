@@ -1,8 +1,9 @@
 """Desktop viewer state and its session file.
 
 A session records which files are open, their wavelength medium, colour,
-visibility and transform, plus the view settings. It stores file paths, not
-data, so reopening reads the files again. A path is saved both absolute and
+visibility and transform, plus the view settings, the last grid fit of each
+spectrum and which fitted grid models were added. It stores file paths and
+grid references, not data, so reopening reads the files again. A path is saved both absolute and
 relative to the session file, so a folder of spectra plus its session can
 be moved together.
 """
@@ -16,6 +17,7 @@ from pathlib import Path
 
 from ..spectra.display import DisplaySpectrum, DisplayTransform
 from ..spectra.spectrum_files import SpectrumFile, load_spectrum_file
+from ..spectra.spectrum_grid_fit import load_grid_model
 from ..spectra.wavelengths import normalize_wavelength_medium
 
 SESSION_VERSION = 1
@@ -30,6 +32,8 @@ class SpectrumEntry:
     color: str
     visible: bool = True
     transform: DisplayTransform = field(default_factory=DisplayTransform)
+    grid_model: dict | None = None  # model_reference() of a fitted grid model
+    fit: dict | None = None  # the last grid fit: {"settings", "status", "error", "results"}
 
     def __post_init__(self):
         self.display = DisplaySpectrum(self.data.wavelength, self.data.flux, self.data.medium)
@@ -41,7 +45,7 @@ class SpectrumEntry:
     def with_medium(self, medium: str) -> "SpectrumEntry":
         """The same file read on another wavelength convention."""
         data = replace(self.data, medium=normalize_wavelength_medium(medium))
-        return SpectrumEntry(data, self.color, self.visible, self.transform)
+        return SpectrumEntry(data, self.color, self.visible, self.transform, self.grid_model, self.fit)
 
 
 @dataclass
@@ -69,8 +73,14 @@ class ViewSettings:
 
 
 def open_entry(path, *, color: str, medium: str | None = None, visible: bool = True,
-               transform: DisplayTransform | None = None) -> SpectrumEntry:
-    return SpectrumEntry(load_spectrum_file(path, medium=medium), color, visible, transform or DisplayTransform())
+               transform: DisplayTransform | None = None, grid_model: dict | None = None,
+               fit: dict | None = None, grid_config: dict | None = None) -> SpectrumEntry:
+    """Open a file, or with *grid_model* the referenced grid model instead.
+
+    *grid_config* may name grid roots (e.g. "bosz_root") other than data/.
+    """
+    data = load_grid_model(grid_model, grid_config) if grid_model else load_spectrum_file(path, medium=medium)
+    return SpectrumEntry(data, color, visible, transform or DisplayTransform(), grid_model, fit)
 
 
 def next_color(entries) -> str:
@@ -87,7 +97,8 @@ def save_session(path, entries, view: ViewSettings) -> None:
         except ValueError:  # another drive on Windows
             relative = None
         spectra.append({"path": str(entry.data.path), "relative_path": relative, "medium": entry.data.medium,
-                        "color": entry.color, "visible": entry.visible, "transform": asdict(entry.transform)})
+                        "color": entry.color, "visible": entry.visible, "transform": asdict(entry.transform),
+                        "grid_model": entry.grid_model, "fit": entry.fit})
     payload = {"format": "cmfgen-spectra-session", "version": SESSION_VERSION,
                "view": asdict(view), "spectra": spectra}
     temporary = path.with_name(path.name + ".tmp")
@@ -111,5 +122,6 @@ def read_session(path) -> tuple[list[dict], ViewSettings]:
         rows.append({"path": resolved, "medium": normalize_wavelength_medium(item.get("medium", "vacuum")),
                      "color": str(item.get("color") or PALETTE[len(rows) % len(PALETTE)]),
                      "visible": bool(item.get("visible", True)),
-                     "transform": DisplayTransform.from_dict(item.get("transform", {}))})
+                     "transform": DisplayTransform.from_dict(item.get("transform", {})),
+                     "grid_model": item.get("grid_model") or None, "fit": item.get("fit") or None})
     return rows, ViewSettings.from_dict(payload.get("view", {}))

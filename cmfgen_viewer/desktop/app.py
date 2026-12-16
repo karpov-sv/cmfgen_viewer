@@ -469,7 +469,8 @@ class SpectrumApp:
         for item in rows:
             try:
                 entry = open_entry(item["path"], color=item["color"], medium=item["medium"],
-                                   visible=item["visible"], transform=item["transform"])
+                                   visible=item["visible"], transform=item["transform"],
+                                   grid_model=item["grid_model"], fit=item["fit"])
             except Exception as exc:
                 errors.append(f"{item['path']}: {exc}")
                 continue
