@@ -77,6 +77,7 @@ def test_text_and_cmfgen_summaries(tmp_path):
     assert labels["Flux"].startswith("F_λ") and labels["Wavelengths in file"] == "vacuum"
 
 
+@pytest.mark.desktop
 def test_info_window_shows_summary_and_header_tabs(app, tmp_path, monkeypatch):
     import tkinter as tk
     toplevel = tk.Toplevel

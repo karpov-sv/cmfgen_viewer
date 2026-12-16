@@ -39,6 +39,7 @@ def test_links_resolve_to_anchors_guides_or_urls(tmp_path):
     assert resolve_link("missing.md", current, tmp_path) == ("url", "missing.md")
 
 
+@pytest.mark.desktop
 def test_help_window_renders_navigates_and_finds(app, tmp_path, monkeypatch):
     from cmfgen_viewer.desktop import help_window, menus
 

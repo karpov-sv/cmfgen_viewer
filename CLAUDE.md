@@ -27,13 +27,15 @@ python3 cmfgen_spectra.py [files...] [--session FILE]                # desktop s
 
 # Checks
 python3 -m compileall cmfgen_viewer viewer.py
-pytest -m "not slow"                           # fast run, ~2.5 min (config in pyproject.toml)
-pytest                                         # full suite, ~7 min
+pytest -m "not slow and not desktop"           # fast run, ~2.5 min (config in pyproject.toml)
+pytest -m "not desktop"                        # full suite without desktop windows, ~7 min
+pytest -m desktop                              # desktop viewer windows only, ~7 min over a remote display
+pytest                                         # everything
 pytest tests/test_parsers_core.py -k rvtj      # single file / test
 ruff check                                     # rule set pinned in pyproject.toml
 ```
 
-JavaScript is tested through pytest. `tests/test_*_javascript.py` run the `tests/*.cjs` drivers with `node`. `tests/test_browser_smoke.py` drives `tests/browser_smoke.mjs` in headless Chromium. Both skip when `node`, `chromium` or `plotly` are missing. The `slow` marker covers whole files of runner, automatic-convergence and detached-job integration tests. In the automatic-convergence and runner files, the `stub_process_scan` marker (see `tests/conftest.py`) makes the model-activity guard skip the host-wide process walk; tests marked `real_process_scan` keep it. Tests of process detection itself (`test_process_monitor.py`, `test_model_activity.py`, `test_detached_jobs.py`, covering `model/process_monitor.py` and `model/activity.py`) must not use the stub.
+JavaScript is tested through pytest. `tests/test_*_javascript.py` run the `tests/*.cjs` drivers with `node`. `tests/test_browser_smoke.py` drives `tests/browser_smoke.mjs` in headless Chromium. Both skip when `node`, `chromium` or `plotly` are missing. The `slow` marker covers whole files of runner, automatic-convergence and detached-job integration tests. The `desktop` marker covers the tests that open Tk windows of the desktop viewer; run them when changing `cmfgen_viewer/desktop/` or the `spectra` code it uses, and mark any new test that creates a Tk root or uses the `app`/`fit_app` fixtures. In the automatic-convergence and runner files, the `stub_process_scan` marker (see `tests/conftest.py`) makes the model-activity guard skip the host-wide process walk; tests marked `real_process_scan` keep it. Tests of process detection itself (`test_process_monitor.py`, `test_model_activity.py`, `test_detached_jobs.py`, covering `model/process_monitor.py` and `model/activity.py`) must not use the stub.
 
 ## Architecture
 

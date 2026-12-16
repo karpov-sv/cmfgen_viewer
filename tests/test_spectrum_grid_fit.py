@@ -150,6 +150,7 @@ def fit_app(grid):
     root.destroy()
 
 
+@pytest.mark.desktop
 def test_fit_tab_runs_a_search_and_adds_the_model(fit_app, grid, tmp_path):
     app, panel = fit_app, fit_app.fit_panel
     observed = observed_from_model(grid, "normalized", DisplayTransform(redshift=80/C, broadening_km_s=30),
@@ -213,6 +214,7 @@ def test_grid_model_columns_show_what_varies(grid):
                          ) == [("teff_k", "Teff"), ("metallicity_dex", "[M/H]")]
 
 
+@pytest.mark.desktop
 def test_grid_browser_filters_sorts_and_opens_models(fit_app, grid, tmp_path):
     from cmfgen_viewer.desktop.grid_browser import name_matches
 
@@ -318,6 +320,7 @@ def test_cmfgen_fit_recovers_velocity_reddening_and_distance(cmfgen_grid):
     assert np.allclose(np.interp(observed.wavelength, fx, fy), observed.flux, rtol=0.01)
 
 
+@pytest.mark.desktop
 def test_grid_browser_opens_cmfgen_models(cmfgen_grid, tmp_path):
     pytest.importorskip("matplotlib")
     tk = pytest.importorskip("tkinter")
@@ -367,6 +370,7 @@ def test_fit_with_diagnostic_regions_scores_each_window(grid):
         observed_for_fit(observed, None, parse_fit_regions("4985, 4990", ""))
 
 
+@pytest.mark.desktop
 def test_fit_tab_regions_are_edited_drawn_zoomed_and_fitted(fit_app, grid, tmp_path):
     app, panel = fit_app, fit_app.fit_panel
     observed = observed_from_model(grid, "normalized", DisplayTransform(redshift=80/C, broadening_km_s=30),

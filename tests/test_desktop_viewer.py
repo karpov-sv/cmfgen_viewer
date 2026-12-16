@@ -84,6 +84,7 @@ def app():
     root.destroy()
 
 
+@pytest.mark.desktop
 def test_app_opens_transforms_and_saves_a_session(app, tmp_path, monkeypatch):
     warnings = []
     monkeypatch.setattr("cmfgen_viewer.desktop.app.messagebox.showwarning", lambda *a: warnings.append(a))
@@ -146,6 +147,7 @@ def test_app_opens_transforms_and_saves_a_session(app, tmp_path, monkeypatch):
     assert len(app.entries) == 1
 
 
+@pytest.mark.desktop
 def test_wavelength_ticks_are_plain_numbers(app, tmp_path):
     app.open_files([write_text_spectrum(tmp_path/"a.txt", start=6560, points=20)])
     ax = app.plot.ax
@@ -157,6 +159,7 @@ def test_wavelength_ticks_are_plain_numbers(app, tmp_path):
         assert not ax.xaxis.get_offset_text().get_text()
 
 
+@pytest.mark.desktop
 def test_custom_lines_are_edited_drawn_and_saved(app, tmp_path):
     app.open_files([write_text_spectrum(tmp_path/"a.txt")])
     window = app.edit_custom_lines()
@@ -191,6 +194,7 @@ def test_custom_lines_are_edited_drawn_and_saved(app, tmp_path):
     assert "[Test]" not in {m.get_text() for m in app.plot.markers if hasattr(m, "get_text")}
 
 
+@pytest.mark.desktop
 def test_custom_line_lists_are_saved_and_loaded(app, tmp_path):
     from cmfgen_viewer.desktop.custom_lines import line_list_file, read_line_list
 
@@ -219,6 +223,7 @@ def test_custom_line_lists_are_saved_and_loaded(app, tmp_path):
     assert window.get().startswith("5100 [Test]")
 
 
+@pytest.mark.desktop
 def test_menus_share_the_panel_settings_and_follow_the_selection(app, tmp_path, monkeypatch):
     from cmfgen_viewer.desktop import menus
 
@@ -259,6 +264,7 @@ def test_macos_app_name_is_set_only_on_macos(monkeypatch):
     assert macos.set_app_name("X") is False
 
 
+@pytest.mark.desktop
 def test_zoom_to_lines_and_ranges(app, tmp_path):
     app.open_files([write_text_spectrum(tmp_path/"a.txt")])  # 5000-5199.5 Å, read as air
     app.custom_lines = "5100 [Test]\n"
@@ -303,6 +309,7 @@ def test_zoom_to_lines_and_ranges(app, tmp_path):
     assert view.type(view.index("end")) == "cascade" and view.entrycget(view.index("end"), "label") == "Zoom to"
 
 
+@pytest.mark.desktop
 def test_reddening_control_is_symmetric(app, tmp_path):
     app.open_files([write_text_spectrum(tmp_path/"a.txt")])
     param = app.params["ebv"]
