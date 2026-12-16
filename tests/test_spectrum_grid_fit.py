@@ -160,7 +160,10 @@ def test_fit_tab_runs_a_search_and_adds_the_model(fit_app, grid, tmp_path):
     row, entry = app.selected()
     app.native.set("vacuum"); app.set_native_medium()
     row, entry = app.selected()
-    assert panel.entry is entry and panel.grid_box.get().startswith("BOSZ")
+    # The hidden tab only records the spectrum; it lists the grids once shown.
+    assert panel.entry is entry and panel.stale and not panel.grid_box["values"]
+    app.tabs.select(panel); app.root.update()
+    assert not panel.stale and panel.grid_box.get().startswith("BOSZ")
     assert not panel.bounds["ebv"][1].winfo_ismapped()  # normalized fits do not redden
     # Velocity bounds are shown in km/s.
     assert float(panel.bounds["redshift"][1].get()) == pytest.approx(-0.02*C)

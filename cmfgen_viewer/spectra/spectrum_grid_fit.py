@@ -11,12 +11,13 @@ from __future__ import annotations
 
 import math
 import time
+from functools import lru_cache
 from pathlib import Path
 
 import numpy as np
 
 from .display import DisplayTransform
-from .grid_catalog import discover_grid_fit_candidates, imported_grid_inventory
+from .grid_catalog import discover_grid_fit_candidates
 from .grid_config import (GRID_FIT_SOURCE_BOSZ, GRID_FIT_SOURCE_PHOENIX, GRID_FIT_SOURCE_POWR,
                           GRID_FIT_SOURCE_TLUSTY, TLUSTY_CONFIDENCE_PARAM_SPECS, grid_fit_source_label,
                           npz_grid_root_path)
@@ -38,10 +39,13 @@ def fit_mode(spectrum: SpectrumFile) -> str:
 
 
 def available_grids(mode: str, config: dict | None = None) -> list[tuple[str, str, int]]:
-    """Installed grids with candidates for *mode*: (source, label, count)."""
-    field = "absolute_candidates" if mode == "both" else "normalized_candidates"
-    return [(item["source"], item["label"], int(item[field])) for item in imported_grid_inventory(config or {})
-            if item["source"] in IMPORTED_GRID_SOURCES and item.get(field)]
+    """Installed grids with candidates for *mode*: (source, label, count).
+
+    Counts the models `grid_models` lists, which is far cheaper than the web
+    viewer's inventory (both modes of every grid and a directory walk).
+    """
+    counts = ((source, len(grid_models(source, mode, config)[0])) for source in IMPORTED_GRID_SOURCES)
+    return [(source, source.upper(), count) for source, count in counts if count]
 
 
 def default_fit_bounds(mode: str, source: str) -> dict[str, tuple[float, float]]:
@@ -151,9 +155,25 @@ MODEL_COLUMNS = (("teff_k", "Teff"), ("log_g", "log g"), ("z_over_zsun", "Z/Z☉
 
 
 def grid_models(source: str, mode: str, config: dict | None = None) -> tuple[list[dict], str | None]:
-    """Every model of a grid usable in *mode*, with the fields `model_reference` needs."""
-    return discover_grid_fit_candidates(config or {}, fit_source=source, mode=mode, basepath="",
-                                        summary_cache_db="", model_name_pattern="")
+    """Every model of a grid usable in *mode*, with the fields `model_reference` needs.
+
+    Cached until the grid's models.csv changes; treat the model dicts as read-only.
+    """
+    root = npz_grid_root_path(config or {}, source)
+    try:
+        stat = (root/"models.csv").stat()
+        signature = (stat.st_mtime_ns, stat.st_size)
+    except OSError:
+        signature = None
+    models, error = _grid_models(source, mode, str(root), signature)
+    return list(models), error
+
+
+@lru_cache(maxsize=16)
+def _grid_models(source: str, mode: str, root: str, signature) -> tuple[tuple[dict, ...], str | None]:
+    models, error = discover_grid_fit_candidates({f"{source}_root": root}, fit_source=source, mode=mode,
+                                                 basepath="", summary_cache_db="", model_name_pattern="")
+    return tuple(models), error
 
 
 def model_values(model: dict) -> dict:

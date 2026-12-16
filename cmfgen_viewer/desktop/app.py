@@ -190,7 +190,8 @@ class SpectrumApp:
                                   pool_size=fit_pool_size, grid_config=self.grid_config)
         self.tabs.add(display, text="Display")
         self.tabs.add(self.fit_panel, text="Fit")
-        self.tabs.bind("<<NotebookTabChanged>>", lambda e: self.fit_tab_height())
+        # After idle: the Fit tab fills itself when first mapped, changing its height.
+        self.tabs.bind("<<NotebookTabChanged>>", lambda e: self.root.after_idle(self.fit_tab_height))
         self.update_labels()
         self._enable_controls()
 

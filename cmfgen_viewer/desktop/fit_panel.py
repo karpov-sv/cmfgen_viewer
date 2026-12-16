@@ -48,7 +48,9 @@ class FitPanel(ttk.Frame):
         self.job = None  # (job id, entry, settings) of the running search
         self.grids = {}  # mode -> [(source, label, count)]
         self.results = []
+        self.stale = False  # shown spectrum changed while the tab was hidden
         self.columnconfigure(1, weight=1)
+        self.bind("<Map>", lambda e: self._refresh() if self.stale else None)
 
         self.target = ttk.Label(self, text="Select a spectrum to fit.", wraplength=320)
         self.target.grid(row=0, column=0, columnspan=3, sticky="w", pady=(0, 4))
@@ -115,10 +117,21 @@ class FitPanel(ttk.Frame):
 
     # Showing a spectrum ----------------------------------------------------
     def show(self, entry, *, force: bool = False) -> None:
-        """Show the settings and last results of *entry* (None clears the tab)."""
-        if entry is self.entry and not force:
+        """Show the settings and last results of *entry* (None clears the tab).
+
+        While the tab is hidden this only records *entry*: listing the grids
+        reads their indexes, which should not delay opening spectra.
+        """
+        if entry is self.entry and not force and not self.stale:
             return
         self.entry = entry
+        self.stale = not self.winfo_ismapped()
+        if not self.stale:
+            self._refresh()
+
+    def _refresh(self) -> None:
+        self.stale = False
+        entry = self.entry
         if entry is None or entry.grid_model:
             self.target.config(text="Select an observed spectrum to fit." if entry else "Select a spectrum to fit.")
             self._show_results([])
