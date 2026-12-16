@@ -25,13 +25,14 @@ CMFGEN_SPECTRUM_RE = re.compile(r"^(?:obs_fin[^.]*|obs_cont|OBSFLUX)$")
 class SpectrumFile:
     path: Path
     name: str
-    kind: str  # "cmfgen" or "observed"
+    kind: str  # "cmfgen", "observed" or "model" (a fitted grid model)
     wavelength: np.ndarray  # Å, ascending, in *medium*
     flux: np.ndarray  # F_λ per Å, or normalized
     medium: str
     flux_mode: str  # "absolute" or "normalized"
     warnings: tuple[str, ...] = ()
     format: str = ""  # reader's format name, e.g. "fits-table"
+    flux_err: np.ndarray | None = None  # same units as flux; NaN where unknown
 
 
 def is_cmfgen_spectrum(path: Path) -> bool:
@@ -65,6 +66,7 @@ def load_spectrum_file(path: Path | str, *, medium: str | None = None) -> Spectr
         wavelength = np.asarray(data["wavelength"], dtype=float)
         flux = np.asarray(data["flux"], dtype=float)*JY_TO_FLAMBDA_ANGSTROM_FACTOR/np.square(wavelength)
         kind, mode, warnings, format_name = "cmfgen", "absolute", (), "cmfgen-obs"
+        flux_err = None
     else:
         from .observed_spectrum import parse_uploaded_spectrum
 
@@ -75,10 +77,15 @@ def load_spectrum_file(path: Path | str, *, medium: str | None = None) -> Spectr
         flux = np.asarray(data["flux"], dtype=float)
         kind, mode, warnings = "observed", str(data.get("flux_mode") or "absolute"), tuple(data.get("warnings") or ())
         format_name = str(data.get("format") or path.suffix.lstrip(".").lower())
+        errors = data.get("flux_err")
+        flux_err = (np.array([np.nan if v is None else v for v in errors], dtype=float)
+                    if errors is not None and len(errors) == wavelength.size else None)
     keep = np.isfinite(wavelength) & (wavelength > 0)
     wavelength, flux = wavelength[keep], flux[keep]
     if wavelength.size < 2:
         raise ValueError(f"{path.name} has fewer than two valid points")
     order = np.argsort(wavelength, kind="stable")
+    if flux_err is not None:
+        flux_err = flux_err[keep][order]
     return SpectrumFile(path.resolve(), display_name(path), kind, wavelength[order], flux[order],
-                        medium, mode, warnings, format_name)
+                        medium, mode, warnings, format_name, flux_err)

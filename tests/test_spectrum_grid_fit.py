@@ -1,0 +1,108 @@
+"""Grid fitting of an opened spectrum against a tiny imported BOSZ grid."""
+import gzip
+from pathlib import Path
+
+import numpy as np
+import pytest
+
+from cmfgen_viewer.core.job_store import JobStore
+from cmfgen_viewer.spectra.display import DisplaySpectrum, DisplayTransform
+from cmfgen_viewer.spectra.spectrum_files import SpectrumFile
+from cmfgen_viewer.spectra.spectrum_grid_fit import (available_grids, create_fit_job, default_fit_bounds,
+                                                     fitted_transform, grid_params_label, load_grid_model,
+                                                     model_reference, observed_for_fit, reduced_chi2, run_fit_job,
+                                                     session_result)
+from scripts.import_bosz_spectra import import_grid
+
+C = 299792.458
+
+
+@pytest.fixture
+def grid(tmp_path):
+    """Two BOSZ models with lines of different depth; returns the config naming the grid."""
+    source = tmp_path/"download"
+    source.mkdir()
+    wave = np.linspace(4000, 7000, 3001)
+    continuum = 1e8*(5000/wave)**3
+    np.savetxt(source/"bosz2024_wave_r2000.txt", wave)
+    for family, depth in (("ap", 0.5), ("mp", 0.1)):
+        lines = sum(np.exp(-0.5*((wave - center)/3)**2) for center in (4500, 5000, 5800, 6500))
+        name = f"bosz2024_{family}_t8000_g+4.0_m+0.00_a+0.00_c+0.00_v2_r2000_resam.txt.gz"
+        with gzip.open(source/name, "wt") as handle:
+            np.savetxt(handle, np.column_stack((continuum*(1 - depth*lines), continuum)))
+    import_grid(source, tmp_path/"bosz", log=lambda _: None)
+    return {"bosz_root": str(tmp_path/"bosz"), "tlusty_root": str(tmp_path/"none"),
+            "phoenix_root": str(tmp_path/"none"), "powr_root": str(tmp_path/"none")}
+
+
+def model_result(config, mode, family="ap"):
+    """A result-like reference to one grid model."""
+    root = Path(config["bosz_root"])
+    relpath = next(p for p in root.rglob("*.npz") if f"_{family}_" in p.name).relative_to(root)
+    return {"fit_source": "bosz", "model_name": relpath.stem, "model_path": f"bosz/{relpath.stem}",
+            "spectrum_relpath": str(relpath), "continuum_relpath": ""}
+
+
+def observed_from_model(config, mode, transform, medium="air"):
+    """The "ap" model through a known display transform, as an observed spectrum."""
+    model = load_grid_model(model_reference(model_result(config, mode), mode), config)
+    x, y = DisplaySpectrum(model.wavelength, model.flux).evaluate(transform, medium=medium)
+    keep = (x > 4300) & (x < 6700)
+    flux_mode = "absolute" if mode == "both" else "normalized"
+    return SpectrumFile(Path("/obs.txt"), "obs.txt", "observed", x[keep], y[keep], medium, flux_mode)
+
+
+def run_search(config, spectrum, mode, **kwargs):
+    store = JobStore(max_jobs=4)
+    options = {"source": "bosz", "bounds": default_fit_bounds(mode, "bosz"), "wavelength_range": None, **kwargs}
+    job_id = create_fit_job(store, spectrum, **options)
+    run_fit_job(store, job_id, spectrum, **options, pool_size=1, config=config)
+    return store.snapshot(job_id)
+
+
+@pytest.mark.parametrize("mode", ["both", "normalized"])
+def test_fit_recovers_the_transform_the_display_reproduces(grid, mode):
+    absolute = mode == "both"
+    truth = DisplayTransform(redshift=120/C, broadening_km_s=40, ebv=0.3 if absolute else 0.0,
+                             log_scale=-20 if absolute else 0.0)
+    observed = observed_from_model(grid, mode, truth)
+    snapshot = run_search(grid, observed, mode)
+    assert snapshot["status"] == "completed" and snapshot["total"] == 2
+    best = snapshot["result"]["best_model"]
+    assert "_ap_" in best["model_name"]
+    fitted = fitted_transform(best, mode)
+    assert fitted.redshift*C == pytest.approx(120, abs=1)
+    assert fitted.broadening_km_s == pytest.approx(40, rel=0.02)
+    assert fitted.ebv == pytest.approx(truth.ebv, abs=0.01)
+    assert fitted.log_scale == pytest.approx(truth.log_scale, abs=0.01)
+    # The fitted model, displayed with the fitted transform, lies on the observation.
+    model = load_grid_model(model_reference(best, mode), grid)
+    x, y = DisplaySpectrum(model.wavelength, model.flux).evaluate(fitted, medium="air")
+    assert np.allclose(np.interp(observed.wavelength, x, y), observed.flux, rtol=0.01)
+
+
+def test_observed_payload_crops_and_keeps_uncertainties():
+    x = np.linspace(5000, 5100, 11)
+    err = np.full(11, 0.1)
+    err[3] = np.nan
+    spectrum = SpectrumFile(Path("/s.txt"), "s.txt", "observed", x, np.ones(11), "air", "normalized", flux_err=err)
+    observed = observed_for_fit(spectrum, (5020, 5060))
+    assert observed["wavelength"] == pytest.approx([5020, 5030, 5040, 5050, 5060])
+    assert observed["flux_err"] == [0.1, None, 0.1, 0.1, 0.1]
+    assert observed["wavelength_medium"] == "air" and observed["flux_mode"] == "normalized"
+    with pytest.raises(ValueError, match="Too few"):
+        observed_for_fit(spectrum, (6000, 7000))
+
+
+def test_search_reports_missing_candidates(grid):
+    observed = observed_from_model(grid, "normalized", DisplayTransform())
+    snapshot = run_search(grid, observed, "normalized", pattern="nothing*")
+    assert snapshot["status"] == "failed" and "No BOSZ models" in snapshot["error"]
+
+
+def test_result_labels_and_inventory(grid):
+    item = {"grid_params": {"teff_k": 8000, "log_g": 4.0}, "grid_metadata": {"metallicity_dex": -0.5},
+            "chi2": 30.0, "dof": 10}
+    assert grid_params_label(item) == "Teff 8000 K, log g 4, [M/H] -0.5"
+    assert reduced_chi2(item) == 3.0 and reduced_chi2({"rmse": 1}) is None
+    assert available_grids("normalized", grid) == [("bosz", "BOSZ", 2)]
