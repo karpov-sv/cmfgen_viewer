@@ -483,7 +483,7 @@ spectra in the upload formats (FITS, VOTable, text). CMFGEN fluxes (Jy at
 1 kpc) are converted to F_λ per Å, as in the absolute display mode above.
 Observed files are read as air wavelengths by default; change **File
 wavelengths are in** for a vacuum file. All curves are shown on one
-wavelength convention, chosen under **View**.
+wavelength convention, chosen under **View** (air by default).
 
 Select a spectrum to set its velocity (km/s, applied as z = v/c like the web
 viewer), Gaussian broadening σ, reddening E(B−V) with R_V, a log₁₀ flux factor

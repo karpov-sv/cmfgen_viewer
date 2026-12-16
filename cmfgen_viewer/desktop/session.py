@@ -50,7 +50,7 @@ class SpectrumEntry:
 
 @dataclass
 class ViewSettings:
-    medium: str = "vacuum"
+    medium: str = "air"  # wavelength convention of the plot axis
     log_x: bool = False
     log_y: bool = False
     normalize: bool = False

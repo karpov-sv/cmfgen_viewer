@@ -147,6 +147,7 @@ class SpectrumApp:
                                   pool_size=fit_pool_size, grid_config=self.grid_config)
         self.tabs.add(display, text="Display")
         self.tabs.add(self.fit_panel, text="Fit")
+        self.update_labels()
         self._enable_controls()
 
     # Layout --------------------------------------------------------------

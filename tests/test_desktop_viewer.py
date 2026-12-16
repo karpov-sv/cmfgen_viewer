@@ -94,12 +94,12 @@ def test_app_opens_transforms_and_saves_a_session(app, tmp_path, monkeypatch):
     app.params["redshift"]._from_scale(0.01*299792.458)  # velocity control, km/s
     assert entry.transform.redshift == pytest.approx(0.01)
     assert app.params["redshift"].spin.get() == "2997.9"
-    # Text uploads are read as air; the default display is vacuum.
-    assert entry.data.medium == "air" and app.medium.get() == "vacuum"
-    assert np.allclose(app.plot.full[row][0], entry.display.vacuum*1.01)
-    app.medium.set("air"); app.redraw_all()
+    # Text uploads are read as air, and the default display is air too.
+    assert entry.data.medium == "air" and app.medium.get() == "air"
     assert np.allclose(app.plot.full[row][0], entry.data.wavelength*1.01, rtol=1e-6)
+    assert "air" in app.plot.ax.get_xlabel()
     app.medium.set("vacuum"); app.redraw_all()
+    assert np.allclose(app.plot.full[row][0], entry.display.vacuum*1.01)
     # Zoomed curves cover the whole visible range.
     app.plot.set_limits([5150, 5200], [0, 2]); app.plot.refresh(); app.root.update()
     shown = app.plot.artists[row].get_xdata()
@@ -170,10 +170,10 @@ def test_custom_lines_are_edited_drawn_and_saved(app, tmp_path):
         return next(m.get_xdata()[0] for m in app.plot.markers
                     if getattr(m, "get_xdata", None) and 5099 < m.get_xdata()[0] < 5102)
 
-    # Air input is drawn at its vacuum position on a vacuum axis.
-    assert custom_position() == pytest.approx(5101.42, abs=0.01)
-    app.medium.set("air"); app.redraw_all()
     assert custom_position() == pytest.approx(5100)
+    # Air input is drawn at its vacuum position on a vacuum axis.
+    app.medium.set("vacuum"); app.redraw_all()
+    assert custom_position() == pytest.approx(5101.42, abs=0.01)
     window.medium.set("vacuum"); window._changed()
     assert app.custom_medium == "vacuum"
     session = tmp_path/"s.json"

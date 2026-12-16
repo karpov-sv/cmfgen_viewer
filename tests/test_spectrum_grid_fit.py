@@ -10,6 +10,7 @@ from cmfgen_viewer.core.job_store import JobStore
 from cmfgen_viewer.desktop.session import PALETTE, ViewSettings, open_entry, read_session, save_session
 from cmfgen_viewer.spectra.display import DisplaySpectrum, DisplayTransform
 from cmfgen_viewer.spectra.spectrum_files import SpectrumFile
+from cmfgen_viewer.spectra.wavelengths import air_to_vacuum
 from cmfgen_viewer.spectra.spectrum_grid_fit import (available_grids, create_fit_job, default_fit_bounds,
                                                      fitted_transform, grid_params_label, load_grid_model,
                                                      model_reference, observed_for_fit, reduced_chi2, run_fit_job,
@@ -163,9 +164,11 @@ def test_fit_tab_runs_a_search_and_adds_the_model(fit_app, grid, tmp_path):
     assert not panel.bounds["ebv"][1].winfo_ismapped()  # normalized fits do not redden
     # Velocity bounds are shown in km/s.
     assert float(panel.bounds["redshift"][1].get()) == pytest.approx(-0.02*C)
+    # The plot shows air wavelengths; the range is taken in the file's vacuum ones.
     app.plot.set_limits([5000, 6000], [0, 2])
     panel._use_view()
-    assert float(panel.lam_min.get()) == pytest.approx(5000) and float(panel.lam_max.get()) == pytest.approx(6000)
+    assert float(panel.lam_min.get()) == pytest.approx(air_to_vacuum(5000.0), abs=0.01)
+    assert float(panel.lam_max.get()) == pytest.approx(air_to_vacuum(6000.0), abs=0.01)
     panel.lam_min.delete(0, "end")
     panel.lam_max.delete(0, "end")
     panel.start()
