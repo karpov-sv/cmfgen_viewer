@@ -504,10 +504,15 @@ dots), and remove (−), recolour (the colour swatch) or describe (ⓘ) the
 selected spectrum; each shows a tooltip.
 
 The grid button (**File → Open from model grid…**) opens model spectra straight from
-an imported grid: choose the grid and absolute or normalized flux, filter
+a grid: choose the grid and absolute or normalized flux, filter
 model names (case-insensitive, matching anywhere, with `*` and `?`
 wildcards), sort by a parameter column, and open one or several models.
-Only the parameters that differ within the grid get a column. A model opens
+Only the parameters that differ within the grid get a column. Each model
+root in the web viewer's model summary cache (`model_summary_cache.sqlite`)
+is a CMFGEN grid, named after the root's last two folders: it lists the
+summarized models that have `obs/obs_fin*` and `obs/obs_cont`, with Teff,
+log g, L, log Ṁ and v∞ from their summaries. As in the web viewer, models
+must be summarized there first; the desktop viewer does not scan folders. A model opens
 at the selected spectrum's velocity, and sessions reload it from the grid.
 
 Select a spectrum to set its velocity (km/s, applied as z = v/c like the web
@@ -537,10 +542,11 @@ bands never affect the range. **Fit flux to view** rescales the flux axis to
 the visible wavelengths. Only the visible range is drawn, reduced to the
 extremes in each pixel column, so large spectra stay responsive.
 
-The **Fit** tab searches an imported model grid (TLUSTY, BOSZ, PHOENIX or
-PoWR, as installed under `data/`) for the selected spectrum, with the same
-fitter as the upload viewer's grid search. Absolute-flux spectra fit
-velocity, broadening, E(B−V) (R_V = 3.1) and a free flux factor;
+The **Fit** tab searches a model grid for the selected spectrum, with the
+same fitter as the upload viewer's grid search: an imported grid (TLUSTY,
+BOSZ, PHOENIX or PoWR, as installed under `data/`) or a CMFGEN grid.
+Absolute-flux spectra fit velocity, broadening, E(B−V) (R_V = 3.1) and a
+free flux factor, or for CMFGEN models the distance to their 1 kpc flux;
 normalized spectra fit velocity and broadening against the models' line
 profiles. Leave a bound empty for its default, give a model-name pattern
 such as `*_t8000_*` to search part of a grid, and limit the wavelengths by

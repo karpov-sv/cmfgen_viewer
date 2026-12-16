@@ -36,7 +36,8 @@ def grid(tmp_path):
             np.savetxt(handle, np.column_stack((continuum*(1 - depth*lines), continuum)))
     import_grid(source, tmp_path/"bosz", log=lambda _: None)
     return {"bosz_root": str(tmp_path/"bosz"), "tlusty_root": str(tmp_path/"none"),
-            "phoenix_root": str(tmp_path/"none"), "powr_root": str(tmp_path/"none")}
+            "phoenix_root": str(tmp_path/"none"), "powr_root": str(tmp_path/"none"),
+            "summary_cache_db": str(tmp_path/"no_summary_cache.sqlite")}
 
 
 def model_result(config, mode, family="ap"):
@@ -240,3 +241,109 @@ def test_grid_browser_filters_sorts_and_opens_models(fit_app, grid, tmp_path):
     app.save_session(session)
     app.open_session(session)
     assert [e.grid_model for e in app.entries.values()][1] == model.grid_model
+
+
+@pytest.fixture
+def cmfgen_grid(tmp_path):
+    """Two summarized CMFGEN models (deep and shallow lines) in a summary cache; returns (config, key)."""
+    from cmfgen_viewer.model.summary import ModelSummary
+    from cmfgen_viewer.spectra.spectrum_grid_fit import cmfgen_grid_key
+    from cmfgen_viewer.spectra.summary_cache import upsert_model_summary
+    from test_spectrum_display import write_obs
+
+    root = tmp_path/"models"
+    wave = np.geomspace(3800, 7200, 6000)
+    frequencies = 2.99792458e18/wave/1e15  # CMFGEN writes 10^15 Hz, descending
+    continuum = 1e3*frequencies**2  # falls with wavelength, as the reader's floor trimming expects
+    lines = sum(np.exp(-0.5*((wave - center)/2.5)**2) for center in (4861.3, 5875.6, 6562.8))
+    database = tmp_path/"summaries.sqlite"
+    for name, depth, teff in (("deep", 0.6, 30000.0), ("shallow", 0.15, 35000.0)):
+        write_obs(root/"grid"/name/"obs"/"obs_fin", frequencies, continuum*(1 - depth*lines))
+        write_obs(root/"grid"/name/"obs"/"obs_cont", frequencies, continuum)
+        upsert_model_summary(str(database), basepath=str(root), relpath=f"grid/{name}", model_dir=root/"grid"/name,
+                             model_name=name, summary=ModelSummary(name=name, effective_temperature=teff, log_g=3.5,
+                                                                   luminosity=1e5, mass_loss_rate=1e-7),
+                             vadat_mtime=0.0, mod_sum_mtime=0.0)
+    # A summarized model without spectra is not offered.
+    upsert_model_summary(str(database), basepath=str(root), relpath="grid", model_dir=root/"grid", model_name="x",
+                         summary=ModelSummary(name="x"), vadat_mtime=0.0, mod_sum_mtime=0.0)
+    config = {"summary_cache_db": str(database), **{f"{s}_root": str(tmp_path/"none")
+                                                    for s in ("tlusty", "bosz", "phoenix", "powr")}}
+    return config, cmfgen_grid_key(str(root))
+
+
+def test_cmfgen_grids_come_from_the_summary_cache(cmfgen_grid):
+    from cmfgen_viewer.spectra.spectrum_grid_fit import grid_label
+
+    config, key = cmfgen_grid
+    root = Path(key.removeprefix("cmfgen:"))
+    assert grid_label(key) == f"CMFGEN {root.parent.name}/models"  # the last two folders of the root
+    assert available_grids("both", config) == [(key, grid_label(key), 2)]
+    models, error = grid_models(key, "normalized", config)
+    assert error is None and [m["model_name"] for m in models] == ["grid/deep", "grid/shallow"]
+    assert model_columns(models) == [("teff_k", "Teff")]
+    assert model_values(models[0])["log_mdot_msun_yr"] == -7.0
+    absolute = load_grid_model(model_reference(models[0], "both"), config)
+    normalized = load_grid_model(model_reference(models[0], "normalized"), config)
+    assert absolute.flux_mode == "absolute" and absolute.name == "cmfgen/grid/deep"
+    far = np.argmin(abs(normalized.wavelength - 5300))
+    assert normalized.flux[far] == pytest.approx(1.0) and normalized.flux.min() == pytest.approx(0.4, abs=0.02)
+
+
+def test_cmfgen_fit_recovers_velocity_reddening_and_distance(cmfgen_grid):
+    config, key = cmfgen_grid
+    models, _ = grid_models(key, "both", config)
+    model = load_grid_model(model_reference(models[0], "both"), config)
+    truth = DisplayTransform(redshift=100/C, broadening_km_s=60, ebv=0.2, log_scale=-2*np.log10(2.0))
+    x, y = DisplaySpectrum(model.wavelength, model.flux).evaluate(truth, medium="air")
+    keep = (x > 4300) & (x < 6900)
+    observed = SpectrumFile(Path("/obs.txt"), "obs.txt", "observed", x[keep], y[keep], "air", "absolute")
+    store = JobStore(max_jobs=2)
+    bounds = default_fit_bounds("both", key)
+    assert "distance_kpc" in bounds  # CMFGEN fits a distance, not a free factor
+    job_id = create_fit_job(store, observed, source=key, bounds=bounds, wavelength_range=None)
+    run_fit_job(store, job_id, observed, source=key, bounds=bounds, wavelength_range=None, pool_size=1,
+                config=config)
+    snapshot = store.snapshot(job_id)
+    assert snapshot["status"] == "completed" and snapshot["total"] == 2
+    best = session_result(snapshot["result"]["best_model"], key)
+    assert best["model_name"] == "grid/deep" and best["model_dir"] == models[0]["model_dir"]
+    assert best["fit_params"]["distance_kpc"] == pytest.approx(2.0, rel=0.01)
+    fitted = fitted_transform(best, "both")
+    assert fitted.redshift*C == pytest.approx(100, abs=2) and fitted.ebv == pytest.approx(0.2, abs=0.01)
+    assert grid_params_label(best).startswith("Teff 30000 K, log g 3.5, L 1e+05 L☉")
+    # The fitted model, displayed with the fitted transform, lies on the observation.
+    shown = load_grid_model(model_reference(best, "both"), config)
+    fx, fy = DisplaySpectrum(shown.wavelength, shown.flux).evaluate(fitted, medium="air")
+    assert np.allclose(np.interp(observed.wavelength, fx, fy), observed.flux, rtol=0.01)
+
+
+def test_grid_browser_opens_cmfgen_models(cmfgen_grid, tmp_path):
+    pytest.importorskip("matplotlib")
+    tk = pytest.importorskip("tkinter")
+    try:
+        root = tk.Tk()
+    except tk.TclError as exc:
+        pytest.skip(f"No display for Tk: {exc}")
+    root.attributes("-alpha", 0.0)
+    from cmfgen_viewer.desktop.app import SpectrumApp
+
+    config, key = cmfgen_grid
+    try:
+        app = SpectrumApp(root, grid_config=config)
+        browser = app.open_grid_browser()
+        browser.top.attributes("-alpha", 0.0)
+        app.root.update()
+        assert browser.grid_box.get().startswith("CMFGEN ") and browser.status.cget("text") == "2 of 2 models"
+        assert browser.tree["columns"] == ("teff_k",)
+        browser.mode.set("normalized"); browser.load()
+        browser.tree.selection_set(browser.tree.get_children()[0])
+        browser.open_selected()
+        (entry,) = app.entries.values()
+        assert entry.grid_model["source"] == "cmfgen" and entry.data.flux_mode == "normalized"
+        session = tmp_path/"s.json"
+        app.save_session(session)
+        app.open_session(session)
+        assert list(app.entries.values())[0].grid_model == entry.grid_model
+    finally:
+        root.destroy()

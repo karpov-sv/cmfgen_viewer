@@ -43,7 +43,7 @@ class GridBrowser:
         row = ttk.Frame(frame)
         row.pack(fill="x")
         ttk.Label(row, text="Grid").pack(side="left")
-        self.grid_box = ttk.Combobox(row, values=[labels[s] for s in self.sources], state="readonly", width=12)
+        self.grid_box = ttk.Combobox(row, values=[labels[s] for s in self.sources], state="readonly", width=26)
         self.grid_box.pack(side="left", padx=(4, 12))
         self.grid_box.bind("<<ComboboxSelected>>", lambda e: self.load())
         self.mode = tk.StringVar(value="both")
@@ -54,7 +54,7 @@ class GridBrowser:
             self.mode_buttons[mode] = button
         ttk.Label(row, text="Name").pack(side="left", padx=(12, 4))
         self.pattern = tk.StringVar()
-        entry = ttk.Entry(row, textvariable=self.pattern, width=24)
+        entry = ttk.Entry(row, textvariable=self.pattern, width=14)
         entry.pack(side="left", fill="x", expand=True)
         self.pattern.trace_add("write", lambda *a: self.refresh())
 

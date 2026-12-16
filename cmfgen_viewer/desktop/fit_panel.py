@@ -267,7 +267,7 @@ class FitPanel(ttk.Frame):
         entry.fit = {"settings": settings, "status": snapshot["status"], "error": snapshot.get("error", ""),
                      "processed": processed, "total": total,
                      "elapsed_seconds": float(result.get("elapsed_seconds") or 0.0),
-                     "results": [session_result(item) for item in result.get("top_models") or []]}
+                     "results": [session_result(item, settings["source"]) for item in result.get("top_models") or []]}
         self.progress["value"] = 100 if snapshot["status"] == "completed" else self.progress["value"]
         if entry is self.entry:
             self._show_results(entry.fit["results"], entry.fit)
@@ -311,8 +311,10 @@ class FitPanel(ttk.Frame):
             params = item.get("fit_params") or {}
             lines = [grid_params_label(item) or item.get("model_path", "")]
             if self.entry is not None and fit_mode(self.entry.data) == "both":
-                lines.append(f"E(B−V) {float(params.get('ebv', 0.0)):.3f}, "
-                             f"flux factor {float(params.get('normalization', 1.0)):.3g}")
+                # CMFGEN fits a distance to the models' 1 kpc flux; imported grids a free factor.
+                scale = (f"distance {float(params['distance_kpc']):.3g} kpc" if "normalization" not in params
+                         else f"flux factor {float(params['normalization']):.3g}")
+                lines.append(f"E(B−V) {float(params.get('ebv', 0.0)):.3f}, {scale}")
             self.details.config(text="\n".join(lines))
         self._update_state()
 
