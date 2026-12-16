@@ -72,6 +72,7 @@ class SpectrumPlot:
         self.canvas = FigureCanvasTkAgg(self.figure, master=master)
         self.toolbar = _Toolbar(self.canvas, master, self.reset_view)
         self.toolbar.pack(side="top", fill="x")
+        self.toolbar.zoom()  # start in zoom-to-rectangle mode
         self.canvas.get_tk_widget().pack(side="top", fill="both", expand=True)
         self.artists, self.full, self.markers = {}, {}, []
         self.marker_spec = ([], [])
@@ -79,6 +80,7 @@ class SpectrumPlot:
         self.set_labels("vacuum", "F_λ (erg s⁻¹ cm⁻² Å⁻¹)")
         self.ax.callbacks.connect("xlim_changed", lambda ax: self.schedule_refresh())
         self.canvas.mpl_connect("scroll_event", self._scroll)
+        self.canvas.mpl_connect("button_press_event", self._press)
         self.canvas.mpl_connect("motion_notify_event", self._motion)
         self.canvas.mpl_connect("draw_event", self._drawn)
 
@@ -264,6 +266,11 @@ class SpectrumPlot:
             else:
                 set_(center - (center - lo)*factor, center + (hi - center)*factor)
         self.request_draw()
+
+    def _press(self, event) -> None:
+        # A double click inside the axes acts like the Home button.
+        if event.dblclick and event.button == 1 and event.inaxes is self.ax:
+            self.toolbar.home()
 
     def _motion(self, event) -> None:
         if self.on_cursor and event.inaxes is self.ax and event.xdata is not None:

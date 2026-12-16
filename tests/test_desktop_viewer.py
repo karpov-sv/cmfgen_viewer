@@ -117,6 +117,14 @@ def test_app_opens_transforms_and_saves_a_session(app, tmp_path, monkeypatch):
     lo, hi = app.plot.ax.get_xlim()
     data = np.concatenate([x for x, _ in app.plot.full.values()])
     assert lo == pytest.approx(data.min()) and hi == pytest.approx(data.max())
+    # The toolbar starts in zoom mode, and a double click also fits the spectra.
+    assert app.plot.toolbar.mode.name == "ZOOM"
+    app.plot.set_limits([4850, 4950], [0, 2]); app.root.update()
+    x, y = app.plot.ax.transData.transform((4900, 1))
+    from matplotlib.backend_bases import MouseEvent
+    event = MouseEvent("button_press_event", app.plot.canvas, x, y, 1, dblclick=True)
+    app.plot.canvas.callbacks.process("button_press_event", event)
+    assert app.plot.ax.get_xlim() == pytest.approx((lo, hi))
     app.log_y.set(True); app.set_scales(); app.normalize.set(True); app.redraw_all(); app.root.update()
     session = tmp_path/"s.json"
     app.save_session(session)

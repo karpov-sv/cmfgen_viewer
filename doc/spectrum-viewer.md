@@ -499,10 +499,11 @@ puts the current tab on the clipboard. Wavelength ticks are plain numbers on
 both linear and log axes; the grid and legend can be turned off.
 
 The mouse wheel zooms around the cursor; the toolbar pans, zooms to a
-rectangle and saves the figure. Its Home button, like **Reset view**, fits the
-visible spectra; reference lines and telluric bands never affect the range.
-**Fit flux to view** rescales the flux axis to the visible wavelengths. Only the visible range is drawn, reduced
-to the extremes in each pixel column, so large spectra stay responsive.
+rectangle (the mode active at start) and saves the figure. Its Home button, a double click on the plot
+and **Reset view** all fit the visible spectra; reference lines and telluric
+bands never affect the range. **Fit flux to view** rescales the flux axis to
+the visible wavelengths. Only the visible range is drawn, reduced to the
+extremes in each pixel column, so large spectra stay responsive.
 
 **File → Save session** writes the open files, their settings and the view to
 a JSON file. A session stores file paths, not data. Each path is saved
