@@ -1,17 +1,44 @@
 """Editor window for the custom reference lines.
 
 One wavelength and an optional label per row, as in the web viewer's custom
-line box; edits apply as they are typed.
+line box; edits apply as they are typed. Lists are saved as plain text in the
+same format, with the wavelength convention in a `# wavelengths: air` comment
+that the line parser ignores, so a saved file can also be pasted in the web
+viewer.
 """
 
 from __future__ import annotations
 
+import re
 import tkinter as tk
-from tkinter import ttk
+from pathlib import Path
+from tkinter import filedialog, messagebox, ttk
 
 from ..spectra.line_catalog import parse_custom_lines
+from ..spectra.wavelengths import normalize_wavelength_medium
 
 PLACEHOLDER = "# One wavelength and an optional label per line, e.g.\n# 5006.84 [O III]\n"
+LIST_TYPES = [("Line lists", "*.txt *.dat *.lines"), ("All files", "*")]
+_MEDIUM_COMMENT = re.compile(r"^#\s*(?:wavelengths|medium)\s*[:=]\s*(air|vacuum)\s*$", re.IGNORECASE)
+
+
+def line_list_file(text: str, medium: str) -> str:
+    """File contents: the convention comment, then the list without any older one."""
+    rows = [row for row in text.splitlines() if not _MEDIUM_COMMENT.match(row.strip())]
+    body = "\n".join(rows).strip("\n")
+    return f"# wavelengths: {normalize_wavelength_medium(medium)}\n" + (body + "\n" if body else "")
+
+
+def read_line_list(contents: str) -> tuple[str, str | None]:
+    """The list text without its convention comment, and that convention if stated."""
+    medium, rows = None, []
+    for row in contents.splitlines():
+        match = _MEDIUM_COMMENT.match(row.strip())
+        if match:
+            medium = medium or match.group(1).lower()
+        else:
+            rows.append(row)
+    return "\n".join(rows).strip("\n") + ("\n" if rows else ""), medium
 
 
 class CustomLinesWindow:
@@ -47,7 +74,9 @@ class CustomLinesWindow:
         self.status.pack(anchor="w", pady=(4, 0))
         buttons = ttk.Frame(frame)
         buttons.pack(fill="x", pady=(4, 0))
-        ttk.Button(buttons, text="Clear", command=self.clear).pack(side="left")
+        ttk.Button(buttons, text="Load…", command=self.load).pack(side="left")
+        ttk.Button(buttons, text="Save…", command=self.save).pack(side="left")
+        ttk.Button(buttons, text="Clear", command=self.clear).pack(side="left", padx=(8, 0))
         ttk.Button(buttons, text="Close", command=self.close).pack(side="right")
         self.top.bind("<Escape>", lambda e: self.close())
         self._update_status()
@@ -58,6 +87,39 @@ class CustomLinesWindow:
 
     def clear(self):
         self.text.delete("1.0", "end")
+
+    def load(self, path=None):
+        """Replace the list with a file's (undo restores it)."""
+        if path is None:
+            path = filedialog.askopenfilename(parent=self.top, title="Load line list", filetypes=LIST_TYPES)
+        if not path:
+            return
+        try:
+            text, medium = read_line_list(Path(path).read_text(encoding="utf-8"))
+        except (OSError, UnicodeDecodeError) as exc:
+            messagebox.showerror("Line list", f"Cannot read {path}: {exc}", parent=self.top)
+            return
+        if medium:
+            self.medium.set(medium)
+        # One undo step: Tk would otherwise separate the delete from the insert.
+        self.text.edit_separator()
+        self.text.configure(autoseparators=False)
+        self.text.delete("1.0", "end")
+        self.text.insert("1.0", text)
+        self.text.configure(autoseparators=True)
+        self.text.edit_separator()
+        self._changed()  # also covers a list identical to the shown one
+
+    def save(self, path=None):
+        if path is None:
+            path = filedialog.asksaveasfilename(parent=self.top, title="Save line list", defaultextension=".txt",
+                                                filetypes=LIST_TYPES)
+        if not path:
+            return
+        try:
+            Path(path).write_text(line_list_file(self.get(), self.medium.get()), encoding="utf-8")
+        except OSError as exc:
+            messagebox.showerror("Line list", f"Cannot write {path}: {exc}", parent=self.top)
 
     def close(self):
         self.top.destroy()

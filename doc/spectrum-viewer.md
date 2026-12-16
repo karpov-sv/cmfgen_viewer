@@ -504,6 +504,10 @@ the catalog above; they can follow the selected spectrum's velocity.
 **Custom** shows your own lines: **Edit…** opens a list with one wavelength
 and optional label per row, in air or vacuum, read like the web viewer's
 custom lines. Edits apply as you type, and the list is saved in sessions.
+**Save…** and **Load…** keep lists as plain text files in the same format,
+with the convention in a `# wavelengths: air` comment line (ignored when the
+lines are read, so the file can also be pasted into the web viewer); a list
+without that line loads in the convention currently chosen.
 Double-click a spectrum to hide it. The ⓘ button opens a window describing the
 selected file as read: type and format, points, wavelength range, pixel
 sampling (Δλ and λ/Δλ), the resolving power if a FITS header states it

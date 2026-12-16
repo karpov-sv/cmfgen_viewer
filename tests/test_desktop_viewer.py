@@ -187,3 +187,30 @@ def test_custom_lines_are_edited_drawn_and_saved(app, tmp_path):
     assert app.groups["custom"].get() and not window.exists()
     app.groups["custom"].set(False); app.draw_markers()
     assert "[Test]" not in {m.get_text() for m in app.plot.markers if hasattr(m, "get_text")}
+
+def test_custom_line_lists_are_saved_and_loaded(app, tmp_path):
+    from cmfgen_viewer.desktop.custom_lines import line_list_file, read_line_list
+
+    assert line_list_file("# wavelengths: vacuum\n5000 A\n", "air") == "# wavelengths: air\n5000 A\n"
+    assert read_line_list("# Medium = Vacuum\n# note\n6000 B\n") == ("# note\n6000 B\n", "vacuum")
+    assert read_line_list("6000 B") == ("6000 B\n", None)
+    window = app.edit_custom_lines()
+    window.top.attributes("-alpha", 0.0)
+    window.clear()
+    window.text.insert("1.0", "5100 [Test]\n6000\n")
+    window.medium.set("vacuum")
+    saved = tmp_path/"lines.txt"
+    window.save(saved)
+    assert saved.read_text() == "# wavelengths: vacuum\n5100 [Test]\n6000\n"
+    window.clear(); window.medium.set("air"); app.root.update()
+    assert app.custom_lines == ""
+    window.load(saved); app.root.update()
+    assert window.get() == "5100 [Test]\n6000\n" and window.medium.get() == "vacuum"
+    assert app.custom_lines == window.get() and app.custom_medium == "vacuum" and app.groups["custom"].get()
+    # A plain list without the comment keeps the chosen convention; undo brings the previous list back.
+    plain = tmp_path/"plain.txt"
+    plain.write_text("4861.3 Hb\n")
+    window.load(plain); app.root.update()
+    assert window.get() == "4861.3 Hb\n" and window.medium.get() == "vacuum"
+    window.text.edit_undo(); app.root.update()
+    assert window.get().startswith("5100 [Test]")
