@@ -2,7 +2,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
 const path = require('node:path');
-const window = {};
+const window = {CmfgenSpectralLineData: JSON.parse(fs.readFileSync(path.join(__dirname, '../cmfgen_viewer/data/spectral_lines.json'), 'utf8'))};
 const runtime = vm.createContext({window});
 for (const script of ['spectral_lines.js','diagnostic_presets.js']) {
   vm.runInContext(fs.readFileSync(path.join(__dirname, '../cmfgen_viewer/static', script), 'utf8'), runtime);

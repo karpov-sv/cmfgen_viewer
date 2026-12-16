@@ -18,7 +18,8 @@ const window = {
   dispatchEvent(event) { (listeners[event.type] || []).forEach(fn => fn(event)); },
   requestAnimationFrame(fn) { frames.push(fn); return frames.length; },
   // base.html loads plot_theme.js on every page; stub the parts spectral_lines.js uses.
-  CmfgenPlotTheme: {layout: value => value, trace: value => value, background: () => 'white', bind() {}}
+  CmfgenPlotTheme: {layout: value => value, trace: value => value, background: () => 'white', bind() {}},
+  CmfgenSpectralLineData: JSON.parse(fs.readFileSync(path.join(__dirname, '../cmfgen_viewer/data/spectral_lines.json'), 'utf8'))
 };
 const Plotly = { relayout(target, update) {
   for (const [key, value] of Object.entries(update)) {

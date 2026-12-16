@@ -6,7 +6,12 @@
   var telluricName = "cmfgen-telluric-band";
   var diagnosticName = "cmfgen-diagnostic-window";
   var exclusionName = "cmfgen-excluded-interval";
-  var colors = { hydrogen: "#a34747", helium: "#7054a2", metals: "#537787", custom: "#b06a18" };
+  // The catalog is shared with the desktop app: cmfgen_viewer/data/spectral_lines.json,
+  // embedded by the page (templates/_spectral_line_data.html) before this script.
+  var lineData = window.CmfgenSpectralLineData;
+  if (!lineData) throw new Error("CmfgenSpectralLineData must be loaded before spectral_lines.js");
+  var colors = {};
+  Object.keys(lineData.groups).forEach(function (group) { colors[group] = lineData.groups[group].color; });
   var customStorageKey = "cmfgen-custom-spectral-lines-v1";
 
   function escapePlotText(text) {
@@ -50,68 +55,7 @@
   // [label, group, rest wavelength, native medium]. NIST supplies H/He;
   // SDSS supplies nebular/UV positions; GOSSS adds optical classification
   // features. Multiplet markers use representative positions, not every component.
-  var commonCatalog = [
-    ["Lyγ", "hydrogen", 972.5367, "vacuum"],
-    ["Lyβ", "hydrogen", 1025.7222, "vacuum"],
-    ["Lyα", "hydrogen", 1215.6682, "vacuum"],
-    ["H8", "hydrogen", 3889.049, "air"],
-    ["Hε", "hydrogen", 3970.072, "air"],
-    ["Hδ", "hydrogen", 4102.89, "vacuum"],
-    ["Hγ", "hydrogen", 4341.68, "vacuum"],
-    ["Hβ", "hydrogen", 4862.683, "vacuum"],
-    ["Hα", "hydrogen", 6564.614, "vacuum"],
-    ["Paδ", "hydrogen", 10049.4, "air"],
-    ["Paγ", "hydrogen", 10938.1, "air"],
-    ["Paβ", "hydrogen", 12818.07, "air"],
-    ["Paα", "hydrogen", 18751.01, "air"],
-    ["Brγ", "hydrogen", 21655.3, "air"],
-    ["Brα", "hydrogen", 40511.6, "air"],
-    ["He II", "helium", 1640.4, "vacuum"],
-    ["He I", "helium", 3888.6489, "air"],
-    ["He I", "helium", 4026.191, "air"],
-    ["He I", "helium", 4143.76, "air"],
-    ["He II", "helium", 4199.83, "air"],
-    ["He I", "helium", 4387.929, "air"],
-    ["He I", "helium", 4471.479, "air"],
-    ["He II", "helium", 4541.59, "air"],
-    ["He II", "helium", 4685.7044, "air"],
-    ["He I", "helium", 4713.146, "air"],
-    ["He I", "helium", 4921.931, "air"],
-    ["He I", "helium", 5015.678, "air"],
-    ["He II", "helium", 5411.52, "air"],
-    ["He I", "helium", 5875.6148, "air"],
-    ["He II", "helium", 6560.10, "air"],
-    ["He I", "helium", 6678.1517, "air"],
-    ["He I", "helium", 7065.1771, "air"],
-    ["He I", "helium", 10830.3398, "air"],
-    ["He I", "helium", 20581.287, "air"],
-    ["O VI blend", "metals", 1033.82, "vacuum"],
-    ["N V blend", "metals", 1240.81, "vacuum"],
-    ["Si IV blend", "metals", 1397.61, "vacuum"],
-    ["C IV blend", "metals", 1549.48, "vacuum"],
-    ["C III] blend", "metals", 1908.734, "vacuum"],
-    ["Mg II blend", "metals", 2799.117, "vacuum"],
-    ["[O II]", "metals", 3727.092, "vacuum"],
-    ["[O II]", "metals", 3729.875, "vacuum"],
-    ["Ca II K", "metals", 3934.777, "vacuum"],
-    ["Ca II H", "metals", 3969.588, "vacuum"],
-    ["Si IV", "metals", 4088.86, "air"],
-    ["Si III", "metals", 4552.62, "air"],
-    ["N III 4634–4642", "metals", 4640.64, "air"],
-    ["C III 4647–4652", "metals", 4650.25, "air"],
-    ["[O III]", "metals", 4364.436, "vacuum"],
-    ["[O III]", "metals", 4960.295, "vacuum"],
-    ["[O III]", "metals", 5008.239, "vacuum"],
-    ["Na I D blend", "metals", 5895.6, "vacuum"],
-    ["[O I]", "metals", 6302.046, "vacuum"],
-    ["[N II]", "metals", 6549.86, "vacuum"],
-    ["[N II]", "metals", 6585.27, "vacuum"],
-    ["[S II]", "metals", 6718.29, "vacuum"],
-    ["[S II]", "metals", 6732.68, "vacuum"],
-    ["Ca II", "metals", 8500.36, "vacuum"],
-    ["Ca II", "metals", 8544.44, "vacuum"],
-    ["Ca II", "metals", 8664.52, "vacuum"]
-  ].map(function (line) {
+  var commonCatalog = lineData.lines.map(function (line) {
     var vacuum = line[3] === "air" ? airToVacuum(line[2]) : line[2];
     return { label: line[0], group: line[1], vacuum: vacuum, air: vacuumToAir(vacuum) };
   }).sort(function (a, b) { return a.vacuum - b.vacuum; });
@@ -119,16 +63,7 @@
   // Approximate air intervals, rounded outwards from Buton et al. (2013),
   // Table 1, with the strong NIR H2O regions from Davies et al. (2023),
   // Table B2. These are band guides, not a transmission model or line atlas.
-  var telluricBands = [
-    ["O₂ γ + O₄", 6270, 6335],
-    ["O₂ B", 6860, 6970],
-    ["H₂O", 7140, 7400],
-    ["O₂ A", 7580, 7710],
-    ["H₂O", 8080, 8255],
-    ["H₂O", 8910, 9940],
-    ["H₂O", 13450, 14500],
-    ["H₂O", 18000, 19400]
-  ];
+  var telluricBands = lineData.telluric_bands;
 
   function parseRegionIntervals(text) {
     var rows = [];

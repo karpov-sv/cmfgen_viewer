@@ -77,6 +77,7 @@
 
         {% if parsed.plots %}
           <script src="{{ url_for('static', filename='spectrum_sampling.js') }}"></script>
+          {% include '_spectral_line_data.html' %}
           <script src="{{ url_for('static', filename='spectral_lines.js') }}"></script>
           <script src="{{ url_for('static', filename='spectrum_controls.js') }}"></script>
           <h6>Plots</h6>

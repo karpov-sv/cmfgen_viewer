@@ -166,6 +166,8 @@ async function main() {
       } else plot.layout[key] = value;
     }
   };
+  window.CmfgenSpectralLineData = JSON.parse(require('node:fs').readFileSync(
+    require('node:path').join(__dirname, '../cmfgen_viewer/data/spectral_lines.json'), 'utf8'));
   require('../cmfgen_viewer/static/spectral_lines.js');
   window.CmfgenSpectralLines.bind(target);
   while (frames.length) frames.shift()();

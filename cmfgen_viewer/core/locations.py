@@ -13,6 +13,7 @@ CHECKOUT_ROOT = PACKAGE_DIR.parent
 TEMPLATES_DIR = PACKAGE_DIR / "templates"
 STATIC_DIR = PACKAGE_DIR / "static"
 PACKAGED_TEMPLATE_ROOT = PACKAGE_DIR / "data" / "templates"
+SPECTRAL_LINES_FILE = PACKAGE_DIR / "data" / "spectral_lines.json"
 
 DOCS_DIR = CHECKOUT_ROOT / "doc"
 DATA_DIR = CHECKOUT_ROOT / "data"

@@ -30,7 +30,8 @@ def test_preset_windows_follow_backend_interval_rules(preset, count):
         pytest.skip("Node.js is required for preset checks")
     script_root = Path(__file__).resolve().parents[1] / "cmfgen_viewer" / "static"
     program = """
-const fs=require('fs'), vm=require('vm'); const window={};
+const fs=require('fs'), vm=require('vm');
+const window={CmfgenSpectralLineData: JSON.parse(fs.readFileSync(process.argv[1]+'/../data/spectral_lines.json','utf8'))};
 const runtime=vm.createContext({window});
 for (const name of ['spectral_lines.js','diagnostic_presets.js']) vm.runInContext(fs.readFileSync(process.argv[1]+'/'+name,'utf8'),runtime);
 const api=window.CmfgenDiagnosticPresets;
