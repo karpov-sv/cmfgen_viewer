@@ -28,7 +28,7 @@ class _PlainLogFormatter(LogFormatter):
     """Matplotlib's choice of which log ticks to label, written as 5000, not 5×10³."""
 
     def __call__(self, x, pos=None):
-        return f"{x:g}" if super().__call__(x, pos) else ""
+        return f"{x:.15g}" if super().__call__(x, pos) else ""
 
 
 def _plain_wavelength_axis(axis) -> None:

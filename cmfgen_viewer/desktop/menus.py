@@ -45,7 +45,7 @@ def shortcut(key: str) -> tuple[str, str]:
 
 def build_menus(app) -> tk.Menu:
     root = app.root
-    bar = tk.Menu(root)
+    bar = tk.Menu(root, tearoff=False)
     bindings = {}
 
     def command(menu, label, action, key=None, **options):
