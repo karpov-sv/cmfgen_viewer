@@ -522,7 +522,8 @@ must be summarized there first; the desktop viewer does not scan folders. A mode
 at the selected spectrum's velocity, and sessions reload it from the grid.
 
 Select a spectrum to set its velocity (km/s, applied as z = v/c like the web
-viewer), Gaussian broadening σ, reddening E(B−V) with R_V, a log₁₀ flux factor
+viewer), Gaussian broadening σ, reddening E(B−V) with R_V (the slider spans −5 to 5, so negative values
+de-redden; ±10 can be typed), a log₁₀ flux factor
 and an offset, or apply a change to all spectra. Broadening is applied in the
 rest frame, before the velocity shift and reddening. The reference lines are
 the catalog above; they can follow the selected spectrum's velocity.

@@ -250,7 +250,8 @@ class SpectrumApp:
         # Velocity is stored as redshift z = v/c, as in the web viewer.
         rows = (("redshift", "Velocity (km/s)", -1000, 1000, 1, (-0.99*LIGHT_SPEED_KM_PER_S, 1e7)),
                 ("broadening_km_s", "Broadening σ (km/s)", 0, 300, 1, (0, 5000)),
-                ("ebv", "E(B−V)", -0.5, 2.0, 3, (-5, 10)),
+                # Symmetric, so the same control reddens and de-reddens.
+                ("ebv", "E(B−V)", -5.0, 5.0, 3, (-10, 10)),
                 ("r_v", "R_V", 2.0, 6.0, 2, (1, 10)),
                 ("log_scale", "log₁₀ flux factor", -5, 5, 2, (-40, 40)),
                 ("offset", "Offset", -2, 2, 3, (-1e30, 1e30)))

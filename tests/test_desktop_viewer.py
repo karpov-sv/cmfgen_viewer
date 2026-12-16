@@ -300,3 +300,15 @@ def test_zoom_to_lines_and_ranges(app, tmp_path):
     bar = app.root.nametowidget(app.root["menu"])
     view = bar.nametowidget(bar.entrycget(bar.index("View"), "menu"))
     assert view.type(view.index("end")) == "cascade" and view.entrycget(view.index("end"), "label") == "Zoom to"
+
+
+def test_reddening_control_is_symmetric(app, tmp_path):
+    app.open_files([write_text_spectrum(tmp_path/"a.txt")])
+    param = app.params["ebv"]
+    scale = next(w for w in param.spin.master.grid_slaves() if w.winfo_class() == "TScale"
+                 and float(w.cget("from")) == -5.0)
+    assert float(scale.cget("to")) == 5.0 and param.limits == (-10, 10)
+    _, entry = app.selected()
+    for typed, stored in (("-3.5", -3.5), ("-12", -10.0), ("7", 7.0)):
+        param.spin.set(typed); param._from_spin()
+        assert entry.transform.ebv == stored
