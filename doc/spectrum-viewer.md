@@ -485,6 +485,17 @@ Observed files are read as air wavelengths by default; change **File
 wavelengths are in** for a vacuum file. All curves are shown on one
 wavelength convention, chosen under **View** (air by default).
 
+The menu bar repeats the panel's controls: **File** (spectra, grid models,
+sessions), **Spectrum** (show or hide, colour, information, reset transform,
+remove), **View** (wavelength convention, log axes, median division, legend,
+grid, reset view, fit flux), **Lines** (line groups, tellurics, editing custom
+lines) and **Help** (mouse and keyboard reference, this guide, About). Menu
+and panel settings stay in step. Shortcuts use Command on macOS and Control
+elsewhere: O open, G open from a grid, S save the session, I information,
+R reset the view, L edit custom lines; Delete removes the selected spectrum.
+On macOS the menu bar names the application "CMFGEN Spectra" rather than
+"python3".
+
 The buttons under the spectrum list open files (＋) or grid models (a grid of
 dots), and remove (−), recolour (the colour swatch) or describe (ⓘ) the
 selected spectrum; each shows a tooltip.

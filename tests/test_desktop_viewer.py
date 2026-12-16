@@ -60,7 +60,8 @@ def test_desktop_modules_do_not_load_flask():
     pytest.importorskip("matplotlib")
     pytest.importorskip("tkinter")
     code = ("import sys; import cmfgen_viewer.desktop.app, cmfgen_viewer.desktop.plot_panel, cmfgen_viewer.desktop.info_window, "
-            "cmfgen_viewer.desktop.custom_lines, cmfgen_viewer.desktop.grid_browser; "
+            "cmfgen_viewer.desktop.custom_lines, cmfgen_viewer.desktop.grid_browser, "
+            "cmfgen_viewer.desktop.menus, cmfgen_viewer.desktop.macos; "
             "assert 'flask' not in sys.modules")
     subprocess.run([sys.executable, "-c", code], check=True)
 
@@ -188,6 +189,7 @@ def test_custom_lines_are_edited_drawn_and_saved(app, tmp_path):
     app.groups["custom"].set(False); app.draw_markers()
     assert "[Test]" not in {m.get_text() for m in app.plot.markers if hasattr(m, "get_text")}
 
+
 def test_custom_line_lists_are_saved_and_loaded(app, tmp_path):
     from cmfgen_viewer.desktop.custom_lines import line_list_file, read_line_list
 
@@ -214,3 +216,43 @@ def test_custom_line_lists_are_saved_and_loaded(app, tmp_path):
     assert window.get() == "4861.3 Hb\n" and window.medium.get() == "vacuum"
     window.text.edit_undo(); app.root.update()
     assert window.get().startswith("5100 [Test]")
+
+
+def test_menus_share_the_panel_settings_and_follow_the_selection(app, tmp_path, monkeypatch):
+    from cmfgen_viewer.desktop import menus
+
+    bar = app.root.nametowidget(app.root["menu"])
+    titles = [bar.entrycget(i, "label") for i in range(bar.index("end") + 1) if bar.type(i) == "cascade"]
+    assert [t for t in titles if t] == ["File", "Spectrum", "View", "Lines", "Help"]
+    view = bar.nametowidget(bar.entrycget(titles.index("View"), "menu"))
+    labels = [view.entrycget(i, "label") for i in range(view.index("end") + 1) if view.type(i) != "separator"]
+    assert "Log flux" in labels and "Reset view" in labels
+    accelerator, _ = menus.shortcut("r")
+    assert view.entrycget(labels.index("Reset view") + 2, "accelerator") == accelerator  # two separators before
+    # Menu checkbuttons and the panel share variables.
+    view.invoke(labels.index("Log flux") + 1)
+    assert app.log_y.get() and app.plot.ax.get_yscale() == "log"
+    # Spectrum entries are disabled until a spectrum is selected.
+    spectrum = app.spectrum_menu
+    assert spectrum.entrycget(0, "state") == "disabled"
+    app.open_files([write_text_spectrum(tmp_path/"a.txt")])
+    assert spectrum.entrycget(0, "state") == "normal"
+    row, entry = app.selected()
+    spectrum.invoke(0)
+    assert entry.visible is False and app.tree.set(row, "shown") == ""
+    # Shortcuts are bound application-wide.
+    _, event = menus.shortcut("l")
+    assert app.root.bind_all(event)
+    shown = []
+    monkeypatch.setattr(menus.messagebox, "showinfo", lambda *a, **k: shown.append((a, k)))
+    menus.show_about(app.root)
+    menus.show_mouse_and_keys(app.root)
+    assert "matplotlib" in shown[0][1]["detail"] and "Double click" in shown[1][1]["detail"]
+    assert menus.GUIDE.is_file()
+
+
+def test_macos_app_name_is_set_only_on_macos(monkeypatch):
+    from cmfgen_viewer.desktop import macos
+
+    monkeypatch.setattr(macos.sys, "platform", "linux")
+    assert macos.set_app_name("X") is False

@@ -18,6 +18,7 @@ from ..spectra.line_catalog import line_groups, parse_custom_lines, reference_li
 from ..spectra.spectrum_grid_fit import fit_mode, fitted_transform, model_reference
 from ..spectra.wavelengths import air_to_vacuum, vacuum_to_air
 from .fit_panel import FitPanel
+from .menus import APP_NAME, build_menus
 from .session import ViewSettings, next_color, open_entry, read_session, save_session
 
 SESSION_TYPES = [("Spectrum session", "*.json"), ("All files", "*")]
@@ -154,7 +155,7 @@ class SpectrumApp:
         from .plot_panel import SpectrumPlot  # imports the TkAgg backend
 
         self.root = root
-        root.title("CMFGEN spectra")
+        root.title(APP_NAME)
         # Fit the screen; the side panel scrolls if it is still too tall.
         root.geometry(f"{min(1400, root.winfo_screenwidth() - 40)}x{min(860, root.winfo_screenheight() - 120)}")
         self.entries: dict[str, object] = {}  # tree row id -> SpectrumEntry
@@ -163,7 +164,6 @@ class SpectrumApp:
         self.custom_lines, self.custom_medium, self.custom_window = "", "air", None
         self.grid_browser = None
 
-        self._build_menu()
         status = ttk.Frame(root)
         status.pack(side="bottom", fill="x")
         self.cursor = ttk.Label(status)
@@ -192,27 +192,12 @@ class SpectrumApp:
         self.tabs.add(self.fit_panel, text="Fit")
         # After idle: the Fit tab fills itself when first mapped, changing its height.
         self.tabs.bind("<<NotebookTabChanged>>", lambda e: self.root.after_idle(self.fit_tab_height))
+        self.spectrum_menu = None
+        build_menus(self)  # after the panel: the menus share its variables
         self.update_labels()
         self._enable_controls()
 
     # Layout --------------------------------------------------------------
-    def _build_menu(self):
-        menu = tk.Menu(self.root)
-        files = tk.Menu(menu, tearoff=False)
-        files.add_command(label="Open spectra…", accelerator="Ctrl+O", command=self.open_files)
-        files.add_command(label="Open from model grid…", command=self.open_grid_browser)
-        files.add_separator()
-        files.add_command(label="Open session…", command=self.open_session)
-        files.add_command(label="Save session…", accelerator="Ctrl+S", command=self.save_session)
-        files.add_separator()
-        files.add_command(label="Close all spectra", command=self.close_all)
-        files.add_command(label="Quit", accelerator="Ctrl+Q", command=self.root.destroy)
-        menu.add_cascade(label="File", menu=files)
-        self.root.config(menu=menu)
-        for key, command in (("o", self.open_files), ("s", self.save_session), ("q", self.root.destroy)):
-            self.root.bind_all(f"<Control-{key}>", lambda e, c=command: c())
-            self.root.bind_all(f"<Command-{key}>", lambda e, c=command: c())
-
     def _build_list(self, panel):
         ttk.Label(panel, text="Spectra (double-click to show or hide)").pack(anchor="w")
         frame = ttk.Frame(panel)
@@ -228,6 +213,8 @@ class SpectrumApp:
         scroll.pack(side="left", fill="y")
         self.tree.bind("<<TreeviewSelect>>", lambda e: self._select())
         self.tree.bind("<Double-1>", self._toggle_visible)
+        for key in ("<Delete>", "<BackSpace>"):
+            self.tree.bind(key, lambda e: self.remove())
         # Compact symbol buttons with tooltips; plain (BMP) symbols render with Tk everywhere.
         buttons = ttk.Frame(panel)
         buttons.pack(fill="x", pady=4)
@@ -447,10 +434,18 @@ class SpectrumApp:
     def _toggle_visible(self, event):
         row = self.tree.identify_row(event.y)
         if row:
-            entry = self.entries[row]
-            entry.visible = not entry.visible
-            self.tree.set(row, "shown", "✓" if entry.visible else "")
-            self.plot.set_visible(row, entry.visible)
+            self.toggle_visible(row)
+
+    def toggle_selected(self):
+        row, _ = self.selected()
+        if row:
+            self.toggle_visible(row)
+
+    def toggle_visible(self, row):
+        entry = self.entries[row]
+        entry.visible = not entry.visible
+        self.tree.set(row, "shown", "✓" if entry.visible else "")
+        self.plot.set_visible(row, entry.visible)
 
     def _select(self):
         _, entry = self.selected()
@@ -509,6 +504,10 @@ class SpectrumApp:
             widget.state([state])
         if self.native_box.instate(["!disabled"]):
             self.native_box.state(["readonly"])
+        if self.spectrum_menu is not None:
+            for index in range(self.spectrum_menu.index("end") + 1):
+                if self.spectrum_menu.type(index) == "command":
+                    self.spectrum_menu.entryconfigure(index, state="normal" if self.selected()[0] else "disabled")
 
     # Transforms ----------------------------------------------------------
     def set_param(self, name, value):
@@ -676,7 +675,10 @@ def main(argv=None) -> int:
     parser.add_argument("--fit-pool-size", type=int, default=0,
                         help="Processes for grid fits (default: one per CPU; 1 fits in the viewer process)")
     args = parser.parse_args(argv)
-    root = tk.Tk()
+    from .macos import set_app_name
+
+    set_app_name(APP_NAME)  # before Tk starts; the macOS menu bar would show "python3"
+    root = tk.Tk(className="CmfgenSpectra")
     app = SpectrumApp(root, fit_pool_size=args.fit_pool_size)
     bring_to_front(root)
     if args.session:
