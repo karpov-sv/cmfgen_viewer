@@ -1,5 +1,6 @@
-"""Grid fitting of an opened spectrum against a tiny imported BOSZ grid, and its session data."""
+"""Grid fitting of an opened spectrum and the desktop Fit tab, on a tiny BOSZ grid."""
 import gzip
+import time
 from pathlib import Path
 
 import numpy as np
@@ -130,3 +131,65 @@ def test_session_keeps_fit_results_and_fitted_models(grid, tmp_path):
     reopened = open_entry(rows[1]["path"], color=PALETTE[1], grid_model=rows[1]["grid_model"],
                           transform=rows[1]["transform"], grid_config=grid)
     assert np.array_equal(reopened.data.flux, entries[1].data.flux)
+
+
+@pytest.fixture
+def fit_app(grid):
+    pytest.importorskip("matplotlib")
+    tk = pytest.importorskip("tkinter")
+    try:
+        root = tk.Tk()
+    except tk.TclError as exc:
+        pytest.skip(f"No display for Tk: {exc}")
+    root.attributes("-alpha", 0.0)  # see the app fixture in test_desktop_viewer
+    from cmfgen_viewer.desktop.app import SpectrumApp
+    application = SpectrumApp(root, fit_pool_size=1, grid_config=grid)
+    yield application
+    root.destroy()
+
+
+def test_fit_tab_runs_a_search_and_adds_the_model(fit_app, grid, tmp_path):
+    app, panel = fit_app, fit_app.fit_panel
+    observed = observed_from_model(grid, "normalized", DisplayTransform(redshift=80/C, broadening_km_s=30),
+                                   medium="vacuum")
+    path = tmp_path/"obs.txt"
+    path.write_text("\n".join(f"{w} {f}" for w, f in zip(observed.wavelength, observed.flux)) + "\n")
+    app.open_files([path])
+    app.root.update()
+    row, entry = app.selected()
+    app.native.set("vacuum"); app.set_native_medium()
+    row, entry = app.selected()
+    assert panel.entry is entry and panel.grid_box.get().startswith("BOSZ")
+    assert not panel.bounds["ebv"][1].winfo_ismapped()  # normalized fits do not redden
+    # Velocity bounds are shown in km/s.
+    assert float(panel.bounds["redshift"][1].get()) == pytest.approx(-0.02*C)
+    app.plot.set_limits([5000, 6000], [0, 2])
+    panel._use_view()
+    assert float(panel.lam_min.get()) == pytest.approx(5000) and float(panel.lam_max.get()) == pytest.approx(6000)
+    panel.lam_min.delete(0, "end")
+    panel.lam_max.delete(0, "end")
+    panel.start()
+    deadline = time.monotonic() + 60
+    while panel.job is not None and time.monotonic() < deadline:
+        app.root.update()
+        time.sleep(0.02)
+    assert entry.fit["status"] == "completed", entry.fit
+    assert len(panel.tree.get_children()) == 2 and "_ap_" in panel.selected_result()["model_name"]
+    # The shown spectrum's own display shift carries over to the added model.
+    entry.transform.redshift = 50/C
+    model_row = app.add_fitted_model(entry, panel.selected_result())
+    model = app.entries[model_row]
+    assert model.grid_model and app.selected()[0] == row
+    assert model.transform.redshift*C == pytest.approx(80 + 50, abs=1.5)
+    # Selecting the model shows no fit controls; selecting the spectrum brings its results back.
+    app.tree.selection_set(model_row); app.root.update()
+    assert panel.fit_button.instate(["disabled"]) and not panel.tree.get_children()
+    app.tree.selection_set(row); app.root.update()
+    assert len(panel.tree.get_children()) == 2
+    session = tmp_path/"s.json"
+    app.save_session(session)
+    app.close_all()
+    app.open_session(session); app.root.update()
+    entries = list(app.entries.values())
+    assert entries[0].fit["status"] == "completed" and entries[1].grid_model == model.grid_model
+    assert len(panel.tree.get_children()) == 2

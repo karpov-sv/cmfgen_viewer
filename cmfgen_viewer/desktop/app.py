@@ -8,12 +8,16 @@ Run with `python3 cmfgen_spectra.py [files...] [--session FILE]`. Needs Tk
 from __future__ import annotations
 
 import argparse
+import math
 import tkinter as tk
 from tkinter import colorchooser, filedialog, messagebox, ttk
 
 from ..spectra.constants import LIGHT_SPEED_KM_PER_S
 from ..spectra.display import DisplayTransform
 from ..spectra.line_catalog import line_groups, reference_lines, telluric_bands
+from ..spectra.spectrum_grid_fit import fit_mode, fitted_transform, model_reference
+from ..spectra.wavelengths import air_to_vacuum, vacuum_to_air
+from .fit_panel import FitPanel
 from .session import ViewSettings, next_color, open_entry, read_session, save_session
 
 SESSION_TYPES = [("Spectrum session", "*.json"), ("All files", "*")]
@@ -104,7 +108,7 @@ class Param:
 
 
 class SpectrumApp:
-    def __init__(self, root: tk.Tk):
+    def __init__(self, root: tk.Tk, *, fit_pool_size: int = 0, grid_config: dict | None = None):
         from .plot_panel import SpectrumPlot  # imports the TkAgg backend
 
         self.root = root
@@ -113,6 +117,7 @@ class SpectrumApp:
         root.geometry(f"{min(1400, root.winfo_screenwidth() - 40)}x{min(860, root.winfo_screenheight() - 120)}")
         self.entries: dict[str, object] = {}  # tree row id -> SpectrumEntry
         self.view = ViewSettings()
+        self.grid_config = grid_config or {}  # grid roots other than data/, e.g. {"bosz_root": ...}
 
         self._build_menu()
         status = ttk.Frame(root)
@@ -129,9 +134,18 @@ class SpectrumApp:
         self.plot = SpectrumPlot(plot_frame, on_cursor=self._cursor,
                                  on_drawn=lambda ms: self.info.config(text=f"drawn in {ms:.0f} ms"))
         self._build_list(panel)
-        self._build_transform(panel)
-        self._build_view(panel)
-        self._build_lines(panel)
+        # Aqua pads notebook panes by 18 px a side; the panel needs the width.
+        ttk.Style(root).configure("Panel.TNotebook", padding=(-8, 0, -8, -8))
+        self.tabs = ttk.Notebook(panel, style="Panel.TNotebook")
+        self.tabs.pack(fill="both", expand=True, pady=(4, 0))
+        display = ttk.Frame(self.tabs, padding=(0, 4, 0, 0))
+        self._build_transform(display)
+        self._build_view(display)
+        self._build_lines(display)
+        self.fit_panel = FitPanel(self.tabs, view_range=self.view_range, on_add=self.add_fitted_model,
+                                  pool_size=fit_pool_size, grid_config=self.grid_config)
+        self.tabs.add(display, text="Display")
+        self.tabs.add(self.fit_panel, text="Fit")
         self._enable_controls()
 
     # Layout --------------------------------------------------------------
@@ -333,6 +347,7 @@ class SpectrumApp:
         if entry is not None and entry.data.medium != self.native.get():
             self.entries[row] = entry.with_medium(self.native.get())
             self._draw(row)
+            self.fit_panel.show(self.entries[row])
 
     def _toggle_visible(self, event):
         row = self.tree.identify_row(event.y)
@@ -352,7 +367,40 @@ class SpectrumApp:
         if self.follow.get():
             self.draw_markers()
 
+    def add_fitted_model(self, source, result):
+        """Add a grid fit result, drawn over *source* as that spectrum is shown."""
+        mode = fit_mode(source.data)
+        try:
+            entry = open_entry(None, color=next_color(list(self.entries.values())),
+                               grid_model=model_reference(result, mode), transform=fitted_transform(result, mode),
+                               grid_config=self.grid_config)
+        except (OSError, ValueError, KeyError) as exc:
+            messagebox.showerror("Grid model", f"Cannot load {result.get('model_name', 'the model')}: {exc}")
+            return None
+        # The fit matched the file as read; repeat the source's display shift, scale and offset.
+        fitted, shown = entry.transform, source.transform
+        fitted.redshift = (1 + fitted.redshift)*(1 + shown.redshift) - 1
+        fitted.log_scale += shown.log_scale
+        fitted.offset = shown.offset
+        source_row = next(row for row, value in self.entries.items() if value is source)
+        row = self.add_entry(entry, select=False)
+        self.tree.selection_set(source_row)
+        self.update_labels()
+        self._enable_controls()
+        return row
+
+    def view_range(self, entry):
+        """The plotted wavelength range in *entry*'s file wavelengths (before its shift)."""
+        limits = self.plot.limits()[0]
+        if self.medium.get() == "air":
+            limits = air_to_vacuum(limits)
+        limits = [value/(1 + entry.transform.redshift) for value in limits]
+        if entry.data.medium == "air":
+            limits = vacuum_to_air(limits)
+        return [float(value) for value in limits if math.isfinite(value)]
+
     def _enable_controls(self):
+        self.fit_panel.show(self.selected()[1])
         state = "!disabled" if self.selected()[0] else "disabled"
         for widget in (self.remove_button, self.color_button, self.info_button, self.native_box):
             widget.state([state])
@@ -470,7 +518,7 @@ class SpectrumApp:
             try:
                 entry = open_entry(item["path"], color=item["color"], medium=item["medium"],
                                    visible=item["visible"], transform=item["transform"],
-                                   grid_model=item["grid_model"], fit=item["fit"])
+                                   grid_model=item["grid_model"], fit=item["fit"], grid_config=self.grid_config)
             except Exception as exc:
                 errors.append(f"{item['path']}: {exc}")
                 continue
@@ -501,9 +549,11 @@ def main(argv=None) -> int:
                                                  "VOTable, text).")
     parser.add_argument("files", nargs="*", help="Spectra to open")
     parser.add_argument("--session", help="Session file to open instead")
+    parser.add_argument("--fit-pool-size", type=int, default=0,
+                        help="Processes for grid fits (default: one per CPU; 1 fits in the viewer process)")
     args = parser.parse_args(argv)
     root = tk.Tk()
-    app = SpectrumApp(root)
+    app = SpectrumApp(root, fit_pool_size=args.fit_pool_size)
     bring_to_front(root)
     if args.session:
         root.after_idle(lambda: app.open_session(args.session))

@@ -505,10 +505,26 @@ bands never affect the range. **Fit flux to view** rescales the flux axis to
 the visible wavelengths. Only the visible range is drawn, reduced to the
 extremes in each pixel column, so large spectra stay responsive.
 
+The **Fit** tab searches an imported model grid (TLUSTY, BOSZ, PHOENIX or
+PoWR, as installed under `data/`) for the selected spectrum, with the same
+fitter as the upload viewer's grid search. Absolute-flux spectra fit
+velocity, broadening, E(B−V) (R_V = 3.1) and a free flux factor;
+normalized spectra fit velocity and broadening against the models' line
+profiles. Leave a bound empty for its default, give a model-name pattern
+such as `*_t8000_*` to search part of a grid, and limit the wavelengths by
+hand or to the plotted range with **View**. The fit uses the spectrum as
+read from its file, before its display transform. Models are fitted in
+parallel, one process per CPU unless `--fit-pool-size` says otherwise. The
+best results are listed by χ²/dof with their velocity and σ; **Add to plot**
+(or a double click) adds a model as a spectrum with the fitted transform,
+plus the shift, flux factor and offset the observed spectrum is shown with,
+so it lies on top of it.
+
 **File → Save session** writes the open files, their settings and the view to
 a JSON file. A session stores file paths, not data. Each path is saved
 absolute and relative to the session file, so a folder moved together with
-its session still opens.
+its session still opens. The last fit of each spectrum, its settings and
+results, is saved too, and added grid models are reloaded from the grid.
 
 ### PoWR optical grids
 
