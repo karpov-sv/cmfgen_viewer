@@ -485,7 +485,11 @@ Observed files are read as air wavelengths by default; change **File
 wavelengths are in** for a vacuum file. All curves are shown on one
 wavelength convention, chosen under **View** (air by default).
 
-**Open from grid…** (also in the File menu) opens model spectra straight from
+The buttons under the spectrum list open files (＋) or grid models (a grid of
+dots), and remove (−), recolour (the colour swatch) or describe (ⓘ) the
+selected spectrum; each shows a tooltip.
+
+The grid button (**File → Open from model grid…**) opens model spectra straight from
 an imported grid: choose the grid and absolute or normalized flux, filter
 model names (case-insensitive, matching anywhere, with `*` and `?`
 wildcards), sort by a parameter column, and open one or several models.
@@ -500,7 +504,7 @@ the catalog above; they can follow the selected spectrum's velocity.
 **Custom** shows your own lines: **Edit…** opens a list with one wavelength
 and optional label per row, in air or vacuum, read like the web viewer's
 custom lines. Edits apply as you type, and the list is saved in sessions.
-Double-click a spectrum to hide it. **Info…** opens a window describing the
+Double-click a spectrum to hide it. The ⓘ button opens a window describing the
 selected file as read: type and format, points, wavelength range, pixel
 sampling (Δλ and λ/Δλ), the resolving power if a FITS header states it
 (`SPEC_RES` and similar keywords), and every FITS header, one tab per HDU,

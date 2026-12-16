@@ -92,6 +92,8 @@ def test_app_opens_transforms_and_saves_a_session(app, tmp_path, monkeypatch):
     assert len(app.entries) == 2 and warnings and "missing.txt" in warnings[0][1]
     row, entry = app.selected()
     assert entry.name == "b.txt"
+    # The colour button shows the selected spectrum's colour.
+    assert "#%02x%02x%02x" % app.swatch.get(5, 5) == entry.color
     app.params["redshift"]._from_scale(0.01*299792.458)  # velocity control, km/s
     assert entry.transform.redshift == pytest.approx(0.01)
     assert app.params["redshift"].spin.get() == "2997.9"

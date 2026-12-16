@@ -96,7 +96,7 @@ class FitPanel(ttk.Frame):
 
         frame = ttk.Frame(self)
         frame.grid(row=8, column=0, columnspan=3, sticky="nsew", pady=(4, 0))
-        self.tree = ttk.Treeview(frame, columns=("chi2", "v", "sigma"), height=8, selectmode="browse")
+        self.tree = ttk.Treeview(frame, columns=("chi2", "v", "sigma"), height=7, selectmode="browse")
         for column, text, width in (("#0", "Model", 170), ("chi2", "χ²/dof", 60), ("v", "v", 50),
                                     ("sigma", "σ", 45)):
             self.tree.heading(column, text=text)

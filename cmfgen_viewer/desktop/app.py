@@ -67,6 +67,48 @@ class ScrollablePanel(ttk.Frame):
             self.canvas.yview_scroll(1, "units")
 
 
+def dot_grid_icon(color: str = "#333333", size: int = 14, dot: int = 2, gap: int = 3) -> tk.PhotoImage:
+    """A 3×3 grid of square dots: the "open from grid" icon (the ▦ glyph reads as a black square)."""
+    image = tk.PhotoImage(width=size, height=size)
+    start = (size - 3*dot - 2*gap)//2
+    for i in range(3):
+        for j in range(3):
+            x, y = start + i*(dot + gap), start + j*(dot + gap)
+            image.put(color, to=(x, y, x + dot, y + dot))
+    return image
+
+
+class Tooltip:
+    """A short hint shown after the pointer rests on *widget*."""
+
+    def __init__(self, widget, text: str, delay_ms: int = 500):
+        self.widget, self.text, self.delay, self.tip, self.job = widget, text, delay_ms, None, None
+        widget.bind("<Enter>", self._schedule, add="+")
+        widget.bind("<Leave>", self._hide, add="+")
+        widget.bind("<ButtonPress>", self._hide, add="+")
+
+    def _schedule(self, event=None):
+        self._hide()
+        self.job = self.widget.after(self.delay, self._show)
+
+    def _show(self):
+        self.job = None
+        self.tip = tk.Toplevel(self.widget)
+        self.tip.wm_overrideredirect(True)
+        x, y = self.widget.winfo_rootx(), self.widget.winfo_rooty() + self.widget.winfo_height() + 2
+        self.tip.wm_geometry(f"+{x}+{y}")
+        tk.Label(self.tip, text=self.text, background="#ffffe0", foreground="black", relief="solid",
+                 borderwidth=1, padx=4, pady=1).pack()
+
+    def _hide(self, event=None):
+        if self.job is not None:
+            self.widget.after_cancel(self.job)
+            self.job = None
+        if self.tip is not None:
+            self.tip.destroy()
+            self.tip = None
+
+
 class Param:
     """One row: label, a slider for live dragging, and a box for exact values.
 
@@ -148,6 +190,7 @@ class SpectrumApp:
                                   pool_size=fit_pool_size, grid_config=self.grid_config)
         self.tabs.add(display, text="Display")
         self.tabs.add(self.fit_panel, text="Fit")
+        self.tabs.bind("<<NotebookTabChanged>>", lambda e: self.fit_tab_height())
         self.update_labels()
         self._enable_controls()
 
@@ -184,19 +227,25 @@ class SpectrumApp:
         scroll.pack(side="left", fill="y")
         self.tree.bind("<<TreeviewSelect>>", lambda e: self._select())
         self.tree.bind("<Double-1>", self._toggle_visible)
-        # Opening on one row, actions on the selected spectrum on the next.
+        # Compact symbol buttons with tooltips; plain (BMP) symbols render with Tk everywhere.
         buttons = ttk.Frame(panel)
-        buttons.pack(fill="x", pady=(4, 0))
-        ttk.Button(buttons, text="Open…", command=self.open_files).pack(side="left")
-        ttk.Button(buttons, text="Open from grid…", command=self.open_grid_browser).pack(side="left")
-        buttons = ttk.Frame(panel)
-        buttons.pack(fill="x", pady=(0, 4))
-        self.remove_button = ttk.Button(buttons, text="Remove", command=self.remove)
-        self.remove_button.pack(side="left")
-        self.color_button = ttk.Button(buttons, text="Colour…", command=self.choose_color)
-        self.color_button.pack(side="left")
-        self.info_button = ttk.Button(buttons, text="Info…", command=self.show_info)
-        self.info_button.pack(side="left")
+        buttons.pack(fill="x", pady=4)
+        self.swatch = tk.PhotoImage(width=12, height=12)
+        self.grid_icon = dot_grid_icon()
+        specs = (("＋", "Open spectrum files…", self.open_files, None),
+                 (self.grid_icon, "Open models from a grid…", self.open_grid_browser, None),
+                 ("−", "Remove the selected spectrum", self.remove, "remove_button"),
+                 ("", "Colour of the selected spectrum…", self.choose_color, "color_button"),
+                 ("ⓘ", "Information about the selected file…", self.show_info, "info_button"))
+        for index, (symbol, tip, command, name) in enumerate(specs):
+            # Images sit over blank text so the buttons keep the common width.
+            image = self.swatch if name == "color_button" else symbol if isinstance(symbol, tk.PhotoImage) else None
+            options = {"image": image, "text": " ", "compound": "center"} if image else {"text": symbol}
+            button = ttk.Button(buttons, style="Toolbutton", width=2, command=command, **options)
+            button.pack(side="left", padx=(8 if index == 2 else 0, 0))  # a gap between opening and editing
+            Tooltip(button, tip)
+            if name:
+                setattr(self, name, button)
         medium = ttk.Frame(panel)
         medium.pack(fill="x")
         ttk.Label(medium, text="File wavelengths are in").pack(side="left")
@@ -373,6 +422,12 @@ class SpectrumApp:
             self.tree.tag_configure(color, foreground=color)
             self.tree.item(row, tags=(color,))
             self._draw(row)
+            self._show_swatch()
+
+    def _show_swatch(self):
+        """The colour button shows the selected spectrum's colour."""
+        _, entry = self.selected()
+        self.swatch.put("#c8c8c8" if entry is None else entry.color, to=(0, 0, 12, 12))
 
     def show_info(self):
         from .info_window import InfoWindow
@@ -438,9 +493,17 @@ class SpectrumApp:
             limits = vacuum_to_air(limits)
         return [float(value) for value in limits if math.isfinite(value)]
 
+    def fit_tab_height(self):
+        """Size the notebook to the shown tab; by default it takes the tallest one."""
+        tab = self.root.nametowidget(self.tabs.select())
+        self.tabs.update_idletasks()
+        self.tabs.configure(height=tab.winfo_reqheight())
+
     def _enable_controls(self):
         self.fit_panel.show(self.selected()[1])
+        self.fit_tab_height()  # the Fit tab hides its E(B−V) row for normalized spectra
         state = "!disabled" if self.selected()[0] else "disabled"
+        self._show_swatch()
         for widget in (self.remove_button, self.color_button, self.info_button, self.native_box):
             widget.state([state])
         if self.native_box.instate(["!disabled"]):
