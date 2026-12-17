@@ -51,6 +51,25 @@ def test_invalid_sessions_are_refused(tmp_path):
         read_session(path)
 
 
+def test_normalized_spectra_reopen_from_their_continuum_settings(tmp_path):
+    path = write_text_spectrum(tmp_path/"a.txt", points=2000)
+    entry = open_entry(path, color=PALETTE[0])
+    raw_flux = entry.data.flux.copy()
+    entry.set_continuum({"method": "polynomial", "order": 1, "exclusions": "line, 5490, 5510"})
+    assert entry.name == "a.txt (normalized)" and entry.data.flux_mode == "normalized"
+    assert np.array_equal(entry.raw.flux, raw_flux) and entry.continuum["order"] == 1
+    assert np.allclose(entry.display.flux, entry.data.flux)
+    # A changed medium keeps the file as read and its continuum.
+    vacuum = entry.with_medium("vacuum")
+    assert vacuum.raw.medium == vacuum.data.medium == "vacuum" and vacuum.continuum == entry.continuum
+    session = tmp_path/"s.json"
+    save_session(session, [entry], ViewSettings())
+    rows, _ = read_session(session)
+    assert rows[0]["continuum"] == entry.continuum
+    reopened = open_entry(rows[0]["path"], color=rows[0]["color"], continuum=rows[0]["continuum"])
+    assert np.allclose(reopened.data.flux, entry.data.flux)
+
+
 def test_colors_avoid_those_in_use(tmp_path):
     entry = open_entry(write_text_spectrum(tmp_path/"a.txt"), color=PALETTE[0])
     assert next_color([entry]) == PALETTE[1]
@@ -62,7 +81,8 @@ def test_desktop_modules_do_not_load_flask():
     code = ("import sys; import cmfgen_viewer.desktop.app, cmfgen_viewer.desktop.plot_panel, cmfgen_viewer.desktop.info_window, "
             "cmfgen_viewer.desktop.custom_lines, cmfgen_viewer.desktop.grid_browser, "
             "cmfgen_viewer.desktop.menus, cmfgen_viewer.desktop.macos, cmfgen_viewer.desktop.help_window, "
-            "cmfgen_viewer.desktop.regions_window, cmfgen_viewer.desktop.widgets; "
+            "cmfgen_viewer.desktop.regions_window, cmfgen_viewer.desktop.widgets, "
+            "cmfgen_viewer.desktop.normalize_window; "
             "assert 'flask' not in sys.modules")
     subprocess.run([sys.executable, "-c", code], check=True)
 
@@ -320,3 +340,50 @@ def test_reddening_control_is_symmetric(app, tmp_path):
     for typed, stored in (("-3.5", -3.5), ("-12", -10.0), ("7", 7.0)):
         param.spin.set(typed); param._from_spin()
         assert entry.transform.ebv == stored
+
+
+@pytest.mark.desktop
+def test_continuum_window_creates_and_updates_a_normalized_spectrum(app, tmp_path):
+    x = np.linspace(4000, 7000, 6000)
+    continuum = 1e-13*(1 + 0.3*np.sin(x/800))
+    flux = continuum*(1 - 0.6*np.exp(-0.5*((x - 4861)/5)**2))
+    path = tmp_path/"star.txt"
+    path.write_text("\n".join(f"{w} {f}" for w, f in zip(x, flux)) + "\n")
+    app.open_files([path])
+    source_row, source = app.selected()
+    app.params["redshift"]._from_scale(30.0)
+    window = app.open_normalize()
+    app.root.update()
+    assert window.apply_button.cget("text") == "Create normalized spectrum"
+    assert "Fitted" in window.status.cget("text")
+    # Dragging on its plot adds windows (by default) or exclusions as rows.
+    assert window.plot.span is not None and window.plot.toolbar.mode.name == "NONE"
+    window.add_interval("exclusions", 4800, 4920)
+    assert window.texts["exclusions"].get("1.0", "end-1c") == "4800.00, 4920.00"
+    window.drag.set("zoom"); window._drag_changed()
+    assert window.plot.span is None and window.plot.toolbar.mode.name == "ZOOM"
+    window.numbers["order"].set("x"); window.method.set("polynomial")
+    assert window.fit() is None and window.apply_button.instate(["disabled"])
+    window.numbers["order"].set("4")
+    window.normalized.set(True); window.fit(); window.show_result()
+    assert set(window.plot.artists) == {"normalized", "unity"}
+    window.apply(); app.root.update()
+    row, normalized = app.selected()
+    assert row != source_row and not source.visible and normalized.visible
+    assert normalized.data.flux_mode == "normalized" and normalized.raw is source.data
+    assert normalized.transform.redshift == pytest.approx(source.transform.redshift)
+    assert np.allclose(normalized.data.flux[(x > 5000) & (x < 6900)], 1, atol=0.01)
+    assert app.plot.ax.get_ylabel() == "Normalized flux"
+    # The window now edits the new spectrum: Apply updates it in place.
+    assert window.entry is normalized and window.apply_button.cget("text") == "Update"
+    window.numbers["order"].set("6"); window.apply(); app.root.update()
+    assert len(app.entries) == 2 and normalized.continuum["order"] == 6
+    session = tmp_path/"s.json"
+    app.save_session(session); app.open_session(session); app.root.update()
+    reopened = list(app.entries.values())[1]
+    assert reopened.continuum == normalized.continuum and reopened.name == "star.txt (normalized)"
+    app.tree.selection_set(list(app.entries)[1]); app.root.update()
+    window = app.open_normalize()
+    assert window.apply_button.cget("text") == "Update"
+    assert window.texts["exclusions"].get("1.0", "end-1c") == "4800.00, 4920.00"
+    window.close()

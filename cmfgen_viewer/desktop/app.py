@@ -21,7 +21,7 @@ from ..spectra.wavelengths import air_to_vacuum, vacuum_to_air
 from .fit_panel import FitPanel
 from .widgets import Tooltip
 from .menus import APP_NAME, build_menus
-from .session import ViewSettings, next_color, open_entry, read_session, save_session
+from .session import SpectrumEntry, ViewSettings, next_color, open_entry, read_session, save_session
 
 SESSION_TYPES = [("Spectrum session", "*.json"), ("All files", "*")]
 
@@ -133,7 +133,7 @@ class SpectrumApp:
         self.view = ViewSettings()
         self.grid_config = grid_config or {}  # grid roots other than data/, e.g. {"bosz_root": ...}
         self.custom_lines, self.custom_medium, self.custom_window = "", "air", None
-        self.grid_browser = None
+        self.grid_browser = self.normalize_window = None
 
         status = ttk.Frame(root)
         status.pack(side="bottom", fill="x")
@@ -196,7 +196,9 @@ class SpectrumApp:
                  (self.grid_icon, "Open models from a grid…", self.open_grid_browser, None),
                  ("−", "Remove the selected spectrum", self.remove, "remove_button"),
                  ("", "Colour of the selected spectrum…", self.choose_color, "color_button"),
-                 ("ⓘ", "Information about the selected file…", self.show_info, "info_button"))
+                 ("ⓘ", "Information about the selected file…", self.show_info, "info_button"),
+                 ("÷", "Normalize the continuum of the selected spectrum…", self.open_normalize,
+                  "normalize_button"))
         for index, (symbol, tip, command, name) in enumerate(specs):
             # Images sit over blank text so the buttons keep the common width.
             image = self.swatch if name == "color_button" else symbol if isinstance(symbol, tk.PhotoImage) else None
@@ -413,6 +415,50 @@ class SpectrumApp:
         if entry is not None:
             return InfoWindow(self.root, entry.data)
 
+    def open_normalize(self):
+        """The continuum window for the selected spectrum; one window at a time."""
+        from .normalize_window import NormalizeWindow
+
+        _, entry = self.selected()
+        if entry is None:
+            return None
+        if self.normalize_window is not None and self.normalize_window.exists():
+            self.normalize_window.edit(entry)
+            self.normalize_window.top.lift()
+        else:
+            self.normalize_window = NormalizeWindow(self.root, entry, self.apply_continuum)
+        return self.normalize_window
+
+    def apply_continuum(self, entry, settings):
+        """Renormalize a normalized spectrum, or add one for *entry* and hide
+        *entry*: their fluxes rarely share an axis. Returns the normalized entry."""
+        source_row = next((row for row, value in self.entries.items() if value is entry), None)
+        if source_row is None:
+            messagebox.showerror("Continuum", f"{entry.name} is no longer open.")
+            return None
+        try:
+            if entry.continuum is not None:
+                entry.set_continuum(settings)
+                self.tree.item(source_row, text=entry.name)
+                self._draw(source_row)
+                row = source_row
+            else:
+                normalized = SpectrumEntry(entry.data, next_color(list(self.entries.values())),
+                                           transform=DisplayTransform(redshift=entry.transform.redshift),
+                                           grid_model=entry.grid_model, regions=entry.regions)
+                normalized.set_continuum(settings)
+                if entry.visible:
+                    self.toggle_visible(source_row)
+                row = self.add_entry(normalized)
+        except ValueError as exc:
+            messagebox.showerror("Continuum", str(exc))
+            return None
+        self.tree.selection_set(row)
+        self.update_labels()
+        self._enable_controls()
+        self.plot.fit_flux()
+        return self.entries[row]
+
     def set_native_medium(self):
         row, entry = self.selected()
         if entry is not None and entry.data.medium != self.native.get():
@@ -436,6 +482,7 @@ class SpectrumApp:
         entry.visible = not entry.visible
         self.tree.set(row, "shown", "✓" if entry.visible else "")
         self.plot.set_visible(row, entry.visible)
+        self.update_labels()
 
     def _select(self):
         _, entry = self.selected()
@@ -507,7 +554,8 @@ class SpectrumApp:
         self.fit_tab_height()  # the Fit tab hides its E(B−V) row for normalized spectra
         state = "!disabled" if self.selected()[0] else "disabled"
         self._show_swatch()
-        for widget in (self.remove_button, self.color_button, self.info_button, self.native_box):
+        for widget in (self.remove_button, self.color_button, self.info_button, self.normalize_button,
+                       self.native_box):
             widget.state([state])
         if self.native_box.instate(["!disabled"]):
             self.native_box.state(["readonly"])
@@ -545,9 +593,11 @@ class SpectrumApp:
         self.plot.set_series(row, x, y, color=entry.color, label=entry.name, visible=entry.visible)
 
     def update_labels(self):
+        """Axis labels for the shown spectra (all of them if none is shown)."""
+        shown = [e for e in self.entries.values() if e.visible] or list(self.entries.values())
         if self.normalize.get():
             flux = "Flux / median"
-        elif self.entries and all(e.data.flux_mode == "normalized" for e in self.entries.values()):
+        elif shown and all(e.data.flux_mode == "normalized" for e in shown):
             flux = "Normalized flux"
         else:
             flux = "F_λ (erg s⁻¹ cm⁻² Å⁻¹)"
@@ -722,7 +772,7 @@ class SpectrumApp:
                 entry = open_entry(item["path"], color=item["color"], medium=item["medium"],
                                    visible=item["visible"], transform=item["transform"],
                                    grid_model=item["grid_model"], fit=item["fit"], grid_config=self.grid_config,
-                                   regions=item["regions"])
+                                   regions=item["regions"], continuum=item["continuum"])
             except Exception as exc:
                 errors.append(f"{item['path']}: {exc}")
                 continue

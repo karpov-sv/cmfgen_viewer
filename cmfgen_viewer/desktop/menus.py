@@ -84,6 +84,7 @@ def build_menus(app) -> tk.Menu:
     command(spectrum, "Colour…", app.choose_color)
     command(spectrum, "Information…", app.show_info, "i")
     command(spectrum, "Reset transform", app.reset_transform)
+    command(spectrum, "Normalize continuum…", app.open_normalize)
     spectrum.add_separator()
     command(spectrum, "Remove", app.remove)
     bar.add_cascade(label="Spectrum", menu=spectrum)

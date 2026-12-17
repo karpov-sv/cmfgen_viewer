@@ -2,7 +2,8 @@
 
 A session records which files are open, their wavelength medium, colour,
 visibility and transform, plus the view settings, the last grid fit of each
-spectrum and which fitted grid models were added. It stores file paths and
+spectrum, which fitted grid models were added and the continuum settings of
+normalized spectra. It stores file paths and
 grid references, not data, so reopening reads the files again. A path is saved both absolute and
 relative to the session file, so a folder of spectra plus its session can
 be moved together.
@@ -15,6 +16,7 @@ import os
 from dataclasses import asdict, dataclass, field, replace
 from pathlib import Path
 
+from ..spectra.continuum import continuum_settings, normalize_spectrum
 from ..spectra.display import DisplaySpectrum, DisplayTransform
 from ..spectra.spectrum_files import SpectrumFile, load_spectrum_file
 from ..spectra.spectrum_grid_fit import load_grid_model
@@ -35,9 +37,18 @@ class SpectrumEntry:
     grid_model: dict | None = None  # model_reference() of a fitted grid model
     fit: dict | None = None  # the last grid fit: {"settings", "status", "error", "results"}
     regions: dict | None = None  # diagnostic region text: {"windows": str, "exclusions": str}
+    continuum: dict | None = None  # continuum_settings() that normalized *raw* into *data*
+    raw: SpectrumFile | None = None  # the file as read, for a normalized spectrum
 
     def __post_init__(self):
         self.display = DisplaySpectrum(self.data.wavelength, self.data.flux, self.data.medium)
+
+    def set_continuum(self, settings: dict) -> None:
+        """Normalize the file as read by a continuum fitted with *settings*."""
+        raw = self.raw or self.data
+        settings = continuum_settings(settings)
+        self.data, self.raw, self.continuum = normalize_spectrum(raw, settings), raw, settings
+        self.__post_init__()
 
     @property
     def name(self) -> str:
@@ -45,9 +56,10 @@ class SpectrumEntry:
 
     def with_medium(self, medium: str) -> "SpectrumEntry":
         """The same file read on another wavelength convention."""
-        data = replace(self.data, medium=normalize_wavelength_medium(medium))
-        return SpectrumEntry(data, self.color, self.visible, self.transform, self.grid_model, self.fit,
-                             self.regions)
+        medium = normalize_wavelength_medium(medium)
+        raw = replace(self.raw, medium=medium) if self.raw is not None else None
+        return SpectrumEntry(replace(self.data, medium=medium), self.color, self.visible, self.transform,
+                             self.grid_model, self.fit, self.regions, self.continuum, raw)
 
 
 @dataclass
@@ -84,13 +96,17 @@ class ViewSettings:
 def open_entry(path, *, color: str, medium: str | None = None, visible: bool = True,
                transform: DisplayTransform | None = None, grid_model: dict | None = None,
                fit: dict | None = None, grid_config: dict | None = None,
-               regions: dict | None = None) -> SpectrumEntry:
-    """Open a file, or with *grid_model* the referenced grid model instead.
+               regions: dict | None = None, continuum: dict | None = None) -> SpectrumEntry:
+    """Open a file, or with *grid_model* the referenced grid model instead,
+    normalized by a continuum fitted with the *continuum* settings if given.
 
     *grid_config* may name grid roots (e.g. "bosz_root") other than data/.
     """
     data = load_grid_model(grid_model, grid_config) if grid_model else load_spectrum_file(path, medium=medium)
-    return SpectrumEntry(data, color, visible, transform or DisplayTransform(), grid_model, fit, regions)
+    entry = SpectrumEntry(data, color, visible, transform or DisplayTransform(), grid_model, fit, regions)
+    if continuum is not None:
+        entry.set_continuum(continuum)
+    return entry
 
 
 def next_color(entries) -> str:
@@ -108,7 +124,8 @@ def save_session(path, entries, view: ViewSettings) -> None:
             relative = None
         spectra.append({"path": str(entry.data.path), "relative_path": relative, "medium": entry.data.medium,
                         "color": entry.color, "visible": entry.visible, "transform": asdict(entry.transform),
-                        "grid_model": entry.grid_model, "fit": entry.fit, "regions": entry.regions})
+                        "grid_model": entry.grid_model, "fit": entry.fit, "regions": entry.regions,
+                        "continuum": entry.continuum})
     payload = {"format": "cmfgen-spectra-session", "version": SESSION_VERSION,
                "view": asdict(view), "spectra": spectra}
     temporary = path.with_name(path.name + ".tmp")
@@ -141,5 +158,6 @@ def read_session(path) -> tuple[list[dict], ViewSettings]:
                      "visible": bool(item.get("visible", True)),
                      "transform": DisplayTransform.from_dict(item.get("transform", {})),
                      "grid_model": item.get("grid_model") or None, "fit": item.get("fit") or None,
-                     "regions": _region_texts(item.get("regions"))})
+                     "regions": _region_texts(item.get("regions")),
+                     "continuum": item.get("continuum") if isinstance(item.get("continuum"), dict) else None})
     return rows, ViewSettings.from_dict(payload.get("view", {}))

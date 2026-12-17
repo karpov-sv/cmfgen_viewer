@@ -493,7 +493,7 @@ wavelength convention, chosen under **View** (air by default).
 
 The menu bar repeats the panel's controls: **File** (spectra, grid models,
 sessions), **Spectrum** (show or hide, colour, information, reset transform,
-remove), **View** (wavelength convention, log axes, median division, legend,
+normalize continuum, remove), **View** (wavelength convention, log axes, median division, legend,
 grid, reset view, fit flux, zoom to), **Lines** (line groups, tellurics, editing custom
 lines) and **Help** (mouse and keyboard reference, About, and this guide in a
 help window with contents, Find and Back, which follows links between the
@@ -506,8 +506,8 @@ On macOS the menu bar names the application "CMFGEN Spectra" rather than
 "python3".
 
 The buttons under the spectrum list open files (＋) or grid models (a grid of
-dots), and remove (−), recolour (the colour swatch) or describe (ⓘ) the
-selected spectrum; each shows a tooltip.
+dots), and remove (−), recolour (the colour swatch), describe (ⓘ) or
+normalize (÷) the selected spectrum; each shows a tooltip.
 
 The grid button (**File → Open from model grid…**) opens model spectra straight from
 a grid: choose the grid and absolute or normalized flux, filter
@@ -585,6 +585,28 @@ lines hides them), and **Zoom to → Diagnostic windows** jumps to each window.
 Results list each window's samples and summed squared weighted residuals.
 Regions are kept per spectrum in sessions. The OB-star presets and
 per-window plots of the upload viewer are not available here.
+
+The ÷ button (**Spectrum → Normalize continuum…**) divides the selected
+spectrum by a fitted continuum. Its window plots the file as read, on its
+own wavelengths and before the display transform, with the continuum (red)
+and the samples it was fitted to; **Show the normalized spectrum** shows the
+result instead. The continuum is a cubic spline with knots about **Knot
+spacing** Å apart (a twentieth of the fitted range when 0), or a Chebyshev
+polynomial of the chosen order. It is fitted to the samples in the
+**continuum windows** (every sample if there are none) outside the
+**exclusions**, then refitted while samples further than **Reject below**
+or **Reject above** times the robust scatter from it are left out, for at
+most **Clipping rounds** rounds; rejecting more readily below suits
+absorption-line spectra, and emission lines are best excluded. Beyond the
+outermost fitted samples the continuum stays constant. Dragging on the plot
+adds a window (green) or an exclusion (red), as chosen; both are also
+editable as `[label,] min, max` rows in the file's wavelengths. The fit
+follows each change. **Create normalized spectrum** adds the result as a
+new spectrum, at the source's velocity and with its diagnostic regions,
+and hides the source; normalized spectra are fitted against the grids'
+normalized models. Opening the window for a normalized spectrum edits its
+continuum, and **Update** applies it. Sessions store the settings and
+normalize the file again when they open.
 
 **File → Save session** writes the open files, their settings and the view to
 a JSON file. A session stores file paths, not data. Each path is saved

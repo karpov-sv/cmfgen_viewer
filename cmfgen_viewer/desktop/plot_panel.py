@@ -5,7 +5,8 @@ visible range reduced to min/max pairs per pixel column. One extra view
 width is reduced on each side so panning shows data before the refresh.
 Mouse: wheel zooms around the cursor; toolbar pan/zoom as usual, and Home
 fits the visible spectra. Line and band overlays never affect the range:
-they are added as plain artists, outside the axes' data limits.
+they are added as plain artists, outside the axes' data limits. A tool can
+take dragging over to select wavelength ranges (`set_span_callback`).
 """
 
 from __future__ import annotations
@@ -77,6 +78,7 @@ class SpectrumPlot:
         self.artists, self.full, self.markers = {}, {}, []
         self.marker_spec = ([], [])
         self.legend_on, self.pending, self.draw_started = True, False, None
+        self.span = None
         self.set_labels("vacuum", "F_λ (erg s⁻¹ cm⁻² Å⁻¹)")
         self.ax.callbacks.connect("xlim_changed", lambda ax: self.schedule_refresh())
         self.canvas.mpl_connect("scroll_event", self._scroll)
@@ -282,6 +284,28 @@ class SpectrumPlot:
             else:
                 set_(center - (center - lo)*factor, center + (hi - center)*factor)
         self.request_draw()
+
+    def set_span_callback(self, callback, color: str = "#2ca02c") -> None:
+        """Dragging selects a wavelength range, *callback(low, high)*, instead of
+        zooming; None returns dragging to the zoom tool."""
+        if self.span is not None:
+            self.span.set_active(False)
+            self.span.disconnect_events()
+            self.span = None
+        mode = self.toolbar.mode.name
+        if callback is None:
+            if mode == "NONE":
+                self.toolbar.zoom()
+            return
+        from matplotlib.widgets import SpanSelector
+
+        # The toolbar's zoom and pan hold the canvas lock, which the selector respects.
+        if mode == "ZOOM":
+            self.toolbar.zoom()
+        elif mode == "PAN":
+            self.toolbar.pan()
+        self.span = SpanSelector(self.ax, lambda low, high: callback(low, high) if high > low else None,
+                                 "horizontal", useblit=True, props={"facecolor": color, "alpha": 0.25})
 
     def _press(self, event) -> None:
         # A double click inside the axes acts like the Home button.
