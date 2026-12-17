@@ -133,7 +133,8 @@ class SpectrumApp:
         self.view = ViewSettings()
         self.grid_config = grid_config or {}  # grid roots other than data/, e.g. {"bosz_root": ...}
         self.custom_lines, self.custom_medium, self.custom_window = "", "air", None
-        self.grid_browser = self.normalize_window = None
+        self.grid_browser = self.normalize_window = self.measure_window = None
+        self.highlight = (None, None)  # (entry, measurement) drawn as a band
 
         status = ttk.Frame(root)
         status.pack(side="bottom", fill="x")
@@ -198,7 +199,8 @@ class SpectrumApp:
                  ("", "Colour of the selected spectrum…", self.choose_color, "color_button"),
                  ("ⓘ", "Information about the selected file…", self.show_info, "info_button"),
                  ("÷", "Normalize the continuum of the selected spectrum…", self.open_normalize,
-                  "normalize_button"))
+                  "normalize_button"),
+                 ("↔", "Measure lines by dragging on the plot…", self.open_measure, None))
         for index, (symbol, tip, command, name) in enumerate(specs):
             # Images sit over blank text so the buttons keep the common width.
             image = self.swatch if name == "color_button" else symbol if isinstance(symbol, tk.PhotoImage) else None
@@ -382,6 +384,7 @@ class SpectrumApp:
         self.update_labels()
         self._enable_controls()
         self.draw_markers()
+        self._measurements_changed()
 
     def close_all(self):
         for row in list(self.entries):
@@ -390,6 +393,7 @@ class SpectrumApp:
         self.entries.clear()
         self._enable_controls()
         self.draw_markers()
+        self._measurements_changed()
 
     def choose_color(self):
         row, entry = self.selected()
@@ -428,6 +432,31 @@ class SpectrumApp:
         else:
             self.normalize_window = NormalizeWindow(self.root, entry, self.apply_continuum)
         return self.normalize_window
+
+    def open_measure(self):
+        """The line measurement window; while open, dragging on the plot measures."""
+        from .measure_window import MeasureWindow
+
+        if self.measure_window is not None and self.measure_window.exists():
+            self.measure_window.top.lift()
+        else:
+            self.measure_window = MeasureWindow(self)
+        return self.measure_window
+
+    def ordered_entries(self):
+        return [self.entries[row] for row in self.tree.get_children()]
+
+    def measure_lines(self, medium):
+        """Every catalog and custom line, at rest on the *medium* axis."""
+        return reference_lines(medium, 0.0, parse_custom_lines(self.custom_lines, self.custom_medium)[0])
+
+    def highlight_measurement(self, entry, measurement):
+        self.highlight = (entry, measurement)
+        self.draw_markers()
+
+    def _measurements_changed(self):
+        if self.measure_window is not None and self.measure_window.exists():
+            self.measure_window.refresh()
 
     def apply_continuum(self, entry, settings):
         """Renormalize a normalized spectrum, or add one for *entry* and hide
@@ -521,6 +550,20 @@ class SpectrumApp:
         shifted = [value*(1 + entry.transform.redshift) for value in vacuum]
         return [float(value) for value in (vacuum_to_air(shifted) if self.medium.get() == "air" else shifted)]
 
+    def from_display(self, entry, values):
+        """Plotted wavelengths in *entry*'s file wavelengths: the inverse of to_display."""
+        vacuum = air_to_vacuum(values) if self.medium.get() == "air" else values
+        rest = [value/(1 + entry.transform.redshift) for value in vacuum]
+        return [float(value) for value in (vacuum_to_air(rest) if entry.data.medium == "air" else rest)]
+
+    def measurement_band(self):
+        """The measurement chosen in the measurement window, as a purple band."""
+        entry, measurement = self.highlight
+        if entry is None or entry not in self.entries.values() or measurement not in entry.measurements:
+            return []
+        low, high = self.to_display(entry, [measurement["low"], measurement["high"]])
+        return [{"label": "", "min": low, "max": high, "color": "#9467bd", "alpha": 0.2}]
+
     def region_bands(self):
         """Amber windows and red exclusions of the selected spectrum, where they are drawn."""
         _, entry = self.selected()
@@ -535,13 +578,7 @@ class SpectrumApp:
 
     def view_range(self, entry):
         """The plotted wavelength range in *entry*'s file wavelengths (before its shift)."""
-        limits = self.plot.limits()[0]
-        if self.medium.get() == "air":
-            limits = air_to_vacuum(limits)
-        limits = [value/(1 + entry.transform.redshift) for value in limits]
-        if entry.data.medium == "air":
-            limits = vacuum_to_air(limits)
-        return [float(value) for value in limits if math.isfinite(value)]
+        return [value for value in self.from_display(entry, self.plot.limits()[0]) if math.isfinite(value)]
 
     def fit_tab_height(self):
         """Size the notebook to the shown tab; by default it takes the tallest one."""
@@ -646,7 +683,8 @@ class SpectrumApp:
         lines = [{"label": line["label"], "wavelength": line["wavelength"], "color": colors[line["group"]]["color"]}
                  for line in reference_lines(medium, redshift, custom)
                  if line["group"] in self.groups and self.groups[line["group"]].get()]
-        bands = (telluric_bands(medium) if self.tellurics.get() else []) + self.region_bands()
+        bands = ((telluric_bands(medium) if self.tellurics.get() else []) + self.region_bands()
+                 + self.measurement_band())
         self.plot.set_markers(lines, bands)
 
     # Zoom to --------------------------------------------------------------
@@ -772,7 +810,8 @@ class SpectrumApp:
                 entry = open_entry(item["path"], color=item["color"], medium=item["medium"],
                                    visible=item["visible"], transform=item["transform"],
                                    grid_model=item["grid_model"], fit=item["fit"], grid_config=self.grid_config,
-                                   regions=item["regions"], continuum=item["continuum"])
+                                   regions=item["regions"], continuum=item["continuum"],
+                                   measurements=item["measurements"])
             except Exception as exc:
                 errors.append(f"{item['path']}: {exc}")
                 continue
@@ -786,6 +825,7 @@ class SpectrumApp:
         else:
             self.plot.reset_view()
         self._enable_controls()
+        self._measurements_changed()
         if errors:
             messagebox.showwarning("Session", "Some spectra could not be opened:\n" + "\n".join(errors))
 

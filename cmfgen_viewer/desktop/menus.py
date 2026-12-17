@@ -35,7 +35,10 @@ Shortcuts ({key} is the {key_name} key)
   {key}O  open spectra        {key}G  open from a model grid
   {key}S  save the session    {key}I  information about the file
   {key}R  reset the view      {key}L  edit custom lines
-  {key}Q  quit"""
+  {key}M  measure lines       {key}Q  quit
+
+While the line measurement window is open, dragging on the plot measures
+the selected spectrum instead of zooming."""
 
 
 def shortcut(key: str) -> tuple[str, str]:
@@ -85,6 +88,7 @@ def build_menus(app) -> tk.Menu:
     command(spectrum, "Information…", app.show_info, "i")
     command(spectrum, "Reset transform", app.reset_transform)
     command(spectrum, "Normalize continuum…", app.open_normalize)
+    command(spectrum, "Measure lines…", app.open_measure, "m")
     spectrum.add_separator()
     command(spectrum, "Remove", app.remove)
     bar.add_cascade(label="Spectrum", menu=spectrum)

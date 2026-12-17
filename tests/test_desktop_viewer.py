@@ -82,7 +82,7 @@ def test_desktop_modules_do_not_load_flask():
             "cmfgen_viewer.desktop.custom_lines, cmfgen_viewer.desktop.grid_browser, "
             "cmfgen_viewer.desktop.menus, cmfgen_viewer.desktop.macos, cmfgen_viewer.desktop.help_window, "
             "cmfgen_viewer.desktop.regions_window, cmfgen_viewer.desktop.widgets, "
-            "cmfgen_viewer.desktop.normalize_window; "
+            "cmfgen_viewer.desktop.normalize_window, cmfgen_viewer.desktop.measure_window; "
             "assert 'flask' not in sys.modules")
     subprocess.run([sys.executable, "-c", code], check=True)
 
@@ -387,3 +387,40 @@ def test_continuum_window_creates_and_updates_a_normalized_spectrum(app, tmp_pat
     assert window.apply_button.cget("text") == "Update"
     assert window.texts["exclusions"].get("1.0", "end-1c") == "4800.00, 4920.00"
     window.close()
+
+
+@pytest.mark.desktop
+def test_line_measurements_from_plot_drags_are_listed_and_saved(app, tmp_path):
+    path = write_text_spectrum(tmp_path/"a.txt", points=2000)  # an absorption line at 5499.75 Å
+    app.open_files([path])
+    row, entry = app.selected()
+    app.params["redshift"]._from_scale(100.0)
+    window = app.open_measure()
+    app.root.update()
+    # The main plot's dragging now measures, and returns to zooming on close.
+    assert app.plot.span is not None and app.plot.toolbar.mode.name == "NONE"
+    # A drag in plotted wavelengths is measured in the file's own wavelengths.
+    low, high = app.to_display(entry, [5480.0, 5520.0])
+    assert app.from_display(entry, [low, high]) == pytest.approx([5480.0, 5520.0])
+    result = window.measure_display(low, high)
+    assert result["low"] == pytest.approx(5480.0) and result["high"] == pytest.approx(5520.0)
+    assert result["ew"] == pytest.approx(0.5*2*np.sqrt(2*np.pi), rel=0.01)
+    assert result["continuum"] == "unity"  # a text file of relative flux reads as normalized
+    assert entry.measurements == [result] and len(window.tree.get_children()) == 1
+    assert "EW" in window.details.cget("text")
+    # The chosen measurement is drawn as a band where the spectrum is shown.
+    bands = [m for m in app.plot.marker_spec[1] if m.get("color") == "#9467bd"]
+    assert bands and bands[0]["min"] == pytest.approx(low)
+    assert "ew_A" in window.copy() and app.root.clipboard_get().startswith("spectrum")
+    window.save(tmp_path/"m.csv")
+    assert (tmp_path/"m.csv").read_text().count("\n") == 2
+    assert window.measure_display(5000.0, 5000.1) is None and "five samples" in window.status.cget("text")
+    session = tmp_path/"s.json"
+    app.save_session(session); app.open_session(session); app.root.update()
+    restored = list(app.entries.values())[0]
+    assert restored.measurements[0]["ew"] == pytest.approx(result["ew"])
+    assert len(window.tree.get_children()) == 1  # the open window follows the session
+    window.tree.selection_set(window.tree.get_children()[0]); window.remove_selected()
+    assert restored.measurements == [] and not window.tree.get_children()
+    window.close()
+    assert app.plot.span is None and app.plot.toolbar.mode.name == "ZOOM"

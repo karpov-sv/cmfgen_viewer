@@ -493,7 +493,7 @@ wavelength convention, chosen under **View** (air by default).
 
 The menu bar repeats the panel's controls: **File** (spectra, grid models,
 sessions), **Spectrum** (show or hide, colour, information, reset transform,
-normalize continuum, remove), **View** (wavelength convention, log axes, median division, legend,
+normalize continuum, measure lines, remove), **View** (wavelength convention, log axes, median division, legend,
 grid, reset view, fit flux, zoom to), **Lines** (line groups, tellurics, editing custom
 lines) and **Help** (mouse and keyboard reference, About, and this guide in a
 help window with contents, Find and Back, which follows links between the
@@ -501,13 +501,15 @@ help window with contents, Find and Back, which follows links between the
 **CMFGEN Spectra Help** entry the system adds to that menu). Menu
 and panel settings stay in step. Shortcuts use Command on macOS and Control
 elsewhere: O open, G open from a grid, S save the session, I information,
-R reset the view, L edit custom lines; Delete removes the selected spectrum.
+R reset the view, L edit custom lines, M measure lines; Delete removes the
+selected spectrum.
 On macOS the menu bar names the application "CMFGEN Spectra" rather than
 "python3".
 
 The buttons under the spectrum list open files (＋) or grid models (a grid of
-dots), and remove (−), recolour (the colour swatch), describe (ⓘ) or
-normalize (÷) the selected spectrum; each shows a tooltip.
+dots), remove (−), recolour (the colour swatch), describe (ⓘ) or
+normalize (÷) the selected spectrum, and measure lines (↔); each shows a
+tooltip.
 
 The grid button (**File → Open from model grid…**) opens model spectra straight from
 a grid: choose the grid and absolute or normalized flux, filter
@@ -607,6 +609,28 @@ and hides the source; normalized spectra are fitted against the grids'
 normalized models. Opening the window for a normalized spectrum edits its
 continuum, and **Update** applies it. Sessions store the settings and
 normalize the file again when they open.
+
+The ↔ button (**Spectrum → Measure lines…**) opens the line measurement
+window. While it is open, dragging across a line on the plot measures the
+selected spectrum between the dragged wavelengths instead of zooming (untick
+**Dragging on the plot measures**, or use the toolbar's zoom, to zoom by
+dragging; the wheel and double click work as usual). The spectrum is
+measured on its own wavelengths, as read or as normalized, without its
+display transform. The continuum is 1 for normalized spectra and otherwise a
+straight line through the medians of the outer tenth of the range on each
+side (**Continuum** chooses either). Each measurement gives the equivalent
+width (positive for absorption, in Å) with its error from the flux errors,
+or else from the scatter at the range ends (not counting the continuum's
+own uncertainty); the depth-weighted centroid; the minimum or maximum
+relative to the continuum; the FWHM at half depth; the line flux for
+absolute fluxes; and, with **Fit a Gaussian**, the centre, FWHM, depth and
+equivalent width of a fitted Gaussian. Velocities are given relative to the
+nearest catalog or custom line inside the range. Selecting a row shows every
+value below the table and draws the range as a purple band; a double click
+zooms to it. **Copy** puts the selected rows (or all) on the clipboard as
+tab-separated text for a spreadsheet, and **Save CSV…** writes them all.
+Measurements are kept per spectrum in sessions; they are not recomputed when
+a continuum changes.
 
 **File → Save session** writes the open files, their settings and the view to
 a JSON file. A session stores file paths, not data. Each path is saved
