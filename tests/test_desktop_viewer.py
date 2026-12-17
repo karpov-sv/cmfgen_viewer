@@ -412,6 +412,19 @@ def test_line_measurements_from_plot_drags_are_listed_and_saved(app, tmp_path):
     bands = [m for m in app.plot.marker_spec[1] if m.get("color") == "#9467bd"]
     assert bands and bands[0]["min"] == pytest.approx(low)
     assert "ew_A" in window.copy() and app.root.clipboard_get().startswith("spectrum")
+    # The Gaussian fit is drawn with its continuum where the spectrum is shown,
+    # following its transform, and only while Gaussians are shown.
+    assert len(app.plot.curves) == 2
+    curve_x = app.plot.curves[1].get_xdata()
+    assert curve_x[0] == pytest.approx(low) and curve_x[-1] == pytest.approx(high)
+    app.params["log_scale"]._from_scale(1.0)
+    assert np.nanmax(app.plot.curves[1].get_ydata()) == pytest.approx(10, rel=0.01)
+    window.gaussian.set(False); app.draw_overlays()
+    assert app.plot.curves == []
+    window.gaussian.set(True); app.toggle_visible(row)
+    assert app.plot.curves == []
+    app.toggle_visible(row)
+    assert len(app.plot.curves) == 2
     window.save(tmp_path/"m.csv")
     assert (tmp_path/"m.csv").read_text().count("\n") == 2
     assert window.measure_display(5000.0, 5000.1) is None and "five samples" in window.status.cget("text")
@@ -423,4 +436,4 @@ def test_line_measurements_from_plot_drags_are_listed_and_saved(app, tmp_path):
     window.tree.selection_set(window.tree.get_children()[0]); window.remove_selected()
     assert restored.measurements == [] and not window.tree.get_children()
     window.close()
-    assert app.plot.span is None and app.plot.toolbar.mode.name == "ZOOM"
+    assert app.plot.span is None and app.plot.toolbar.mode.name == "ZOOM" and app.plot.curves == []

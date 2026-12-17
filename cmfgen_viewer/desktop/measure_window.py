@@ -1,5 +1,8 @@
 """Line measurements: drag across a line on the main plot to measure it.
 
+With "Fit and show Gaussians" ticked, each new measurement gets a Gaussian
+fit, and the fits of the shown spectra are drawn over them (the chosen one
+in purple) with the continuum they were measured against (dashed).
 While the window is open (and "Dragging on the plot measures" is ticked),
 dragging on the main plot measures the selected spectrum between the
 dragged wavelengths, converted back to the file's own wavelengths. The
@@ -68,7 +71,8 @@ class MeasureWindow:
         ttk.Combobox(options, textvariable=self.continuum, values=[label for _, label in CONTINUUM_CHOICES],
                      state="readonly", width=30).pack(side="left", padx=(4, 12))
         self.gaussian = tk.BooleanVar(value=True)
-        ttk.Checkbutton(options, text="Fit a Gaussian", variable=self.gaussian).pack(side="left", padx=(0, 12))
+        ttk.Checkbutton(options, text="Fit and show Gaussians", variable=self.gaussian,
+                        command=app.draw_overlays).pack(side="left", padx=(0, 12))
         self.dragging = tk.BooleanVar(value=True)
         ttk.Checkbutton(options, text="Dragging on the plot measures", variable=self.dragging,
                         command=self._dragging_changed).pack(side="left")
@@ -211,8 +215,8 @@ class MeasureWindow:
 
     def close(self):
         self.app.plot.set_span_callback(None)
-        self.app.highlight_measurement(None, None)
         self.top.destroy()
+        self.app.highlight_measurement(None, None)  # the window gone, this also removes the overlays
 
     def exists(self) -> bool:
         return bool(self.top.winfo_exists())

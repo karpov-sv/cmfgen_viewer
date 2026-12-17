@@ -78,7 +78,7 @@ class SpectrumPlot:
         self.artists, self.full, self.markers = {}, {}, []
         self.marker_spec = ([], [])
         self.legend_on, self.pending, self.draw_started = True, False, None
-        self.span = None
+        self.span, self.curves = None, []
         self.set_labels("vacuum", "F_λ (erg s⁻¹ cm⁻² Å⁻¹)")
         self.ax.callbacks.connect("xlim_changed", lambda ax: self.schedule_refresh())
         self.canvas.mpl_connect("scroll_event", self._scroll)
@@ -202,6 +202,16 @@ class SpectrumPlot:
         self.ax.set_xlim(*xlim)
         self.ax.set_ylim(*ylim)
         self.schedule_refresh()
+
+    def set_curves(self, curves) -> None:
+        """Extra curves (dicts with x, y, color and optionally ls, lw), such as
+        fitted profiles: drawn whole, outside the data limits and the legend."""
+        for artist in self.curves:
+            artist.remove()
+        self.curves = [self.ax.add_artist(Line2D(curve["x"], curve["y"], color=curve["color"],
+                                                 ls=curve.get("ls", "-"), lw=curve.get("lw", 1.2)))
+                       for curve in curves]
+        self.request_draw()
 
     def set_markers(self, lines, bands) -> None:
         """lines: dicts with label, wavelength, color; bands: label, min, max and

@@ -104,7 +104,7 @@ def measure_line(wavelength, flux, low: float, high: float, *, flux_err=None, fl
         continuum = "unity" if flux_mode == "normalized" else "linear"
     edge = (x <= low + EDGE_FRACTION*(high - low)) | (x >= high - EDGE_FRACTION*(high - low))
     if continuum == "unity":
-        level = np.ones_like(x)
+        level, continuum_line = np.ones_like(x), None
     else:
         left = x <= low + EDGE_FRACTION*(high - low)
         right = x >= high - EDGE_FRACTION*(high - low)
@@ -113,6 +113,7 @@ def measure_line(wavelength, flux, low: float, high: float, *, flux_err=None, fl
         x0, x1 = np.mean(x[left]), np.mean(x[right])
         y0, y1 = np.median(y[left]), np.median(y[right])
         level = y0 + (y1 - y0)*(x - x0)/(x1 - x0)
+        continuum_line = [float(x0), float(y0), float(x1), float(y1)]
     if not np.all(level > 0):
         raise ValueError("The continuum is not positive across the range.")
     ratio = y/level
@@ -138,7 +139,7 @@ def measure_line(wavelength, flux, low: float, high: float, *, flux_err=None, fl
     fwhm = right_half - left_half if left_half is not None and right_half is not None else None
     line = nearest_line(lines, low, high, centroid)
     result = {
-        "low": low, "high": high, "continuum": continuum, "points": int(x.size),
+        "low": low, "high": high, "continuum": continuum, "continuum_line": continuum_line, "points": int(x.size),
         "ew": ew, "ew_err": _number(ew_err), "centroid": centroid,
         "extremum_wavelength": float(x[peak]), "extremum": float(ratio[peak]), "fwhm": _number(fwhm),
         "line_flux": float(np.sum(weights*(y - level))) if flux_mode == "absolute" else None,
@@ -153,6 +154,25 @@ def measure_line(wavelength, flux, low: float, high: float, *, flux_err=None, fl
             result["gaussian"]["velocity"] = float(LIGHT_SPEED_KM_PER_S*(result["gaussian"]["center"]
                                                                          / line["wavelength"] - 1))
     return result
+
+
+def gaussian_profile(measurement: dict, points: int = 400):
+    """The fitted Gaussian of a measurement as flux on the measured axis:
+    (wavelength, flux, continuum) arrays across its range, or None without
+    a fit (or, for a linear continuum, without its stored line)."""
+    gauss = measurement.get("gaussian")
+    line = measurement.get("continuum_line")
+    if not gauss or (measurement.get("continuum") != "unity" and not line):
+        return None
+    x = np.linspace(measurement["low"], measurement["high"], points)
+    if line:
+        x0, y0, x1, y1 = line
+        level = y0 + (y1 - y0)*(x - x0)/(x1 - x0)
+    else:
+        level = np.ones_like(x)
+    sigma = gauss["fwhm"]/FWHM_PER_SIGMA
+    ratio = 1 - gauss["depth"]*np.exp(-0.5*((x - gauss["center"])/sigma)**2)
+    return x, level*ratio, level
 
 
 CSV_COLUMNS = (("spectrum", "spectrum"), ("low", "low_A"), ("high", "high_A"), ("continuum", "continuum"),

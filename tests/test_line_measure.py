@@ -6,7 +6,7 @@ import math
 import numpy as np
 import pytest
 
-from cmfgen_viewer.spectra.line_measure import measure_line, measurements_csv
+from cmfgen_viewer.spectra.line_measure import gaussian_profile, measure_line, measurements_csv
 
 H_BETA = [{"label": "Hβ", "wavelength": 4861.33}, {"label": "far", "wavelength": 5000.0}]
 
@@ -77,3 +77,16 @@ def test_measurements_as_csv():
     assert rows[0]["spectrum"] == "star.fits" and rows[0]["line"] == "Hβ" and rows[0]["medium"] == "air"
     assert float(rows[0]["ew_A"]) == pytest.approx(result["ew"])
     assert float(rows[0]["gauss_fwhm_A"]) == pytest.approx(result["gaussian"]["fwhm"])
+
+
+def test_gaussian_profiles_follow_the_measured_continuum():
+    x, flux = line(0.6)
+    result = measure_line(x, flux, 4830, 4895)
+    wavelength, profile, level = gaussian_profile(result, points=200)
+    assert wavelength[0] == 4830 and wavelength[-1] == 4895
+    assert np.allclose(profile, np.interp(wavelength, x, flux), rtol=2e-3)
+    assert np.allclose(level, 2e-13*(1 + 0.001*(wavelength - 4860)), rtol=1e-3)
+    normalized = measure_line(x, flux/(2e-13*(1 + 0.001*(x - 4860))), 4830, 4895, flux_mode="normalized")
+    assert np.allclose(gaussian_profile(normalized)[2], 1)
+    assert gaussian_profile(measure_line(x, flux, 4830, 4895, gaussian=False)) is None
+    assert gaussian_profile({**result, "continuum_line": None}) is None  # saved before lines were stored

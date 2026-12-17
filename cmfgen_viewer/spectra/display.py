@@ -56,11 +56,8 @@ class DisplaySpectrum:
         self._exponent = (None, None)
         self._axis = (None, None)
 
-    def evaluate(self, transform: DisplayTransform, *, medium: str = "vacuum",
-                 normalize: bool = False) -> tuple[np.ndarray, np.ndarray]:
-        """Observed-frame (x, y) on the *medium* axis, x ascending."""
-        transform.validate()
-        medium = normalize_wavelength_medium(medium)
+    def _reddened(self, transform: DisplayTransform) -> tuple[np.ndarray, np.ndarray]:
+        """Observed vacuum wavelengths and the broadened, reddened flux."""
         if transform.broadening_km_s != self._broadened[0]:
             sigma = transform.broadening_km_s
             self._broadened = (sigma, gaussian_broaden_by_velocity(self.vacuum, self.flux, sigma)
@@ -72,9 +69,21 @@ class DisplaySpectrum:
             if self._exponent[0] != key:
                 self._exponent = (key, reddening_exponent(observed, r_v=transform.r_v))
             y = y*attenuation_from_exponent(self._exponent[1], transform.ebv)
+        return observed, y
+
+    @staticmethod
+    def _median(y) -> float:
+        finite = y[np.isfinite(y)]
+        return float(np.median(finite)) if finite.size else 0.0
+
+    def evaluate(self, transform: DisplayTransform, *, medium: str = "vacuum",
+                 normalize: bool = False) -> tuple[np.ndarray, np.ndarray]:
+        """Observed-frame (x, y) on the *medium* axis, x ascending."""
+        transform.validate()
+        medium = normalize_wavelength_medium(medium)
+        observed, y = self._reddened(transform)
         if normalize:
-            finite = y[np.isfinite(y)]
-            median = float(np.median(finite)) if finite.size else 0.0
+            median = self._median(y)
             y = y/median if median else y
         y = y*10**transform.log_scale + transform.offset
         if medium == "vacuum":
@@ -87,6 +96,26 @@ class DisplaySpectrum:
             self._axis = (key, (axis if order is None else axis[order], order))
         axis, order = self._axis[1]
         return axis, (y if order is None else y[order])
+
+
+    def overlay(self, wavelength, flux, transform: DisplayTransform, *, source_medium: str = "vacuum",
+                medium: str = "vacuum", normalize: bool = False) -> tuple[np.ndarray, np.ndarray]:
+        """A curve on this spectrum's own axis (e.g. a fitted line profile), drawn
+        as this spectrum is: the same shift, reddening, median division, scale
+        and offset, but not broadened."""
+        transform.validate()
+        wavelength = np.asarray(wavelength, dtype=float)
+        y = np.asarray(flux, dtype=float)
+        vacuum = air_to_vacuum(wavelength) if normalize_wavelength_medium(source_medium) == "air" else wavelength
+        observed = vacuum*(1 + transform.redshift)
+        if transform.ebv:
+            y = y*attenuation_from_exponent(reddening_exponent(observed, r_v=transform.r_v), transform.ebv)
+        if normalize:
+            median = self._median(self._reddened(transform)[1])
+            y = y/median if median else y
+        y = y*10**transform.log_scale + transform.offset
+        x = observed if normalize_wavelength_medium(medium) == "vacuum" else vacuum_to_air(observed)
+        return np.asarray(x, dtype=float), y
 
 
 def minmax_reduce(x, y, xmin: float, xmax: float, bins: int = 2000) -> tuple[np.ndarray, np.ndarray]:

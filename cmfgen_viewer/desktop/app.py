@@ -16,6 +16,7 @@ from ..spectra.constants import LIGHT_SPEED_KM_PER_S
 from ..spectra.display import DisplayTransform
 from ..spectra.fit_regions import parse_region_rows
 from ..spectra.line_catalog import line_groups, parse_custom_lines, reference_lines, telluric_bands
+from ..spectra.line_measure import gaussian_profile
 from ..spectra.spectrum_grid_fit import fit_mode, fitted_transform, model_reference
 from ..spectra.wavelengths import air_to_vacuum, vacuum_to_air
 from .fit_panel import FitPanel
@@ -454,6 +455,30 @@ class SpectrumApp:
         self.highlight = (entry, measurement)
         self.draw_markers()
 
+    def draw_overlays(self):
+        """Gaussian fits of the shown spectra's measurements, with the continuum
+        they were measured against, while the measurement window shows them."""
+        window = self.measure_window
+        curves = []
+        if window is not None and window.exists() and window.gaussian.get():
+            for entry in self.ordered_entries():
+                if not entry.visible:
+                    continue
+                for measurement in entry.measurements:
+                    profile = gaussian_profile(measurement)
+                    if profile is None:
+                        continue
+                    x, flux, level = profile
+                    options = {"transform": entry.transform, "source_medium": entry.data.medium,
+                               "medium": self.medium.get(), "normalize": self.normalize.get()}
+                    chosen = measurement is self.highlight[1]
+                    shown_x, shown_level = entry.display.overlay(x, level, **options)
+                    curves.append({"x": shown_x, "y": shown_level, "color": "#555555", "ls": "--", "lw": 0.8})
+                    shown_x, shown_flux = entry.display.overlay(x, flux, **options)
+                    curves.append({"x": shown_x, "y": shown_flux, "color": "#9467bd" if chosen else "#000000",
+                                   "lw": 1.6 if chosen else 1.1})
+        self.plot.set_curves(curves)
+
     def _measurements_changed(self):
         if self.measure_window is not None and self.measure_window.exists():
             self.measure_window.refresh()
@@ -512,6 +537,7 @@ class SpectrumApp:
         self.tree.set(row, "shown", "✓" if entry.visible else "")
         self.plot.set_visible(row, entry.visible)
         self.update_labels()
+        self.draw_overlays()
 
     def _select(self):
         _, entry = self.selected()
@@ -610,6 +636,8 @@ class SpectrumApp:
             self._draw(target)
         if name == "redshift":  # lines may follow it; regions move with it
             self.draw_markers()
+        else:
+            self.draw_overlays()  # fitted profiles are drawn as their spectrum
 
     def reset_transform(self):
         row, _ = self.selected()
@@ -686,6 +714,7 @@ class SpectrumApp:
         bands = ((telluric_bands(medium) if self.tellurics.get() else []) + self.region_bands()
                  + self.measurement_band())
         self.plot.set_markers(lines, bands)
+        self.draw_overlays()
 
     # Zoom to --------------------------------------------------------------
     OPTICAL = (3800.0, 7500.0)

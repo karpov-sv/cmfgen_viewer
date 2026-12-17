@@ -100,3 +100,18 @@ def test_observed_text_spectrum_keeps_its_medium_and_rejects_photometry(tmp_path
     assert load_spectrum_file(path, medium="vacuum").medium == "vacuum"
     with pytest.raises(ValueError):
         load_spectrum_file(tmp_path/"missing.txt")
+
+
+@pytest.mark.parametrize("medium", ["air", "vacuum"])
+@pytest.mark.parametrize("normalize", [False, True])
+def test_overlays_are_drawn_as_their_spectrum(medium, normalize):
+    wavelength = np.linspace(4000.0, 5000.0, 2001)
+    flux = 1e-13*(1 + 0.2*np.sin(wavelength/50))
+    spectrum = DisplaySpectrum(wavelength, flux, "air")
+    transform = DisplayTransform(redshift=0.001, ebv=0.4, log_scale=0.5, offset=1e-14)
+    shown = spectrum.evaluate(transform, medium=medium, normalize=normalize)
+    # A curve equal to the spectrum on part of its axis lands on the spectrum.
+    part = slice(500, 900)
+    x, y = spectrum.overlay(wavelength[part], flux[part], transform, source_medium="air", medium=medium,
+                            normalize=normalize)
+    assert np.allclose(x, shown[0][part], rtol=1e-12) and np.allclose(y, shown[1][part], rtol=1e-10)

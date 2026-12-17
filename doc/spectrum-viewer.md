@@ -623,8 +623,13 @@ width (positive for absorption, in Å) with its error from the flux errors,
 or else from the scatter at the range ends (not counting the continuum's
 own uncertainty); the depth-weighted centroid; the minimum or maximum
 relative to the continuum; the FWHM at half depth; the line flux for
-absolute fluxes; and, with **Fit a Gaussian**, the centre, FWHM, depth and
-equivalent width of a fitted Gaussian. Velocities are given relative to the
+absolute fluxes; and, with **Fit and show Gaussians**, the centre, FWHM,
+depth and equivalent width of a fitted Gaussian. While that option is on,
+the fitted Gaussians of the shown spectra are drawn over them (black, the
+chosen one purple) with the continuum they were measured against (dashed),
+following each spectrum's velocity, reddening, flux factor, offset and
+median division, though not its broadening, so the quality of each fit can
+be judged by eye. Velocities are given relative to the
 nearest catalog or custom line inside the range. Selecting a row shows every
 value below the table and draws the range as a purple band; a double click
 zooms to it. **Copy** puts the selected rows (or all) on the clipboard as
