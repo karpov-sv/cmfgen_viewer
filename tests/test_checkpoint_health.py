@@ -131,3 +131,20 @@ def test_binary_check_is_read_only(tmp_path):
     before = {p: (p.read_bytes(), p.stat().st_mtime_ns) for p in paths}
     inspect_restart(tmp_path)
     assert before == {p: (p.read_bytes(), p.stat().st_mtime_ns) for p in paths}
+
+
+def test_conservation_counts_negative_hydrogen_and_refuses_unknown_stage_zero(tmp_path):
+    from cmfgen_viewer.runner.checkpoint_physics import checkpoint_physics
+    write_checkpoint(tmp_path, nt=5, records=1, selected=1)
+    model = tmp_path/'MODEL'
+    model.write_text(model.read_text()+'\nH0 1 1 0.0 2 1 1 1 1 1 1 negative\n'
+                     'HI 1 1 1.0 1 1 1 1 2 1 2 neutral\n')
+    with (tmp_path/'SCRTEMP').open('r+b') as stream:
+        stream.seek(3*RECORD_BYTES)
+        stream.write(struct.pack('<10d', *([1., 2., 4., 3., 1.] * 2)))
+    physical = checkpoint_physics(tmp_path)
+    assert physical['charge_relative_error'] == 0
+    assert physical['element_densities']['1'] == [7., 7.]
+    model.write_text(model.read_text().replace('H0 ', 'He0 '))
+    with pytest.raises(ValueError, match='stage-zero'):
+        checkpoint_physics(tmp_path)

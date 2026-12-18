@@ -28,17 +28,23 @@ def checkpoint_physics(model):
         row = line.split()
         if len(row) >= 12:
             try:
-                ions.append((int(row[8])-1, int(row[2]), float(row[3]), int(row[9])))
+                ion = (int(row[8])-1, int(row[2]), float(row[3]), int(row[9]))
             except ValueError:
-                pass
+                continue
+            # CMFGEN labels negative hydrogen H0. Its charge is stage - 1.
+            if ion[2] == 0 and (row[0] != 'H0' or ion[0] != 0 or ion[1] != 1):
+                raise RunnerError('Unknown stage-zero ion in MODEL')
+            ions.append(ion)
     charge = np.zeros(nt-2)
     groups = {}
     covered = []
     for i, (start, count, stage, species) in enumerate(ions):
+        if stage == 0 and (len(ions) < 2 or ions[1][2:] != (1, species)):
+            raise RunnerError('Negative hydrogen requires a matching neutral hydrogen stage')
         ids = list(range(start, start+count))
         if i == len(ions)-1 or ions[i+1][3] != species:
             ids.append(start+count)
-        if start < 0 or count < 1 or not 1 <= stage <= 100 or ids[-1] >= nt-2:
+        if start < 0 or count < 1 or not 0 <= stage <= 100 or ids[-1] >= nt-2:
             raise RunnerError('Invalid ion metadata for population conservation')
         covered.extend(ids)
         charge[start:start+count] = stage-1
