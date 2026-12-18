@@ -47,6 +47,23 @@ def override_controls(text: str, values: dict) -> str:
     return "".join(lines)
 
 
+def lte_vadat_errors(text: str) -> list[str]:
+    """Controls the LTE stage requires in lte/VADAT (TEFF/LOGG align HYDRO_PARAMS)."""
+    values = control_occurrences(text)
+    errors = []
+    for key in ("TEFF", "LOGG", "CHK_NG"):
+        rows = values.get(key, [])
+        valid = len(rows) == 1
+        if valid and key == "CHK_NG":
+            valid = rows[0]["value"].upper() in {"T", "F"}
+        elif valid:
+            number = parse_float_token(rows[0]["value"])
+            valid = number is not None and math.isfinite(number) and (key != "TEFF" or number > 0)
+        if not valid:
+            errors.append(f"Missing, duplicate, or invalid LTE [{key}]")
+    return errors
+
+
 def _links(script: Path, atomic: Path) -> list[dict]:
     result = []
     for number, line in enumerate(script.read_text().splitlines(), 1):
@@ -273,17 +290,7 @@ def build_run_plan(model: Path, *, stage: str, cmfgen_root: Path, atomic_root: P
                 raise ValueError()
         except (KeyError, IndexError, ValueError):
             errors.append("LTE requires unique integer ND/NC/NP with ND > 0 and NP = ND + NC")
-        values = control_occurrences((cwd / "VADAT").read_text()) if (cwd / "VADAT").is_file() else {}
-        for key in ("TEFF", "LOGG", "CHK_NG"):
-            rows = values.get(key, [])
-            valid = len(rows) == 1
-            if valid and key == "CHK_NG":
-                valid = rows[0]["value"].upper() in {"T", "F"}
-            elif valid:
-                number = parse_float_token(rows[0]["value"])
-                valid = number is not None and math.isfinite(number) and (key != "TEFF" or number > 0)
-            if not valid:
-                errors.append(f"Missing, duplicate, or invalid LTE [{key}]")
+        errors.extend(lte_vadat_errors((cwd / "VADAT").read_text() if (cwd / "VADAT").is_file() else ""))
     elif stage == "hydro":
         try:
             nd_rows = controls["ND"]

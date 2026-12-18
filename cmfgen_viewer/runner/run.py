@@ -267,6 +267,12 @@ def build_sequence_plan(
         template_root=template_root,
     )
     model_path = Path(str(initial["model"]))
+    errors = list(initial.get("errors", []))
+    if stages[0] == "prepare-lte" and "lte" in stages and initial.get("lte_vadat_errors"):
+        # Preparation copies VADAT unchanged, so the later LTE preflight would
+        # certainly stop the sequence after rewriting lte/.
+        errors.extend(f"lte (VADAT is copied unchanged): {problem}" for problem in initial["lte_vadat_errors"])
+        errors.append("Run prepare-lte on its own and set these controls in lte/VADAT, or add them to VADAT, before running lte.")
     serialized_config = {
         key: str(value) if isinstance(value, Path) else value
         for key, value in native_config.items()
@@ -293,12 +299,11 @@ def build_sequence_plan(
             "template_root": str(template_root.expanduser().resolve()) if template_root is not None else None,
         },
         "configuration_sources": configuration_sources,
-        "warnings": [
-            "Only the first stage is preflighted now; every later stage is "
-            "preflighted immediately before execution against outputs from preceding stages."
-        ],
-        "errors": list(initial.get("errors", [])),
-        "ready": bool(initial.get("ready")),
+        # How later stages are checked is explained by the terminal and web
+        # presenters; it is not a warning about this model.
+        "warnings": [],
+        "errors": errors,
+        "ready": bool(initial.get("ready")) and not errors,
         "scientific_acceptance": (
             "not applicable"
             if all(stage in FILESYSTEM_STAGES for stage in stages)

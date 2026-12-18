@@ -129,15 +129,17 @@ def test_sequence_plan_and_result_are_presented_in_order(plan, result):
         "model": "/tmp/test-model",
         "stages": ["test", "main"],
         "initial_plan": plan,
-        "warnings": ["Later stages use just-in-time preflight."],
+        "warnings": [],
         "ready": True,
     }
     stream = io.StringIO()
     TerminalOutput(stream).plan(sequence_plan)
     text = stream.getvalue()
     assert "Sequence: test → main" in text
-    assert "Initial stage preflight (test)" in text
-    assert "later stages remain guarded" in text
+    assert "Preflight of stage 1/2 (test)" in text
+    assert "[WARN]" not in text
+    assert text.count("Recovery:") == 1
+    assert text.rstrip().endswith("[OK] Sequence may start")
 
     first = {**result, "stage": "test", "status": "tested"}
     first["passes"] = [{**result["passes"][0], "id": "test"}]
@@ -158,11 +160,16 @@ def test_sequence_plan_and_result_are_presented_in_order(plan, result):
             },
         ],
         "journal": "/tmp/test-model/.cmfgen-runs/sequence",
+        "failed_stage": "main",
     }
+    sequence_result["stage_results"][1]["preflight_warnings"] = ["Atomic ions declarations from packaged templates"]
     stream = io.StringIO()
     TerminalOutput(stream).result(sequence_result)
     text = stream.getvalue()
-    assert "Multi-stage run: preflight failed" in text
+    assert "Multi-stage run: preflight failed at main" in text
+    assert "Execution checks passed" not in text
+    assert "Atomic ions declarations" not in text
+    assert text.count("scientific convergence/acceptance is not assessed") == 1
     assert "1/3 stages completed successfully: test" in text
     assert "main: preflight failed" in text
     assert "checkpoint is unhealthy" in text
@@ -261,7 +268,25 @@ def test_sequence_stage_time_includes_all_native_attempts():
         output.event({"event": "run_finished", "run_id": run_id, "stage": "main"})
     output.event({"event": "sequence_stage_completed", "run_id": "sequence", "stage": "main",
                   "time": "2026-10-22T10:01:00+00:00"})
-    assert "main: accepted in 60.00s; advancing to the next stage" in stream.getvalue()
+    assert stream.getvalue().splitlines()[-1] == "[OK] main: accepted in 60.00s"
+    assert output.stage_started_at == {}
+
+
+def test_single_run_sequence_stage_reports_completion_once():
+    stream = io.StringIO()
+    output = TerminalOutput(stream)
+    output.event({"event": "sequence_stage_ready", "run_id": "sequence", "stage": "prepare-lte",
+                  "time": "2026-10-22T10:00:00+00:00"})
+    output.event({"event": "stage_started", "run_id": "one", "stage": "prepare-lte",
+                  "time": "2026-10-22T10:00:00+00:00"})
+    output.event({"event": "stage_finished", "run_id": "one", "stage": "prepare-lte",
+                  "status": "succeeded", "warnings": ["Review HYDRO_PARAMS"],
+                  "time": "2026-10-22T10:00:01+00:00"})
+    output.event({"event": "sequence_stage_completed", "run_id": "sequence", "stage": "prepare-lte",
+                  "time": "2026-10-22T10:00:01+00:00"})
+    lines = stream.getvalue().splitlines()
+    assert lines[-1] == "[WARN] prepare-lte: completed with warnings in 1.00s"
+    assert not any("accepted" in line for line in lines)
     assert output.stage_started_at == {}
 
 

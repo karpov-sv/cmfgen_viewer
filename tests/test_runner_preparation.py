@@ -144,3 +144,34 @@ def test_preparation_and_journal_readable_under_restrictive_umask(tmp_path):
         assert (journal / name).stat().st_mode & 0o777 == 0o644
     assert template.stat().st_mode & 0o777 == 0o600
     assert (model / 'VADAT').stat().st_mode & 0o777 == 0o600
+
+
+def _remove_teff_logg(model):
+    vadat = model / 'VADAT'
+    vadat.write_text(vadat.read_text().replace('2.5D0 [TEFF]\n', '').replace('3.7 [LOGG]\n', ''))
+
+
+def test_preparation_warns_once_when_lte_will_refuse_vadat(tmp_path):
+    model = _write_initializable_workspace_inputs(tmp_path)
+    _remove_teff_logg(model)
+    plan = build_preparation_plan(model)
+    assert plan['ready']
+    assert plan['lte_vadat_errors'] == ['Missing, duplicate, or invalid LTE [TEFF]',
+                                        'Missing, duplicate, or invalid LTE [LOGG]']
+    issues = plan['hydro_alignment']['issues']
+    assert sum('[TEFF]' in issue for issue in issues) == 1
+    assert sum(w.startswith('The lte stage will refuse') for w in plan['warnings']) == 1
+    # CON_R ratio advice applies only when HYDRO_PARAMS is initialized from VADAT.
+    assert not any('CON_R' in w for w in plan['warnings'])
+
+
+def test_sequence_refuses_to_prepare_a_workspace_lte_would_reject(tmp_path, capsys):
+    model = _write_initializable_workspace_inputs(tmp_path)
+    _remove_teff_logg(model)
+    assert runner.main([str(model), '--stage', 'prepare-lte', '--stage', 'lte', '--color', 'never',
+                        '--cmfgen-root', str(tmp_path / 'cmfgen'), '--atomic-root', str(tmp_path / 'atomic')]) == 2
+    err = capsys.readouterr().err
+    assert 'lte (VADAT is copied unchanged): Missing, duplicate, or invalid LTE [TEFF]' in err
+    assert 'Sequence cannot start — nothing launched' in err
+    assert err.count('Recovery:') == 1
+    assert not (model / 'lte').exists() and not (model / '.cmfgen-runs').exists()

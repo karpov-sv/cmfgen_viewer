@@ -46,6 +46,8 @@ class TerminalOutput:
         self.progress_bars = {}
         self.disabled_progress_bars = set()
         self.stage_started_at = {}
+        # Runs finished inside the current sequence stage, by run stage name.
+        self.sequence_stage_runs = []
 
     def line(self, label, message):
         tag = f"[{label}]"
@@ -250,7 +252,7 @@ class TerminalOutput:
             self.details("ERROR", preflight.get("errors", []))
             self.line("ERROR", "Preflight failed — nothing launched")
 
-    def plan(self, plan):
+    def plan(self, plan, *, nested=False):
         if plan.get('kind') == 'auto':
             options = plan['auto']
             self.line('INFO', f"Automatic main: batches of {options['batch_iterations']}; at most {options['max_attempts']} attempts / {options['max_iterations']} iterations")
@@ -258,19 +260,22 @@ class TerminalOutput:
             self.line('INFO', 'Acceptance: two full steps below tolerance with fresh Jacobians; physical quality reported separately')
             self.details('INFO', ['Supported actions: ' + ', '.join(options['actions'])])
             self.line('INFO', 'All registered recovery policies enabled; remedies are selected from measured evidence')
-        else:
+        elif not nested:
             self.line("INFO", "Recovery: " + "keep fresh inputs, history, and log excerpts; omit calculated state")
         if plan.get("kind") == "sequence":
+            stages = plan["stages"]
             self.line("INFO", f"CMFGEN multi-stage run — {plan['model']}")
-            self.line("INFO", "Sequence: " + " → ".join(plan["stages"]))
+            self.line("INFO", "Sequence: " + " → ".join(stages))
             self.warnings(plan.get("warnings", []))
-            self.line("INFO", f"Initial stage preflight ({plan['stages'][0]}):")
-            self.plan(plan["initial_plan"])
+            self.line("INFO", f"Stages run one after another; each later stage is preflighted after "
+                              f"the stage before it finishes. Preflight of stage 1/{len(stages)} ({stages[0]}):")
+            initial = plan["initial_plan"]
+            self.plan(initial, nested=True)
+            initial_errors = set(initial.get("errors", []))
+            self.details("ERROR", [error for error in plan.get("errors", []) if error not in initial_errors])
             self.line(
                 "OK" if plan["ready"] else "ERROR",
-                "Sequence may start; later stages remain guarded by just-in-time preflight"
-                if plan["ready"]
-                else "Sequence cannot start — nothing launched",
+                "Sequence may start" if plan["ready"] else "Sequence cannot start — nothing launched",
             )
             return
         if plan["stage"] == "prepare-lte":
@@ -461,11 +466,15 @@ class TerminalOutput:
             )
         elif kind == "sequence_stage_ready":
             self.stage_started_at[(item.get("run_id"), stage)] = item.get("time")
+            self.sequence_stage_runs = []
             self.line("OK", f"{stage}: preflight passed")
         elif kind == "sequence_stage_completed":
             started_at = self.stage_started_at.pop((item.get("run_id"), stage), None)
-            duration = _duration_suffix(started_at, item.get("time"))
-            self.line("OK", f"{stage}: accepted{duration}; advancing to the next stage")
+            runs, self.sequence_stage_runs = self.sequence_stage_runs, []
+            # A single run of the same name has already reported completion.
+            if runs != [stage]:
+                duration = _duration_suffix(started_at, item.get("time"))
+                self.line("OK", f"{stage}: accepted{duration}")
         elif kind == "sequence_stage_blocked":
             self.stage_started_at.pop((item.get("run_id"), stage), None)
             self.line(
@@ -490,13 +499,16 @@ class TerminalOutput:
             label, message = LABELS.get(item["status"], ("INFO", item["status"]))
             if stage in {"prepare-lte", "promote-hydro", "cleanup"} and item["status"] == "failed":
                 message = "filesystem operation failed"
+            if item.get("warnings") and label == "OK":
+                label, message = "WARN", message + " with warnings"
+            self.sequence_stage_runs.append(stage)
             self.line(label, f"{stage}: {message}{duration}")
         elif kind == "progress":
             if not self._update_progress_bar(item):
                 self._close_progress(str(item.get("stage", "run")))
         # The final summary replaces the raw run_finished event.
 
-    def result(self, result, *, preflight_warnings=()):
+    def result(self, result, *, preflight_warnings=(), nested=False):
         if result.get('kind') == 'auto':
             ok = result['status'] == 'succeeded'
             duration = _duration_suffix(result.get('started_at'), result.get('finished_at'))
@@ -550,8 +562,14 @@ class TerminalOutput:
         if result.get("preparation"):
             preparation = result["preparation"]
             self.line("INFO", f"Prepared workspace: {preparation['workspace']}")
-            self.line("INFO", "HYDRO_PARAMS initialized from VADAT" if preparation["hydro_initialized"]
-                      else "HYDRO_PARAMS retains template values; review before running hydro")
+            if preparation["hydro_initialized"]:
+                self.line("INFO", "HYDRO_PARAMS initialized from VADAT")
+            else:
+                issues = preparation.get("hydro_initialization_issues") or []
+                self.line("WARN", "HYDRO_PARAMS retains template values; review before running hydro"
+                          + (": " + " ".join(issues) if issues else ""))
+                # The plan-time variant of the same message would repeat it.
+                warnings = [w for w in warnings if not w.startswith("HYDRO_PARAMS will retain template values")]
         if result.get("cleanup"):
             cleanup = result["cleanup"]
             if result.get("full"):
@@ -588,7 +606,7 @@ class TerminalOutput:
                     for line in selected:
                         print("    " + line.replace("\033", r"\x1b").replace("\r", r"\r"), file=self.stream)
         self.warnings(warnings)
-        if status in {"succeeded", "tested"}:
+        if status in {"succeeded", "tested"} and not nested:
             if result.get("stage") in {"prepare-lte", "promote-hydro", "cleanup"}:
                 self.line("INFO", "Filesystem checks passed; scientific acceptance is not applicable.")
             else:
@@ -616,7 +634,8 @@ class TerminalOutput:
         stages = result.get("stages", [])
         completed = result.get("completed_stages", [])
         duration = _duration_suffix(result.get("started_at"), result.get("finished_at"))
-        self.line(label, f"Multi-stage run: {message}{duration}")
+        failed = f" at {result['failed_stage']}" if result.get("failed_stage") else ""
+        self.line(label, f"Multi-stage run: {message}{failed}{duration}")
         self.line(
             "INFO",
             f"{len(completed)}/{len(stages)} stages completed successfully: "
@@ -626,11 +645,14 @@ class TerminalOutput:
             if stage_result["status"] == "preflight_failed":
                 self.line("ERROR", f"{stage_result['stage']}: preflight failed")
                 self.details("ERROR", stage_result.get("problems", []))
-                self.warnings(stage_result.get("preflight_warnings", []))
+                # Warnings of a stage that never ran are rarely relevant.
+                if self.verbose:
+                    self.warnings(stage_result.get("preflight_warnings", []))
             else:
                 self.result(
                     stage_result,
                     preflight_warnings=stage_result.get("preflight_warnings", []),
+                    nested=True,
                 )
                 if not stage_result.get("passes"):
                     self.details("ERROR", stage_result.get("problems", []))

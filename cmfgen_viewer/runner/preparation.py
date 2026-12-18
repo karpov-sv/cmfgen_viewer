@@ -8,6 +8,7 @@ import uuid
 
 from ..core.workflow_permissions import mkdir_readable, open_readable
 from .lte_hydro_workflow import hydro_alignment_from_records, inspect_lte_hydro_workflow, prepare_lte_hydro_workspace
+from .recipe import lte_vadat_errors
 from ..core.errors import ModelWorkflowError
 from ..core.errors import RunnerError
 from ..core.file_io import write_json_report
@@ -37,7 +38,7 @@ def build_preparation_plan(model: Path, *, template_root: Path | None = None) ->
             copies.append({"source": str(source), "destination": str(model / "lte" / item["name"]), "origin": item["origin"]})
     digests = {str(path): hashlib.sha256(path.read_bytes()).hexdigest() if path.is_file() else None
                for path in sources}
-    warnings = ["Review CON_R before running hydro; preparation preserves the template CON_R / REF_R ratio."]
+    warnings = []
     alignment = None
     hydro_source = next((Path(item["source"]) for item in copies
                          if Path(item["destination"]).name == "HYDRO_PARAMS"), None)
@@ -47,15 +48,29 @@ def build_preparation_plan(model: Path, *, template_root: Path | None = None) ->
             for name, path in (("VADAT", model / "VADAT"), ("HYDRO_PARAMS", hydro_source)):
                 records[name] = {"contents": path.read_text(encoding="utf-8"), "digest": digests[str(path)]}
             alignment = hydro_alignment_from_records(records)
-            if not alignment["ready"]:
-                warnings.append("HYDRO_PARAMS will retain template values: " + "; ".join(alignment["issues"]))
+            if alignment["ready"]:
+                warnings.append("Review CON_R before running hydro; preparation preserves the template CON_R / REF_R ratio.")
+            else:
+                warnings.append("HYDRO_PARAMS will retain template values: " + " ".join(alignment["issues"]))
         except UnicodeError:
             warnings.append("HYDRO_PARAMS will retain template values: inputs are not UTF-8 text.")
+    # Preparation copies VADAT unchanged, so the LTE stage check is known now.
+    try:
+        lte_errors = lte_vadat_errors((model / "VADAT").read_text(encoding="utf-8")) if (model / "VADAT").is_file() else []
+    except UnicodeError:
+        lte_errors = []
+    if lte_errors:
+        warnings.append(
+            "The lte stage will refuse this workspace until lte/VADAT is fixed ("
+            + "; ".join(lte_errors)
+            + "). Set the values with the LTE/hydro workflow quick editors after preparation."
+        )
     return {
         "schema_version": 1, "profile": "ostar-v1", "kind": "filesystem",
         "stage": "prepare-lte", "model": str(model), "cwd": str(model),
         "template_root": str(template_root) if template_root is not None else None, "copies": copies, "expected_digests": digests,
         "hydro_alignment": alignment,
+        "lte_vadat_errors": lte_errors,
         "backs_up_rvsig": (model / "RVSIG_COL").is_file() and not (model / "RVSIG_COL_OLD").exists(),
         "activity": state["activity"], "timeout": None,
         "passes": [{"id": "prepare-lte", "overrides": {}}],
@@ -114,6 +129,7 @@ def run_preparation_plan(plan: dict, emit=None) -> dict:
         record["problems"] = [f"{type(exc).__name__}: {exc}"]
     result["finished_at"] = datetime.now(timezone.utc).isoformat()
     write_json_report(journal / "result.json", result)
-    event("stage_finished", stage="prepare-lte", status=result["status"], problems=record["problems"])
+    event("stage_finished", stage="prepare-lte", status=result["status"], problems=record["problems"],
+          warnings=list(plan.get("warnings", [])))
     event("run_finished", stage="prepare-lte", status=result["status"], journal=str(journal))
     return result

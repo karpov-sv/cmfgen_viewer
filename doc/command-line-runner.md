@@ -4,8 +4,9 @@
 
 Text completion messages include elapsed wall-clock time, for example
 `[OK] main: completed in 125.34s`. The automatic-run summary reports total
-time across all attempts and verification. In a sequence, each accepted-stage
-message also reports that stage's total time before advancing.
+time across all attempts and verification. In a sequence, a stage made of
+several native runs or passes ends with an accepted-stage message reporting the
+stage's total time; a single run reports its completion only once.
 
 ## Launching from the viewer
 
@@ -277,8 +278,11 @@ The plan lists copies and proposed HYDRO_PARAMS values. Preparation copies the
 model's VADAT and MODEL_SPEC, resolves the LTE templates and clean.sh, and preserves
 RVSIG_COL as RVSIG_COL_OLD when needed. HYDRO_PARAMS is initialized from VADAT,
 including derived REF_R and CON_R. Unsupported inputs retain the template values
-with a warning; review them before hydro. CON_R retains the template's radius
-ratio and always needs review. Source contents are rechecked under the model
+with a warning; review them before hydro. When HYDRO_PARAMS is initialized,
+CON_R retains the template's radius ratio and always needs review. Because
+VADAT is copied unchanged, the plan also warns when it lacks the `TEFF`, `LOGG`,
+or `CHK_NG` controls the `lte` stage requires; a `prepare-lte` → `lte` sequence
+is then refused before anything changes. Source contents are rechecked under the model
 write guard before preparation; changed inputs require a new plan. No scripts
 are executed and no native calculation starts during this stage.
 

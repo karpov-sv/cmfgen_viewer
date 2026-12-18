@@ -406,15 +406,17 @@ def hydro_alignment_from_records(records: dict[str, dict]) -> dict[str, object]:
         preview["rows"].append(row)
         values[key] = f"{proposed:.12g}"
 
+    sources: dict[str, float | None] = {}
     for target, source in (("LOG_G", "LOGG"), ("TEFF", "TEFF"), ("MDOT", "MDOT"), ("VINF", "VINF"), ("BETA", "BETA")):
-        value = number("VADAT", source, positive=source not in {"LOGG", "MDOT"})
+        value = sources[source] = number("VADAT", source, positive=source not in {"LOGG", "MDOT"})
         if value is not None:
             if source == "MDOT" and value < 0:
                 issues.append("VADAT [MDOT] cannot be negative.")
             add(target, value, f"VADAT [{source}]", absolute=source == "LOGG")
 
     luminosity = number("VADAT", "LSTAR")
-    teff = number("VADAT", "TEFF")
+    # Reuse the value read above so a missing TEFF is reported once.
+    teff = sources["TEFF"]
     old_reference = number("HYDRO_PARAMS", "REF_R")
     connection = number("HYDRO_PARAMS", "CON_R")
     if luminosity is not None and teff is not None:
