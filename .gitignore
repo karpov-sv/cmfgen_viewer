@@ -24,4 +24,5 @@ data/.powr-import-*/
 data/powr_ob/
 
 # Working investigation logs, kept locally for review.
-/CMFGEN_*
+/CMFGEN_*.md
+/CMFGEN_*.txt
