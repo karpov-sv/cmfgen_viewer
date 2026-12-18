@@ -1,11 +1,11 @@
 {
   "schema_version": 1,
-  "captured_at_utc": "2026-12-07T21:05:12.328367+00:00",
+  "captured_at_utc": "2026-12-18T21:32:28.392545+00:00",
   "source_checkout": "~/CMFGEN2023/cur_cmf/",
   "baseline_release": "18jun25",
   "baseline_description": "CMFGEN website release as of 18 Jun 2025; extracted release contents, including documentation changes absent from the archive's Git tree",
   "patch_file": "cmfgen-current.patch",
-  "patch_sha256": "e18e76341b0961b5be57a6dea92b187039319999ef3d8679706bd2e26804d573",
+  "patch_sha256": "b7d09b9df4f857845d65575f17de7625f526c2c168b4293b02746e7789f87395",
   "files": [
     {
       "path": "Makefile_definitions",
@@ -310,7 +310,7 @@
     {
       "path": "new_main/cmfgen_version.inc",
       "status": "added",
-      "sha256": "3c12f0ba88961dd6f3e75d9399ad5b655b2c0180be960bdcf3081c39194005f7"
+      "sha256": "90ac6d77e7c409e3540299970047fea860bdec5a5607e7125b17e140837d9c08"
     },
     {
       "path": "obs/Makefile",
@@ -341,6 +341,12 @@
       "status": "modified",
       "baseline_sha256": "bffa7b9c7def71e8ae8bfcc8cb026b0b5c451f96eef85afb050c8925b00e91f0",
       "sha256": "ce3ffa8f5d742baeddbaa630135c3b1b71a371851d489331b549c111e29e2c7d"
+    },
+    {
+      "path": "new_main/subs/ba_update_v7.f",
+      "status": "modified",
+      "sha256": "9b90352849792d4febb1e2aba6be5b44ca7ac855db53b30a1c0ab20e295a6b6e",
+      "baseline_sha256": "498f693ec6b1591a24bc0f9ba09923adade4a92467650a6f5597b3b58895b65c"
     }
   ],
   "excluded_untracked_categories": [
@@ -1609,11 +1615,11 @@
     32
   ],
   "dated_patch_version": {
-    "revision": "2026-12-07.1",
+    "revision": "2026-12-18.1",
     "stream": "CMFGEN_VIEWER_PATCH",
     "upstream": "18-Jun-2025",
-    "group": 35,
-    "description": "Include analytic H-minus free-free opacity/emissivity derivatives and correct last-depth-only H-minus opacity evaluation."
+    "group": 39,
+    "description": "Count the continuum term of the weak-derivative screening threshold once per frequency in BA_UPDATE_V7."
   },
   "xray_normalization_gate": {
     "group": 34,
@@ -1659,5 +1665,11 @@
       }
     },
     "scope": "H-minus free-free Jacobian consistency and matching inner-depth opacity. No t74_wind1 convergence claim."
+  },
+  "continuum_screening": {
+    "group": 39,
+    "previous_patch_sha256": "e18e76341b0961b5be57a6dea92b187039319999ef3d8679706bd2e26804d573",
+    "scope": "Default continuum Jacobian assembly in BA_UPDATE_V7. RJ_SUM, used only for the dJ_CHK_FAC screening threshold, was assigned at the first frequency and then accumulated twice for every later frequency.",
+    "note": "Groups 36-38 and 40-45 of the unreleased 2026-12-12.1 to 2026-12-13.9 working sets (experimental secant/trust-region and constrained solvers) are not part of the cumulative patch. They are kept as the separate overlay cmfgen-secant-guard-experimental.patch."
   }
 }

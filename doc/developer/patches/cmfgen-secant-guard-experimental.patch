@@ -1,0 +1,1494 @@
+diff --git a/new_main/cmfgen_sub.f b/new_main/cmfgen_sub.f
+index bce7b7b..b87d089 100644
+--- a/new_main/cmfgen_sub.f
++++ b/new_main/cmfgen_sub.f
+@@ -410,6 +410,9 @@
+ !
+ 	REAL(KIND=LDP) X_RECOM(ND,0:NION)			!Next X-ray recombination rate
+ 	REAL(KIND=LDP) X_COOL(ND,0:NION)			!Next X-ray cooling
++      REAL(KIND=LDP) STEP_BUDGET(ND),STEP_PRE(ND),STEP_OUTER,STEP_INNER
++      LOGICAL STEP_CHECK,STEP_INIT
++      CHARACTER(32) STEP_MODE
+ 	REAL(KIND=LDP) XRAY_HEATING(ND)
+ !
+ 	REAL(KIND=LDP) OBS_XRAY_LUM_0P1
+@@ -1249,6 +1252,19 @@
+ 	ELSE
+ 	  WRBAMAT=WRBAMAT_RDIN
+  	END IF
++      CALL GET_ENVIRONMENT_VARIABLE('CMFGEN_SECANT_GUARD',STEP_MODE)
++      STEP_CHECK=(STEP_MODE.EQ.'constrained'.OR.STEP_MODE.EQ.'constrained_lum'.OR.
++     1            STEP_MODE.EQ.'constrained_res').AND..NOT.FLUX_CAL_ONLY
++      STEP_INIT=STEP_CHECK
++      IF(STEP_CHECK)THEN
++        IF(RD_LAMBDA.OR.RD_FIX_T.OR.USE_FIXED_J.OR..NOT.RD_COHERENT_ES.OR.
++     1   DO_HYDRO.OR.DO_CLUMP_MODEL.OR.REVISE_R_GRID.OR.SCALE_XRAY_LUM)
++     1   ERROR STOP 'Constrained solve needs fixed structure, coherent scattering and variable T'
++! First measure local rate scales with radiation derivatives off. No population update.
++        LAMBDA_ITERATION=.TRUE.
++        COMPUTE_BA=.TRUE.
++        WRBAMAT=.FALSE.
++      END IF
+ 	IF(FLUX_CAL_ONLY)THEN
+ 	   COMPUTE_BA=.FALSE.
+ 	   WRBAMAT=.FALSE.
+@@ -1316,6 +1332,11 @@
+ 	NEXT_AV=0
+ !
+ 20000	CONTINUE
++      IF(STEP_CHECK)THEN
++        IF(.NOT.STEP_INIT)CALL CONSTRAINED_FINISH(NUM_ITS_TO_DO,LUER)
++        STEP_BUDGET=0.0_LDP
++        COMPUTE_EDDFAC=.TRUE.
++      END IF
+         XRAY_SOURCE_CHANGED=.FALSE.
+ 	CALL TUNE(IONE,'GIT')
+ 	NUM_ITS_TO_DO=NUM_ITS_TO_DO-1
+@@ -1875,6 +1896,7 @@
+ 	  DO K=1,ND
+ 	    SE(ID)%STEQ(NL,K)=SE(ID)%STEQ(NL,K)+EINA(1)*NUST(K)*ZNET(K)
+ 	    STEQ_T(K)=STEQ_T(K)-T3*NUST(K)*ZNET(K)
++      IF(STEP_CHECK)STEP_BUDGET(K)=STEP_BUDGET(K)+ABS(T3*NUST(K)*ZNET(K))
+ 	    DIELUM(K)=DIELUM(K)+ETAL(K)*ZNET(K)
+ 	    DIERECOM(K,INDXDIE(ML))=DIERECOM(K,INDXDIE(ML))+
+ 	1          EINA(1)*NUST(K)*ZNET(K)
+@@ -2351,9 +2373,11 @@
+ !
+ 	  DO K=1,ND
+ 	    STEQ_T(K)=STEQ_T(K)+ FQW(ML)*(CHI_NOSCAT(K)*RJ(K) - ETA_NOSCAT(K))
++      IF(STEP_CHECK)STEP_BUDGET(K)=STEP_BUDGET(K)+ABS(FQW(ML)*(CHI_NOSCAT(K)*RJ(K)-ETA_NOSCAT(K)))
+ 	  END DO
+ 	  IF(.NOT. COHERENT_ES)THEN
+ 	    STEQ_T(:)=STEQ_T(:)+FQW(ML)*ESEC(:)*(RJ(:)-RJ_ES(:))
++      IF(STEP_CHECK)STEP_BUDGET=STEP_BUDGET+ABS(FQW(ML)*ESEC*(RJ-RJ_ES))
+ 	  END IF
+ !
+ 	  CALL COMP_VAR_JREC_V2(JREC,dJRECdT,JPHOT,JREC_CR,dJREC_CRdT,JPHOT_CR,BPHOT_CR,
+@@ -2514,6 +2538,7 @@
+ 	      SE(ID)%STEQ(MNUP,K)=SE(ID)%STEQ(MNUP,K) - T2
+ 	      SE(ID)%STEQ(MNL,K) =SE(ID)%STEQ(MNL,K) + T2
+ 	      STEQ_T(K)=STEQ_T(K) - T3
++      IF(STEP_CHECK)STEP_BUDGET(K)=STEP_BUDGET(K)+ABS(T3)
+ 	    END DO
+ 	    T2=EINA(SIM_INDX)*ATM(ID)%XzV_F(MNUP_F,5)*ZNET_SIM(5,SIM_INDX)
+ 	  END IF
+@@ -2954,6 +2979,7 @@
+ 	CALL WRITE_J_CMF_ERR(MAIN_COUNTER)
+ !
+ ! Allow for advection terms.
++      IF(STEP_CHECK)STEP_PRE=STEQ_T
+ !
+ 	IF(SN_MODEL .AND. DO_CO_MOV_DDT)THEN
+           CALL STEQ_CO_MOV_DERIV_V3(POPS,ADVEC_RELAX_PARAM,LINEAR_ADV,
+@@ -2973,6 +2999,10 @@
+ 	END IF
+ !
+ ! Allow for adiabatic cooling, if requested.
++      IF(STEP_CHECK)THEN
++        STEP_BUDGET=STEP_BUDGET+ABS(STEQ_T-STEP_PRE)
++        STEP_PRE=STEQ_T
++      END IF
+ !
+ 	IF(SN_MODEL .AND. DO_CO_MOV_DDT)THEN
+ 	  CALL EVAL_TEMP_DDT_V2(dE_WORK,AD_COOL_V,AD_COOL_DT,
+@@ -3018,6 +3048,7 @@
+ 	END IF
+ !
+ ! Prevent T from becoming too small by adding a extra heating term.
++      IF(STEP_CHECK)STEP_BUDGET=STEP_BUDGET+ABS(STEQ_T-STEP_PRE)
+ !
+ 	CALL PREVENT_LOW_T(ARTIFICIAL_HEAT_TERM,T_MIN,COMPUTE_BA,LAMBDA_ITERATION,
+ 	1                       T_MIN_BA_EXTRAP,DIAG_INDX,NUM_BNDS,ND,NT)
+@@ -3120,6 +3151,10 @@
+ 	WRITE(STRING,'(I5)')MAIN_COUNTER; STRING=ADJUSTL(STRING)
+ 	STRING=' Luminosity of star (d=1,ND)(iteration '//TRIM(STRING)//') is:'
+ 	WRITE(LUER,'(A,2ES18.8,/)')TRIM(STRING),RLUMST(1),RLUMST(ND)
++      IF(STEP_CHECK)THEN
++        STEP_OUTER=RLUMST(1)
++        STEP_INNER=RLUMST(ND)
++      END IF
+ 	FLUSH(LUER)
+ 	IF(RLUMST(1) .LE. 0.0_LDP)RLUMST(1)=1.0E-20_LDP
+ 	J=0
+@@ -3665,7 +3700,7 @@
+ 	1                    NL,NUP,NT,ND,NC,NP,
+ 	1                    NDEXT,NCEXT,NPEXT,
+ 	1                    NLF,NNM,
+-	1                    DIAG_INDX,NUM_BNDS)
++	1                    DIAG_INDX,NUM_BNDS,STEP_CHECK,STEP_BUDGET)
+ !
+ 	ELSE
+ !
+@@ -3678,7 +3713,7 @@
+ 	1                    EW,CONT_INT,
+ 	1                    NL,NUP,NT,ND,NC,NP,
+ 	1                    NDEXT,NCEXT,NPEXT,
+-	1                    NLF,DIAG_INDX,NUM_BNDS)
++	1                    NLF,DIAG_INDX,NUM_BNDS,STEP_CHECK,STEP_BUDGET)
+ !
+ 	END IF
+ !
+@@ -4045,6 +4080,9 @@
+      1 (.NOT.LAMBDA_ITERATION .AND. .NOT.FIXED_T .AND.
+      1  .NOT.RD_FIX_T .AND. COMPUTE_BA)
+ 	CALL TUNE(IONE,'SOLVE_FOR_POPS')
++      IF(STEP_CHECK)CALL CONSTRAINED_BALANCE(ND,
++     1   STEP_BUDGET+ABS(ARTIFICIAL_HEAT_TERM)/1.25663706E-09_LDP,STEP_OUTER,STEP_INNER,STEP_INIT)
++      STEP_INIT=.FALSE.
+ 	CALL SOLVE_FOR_POPS(POPS,NT,NION,ND,NC,NP,NUM_BNDS,DIAG_INDX,
+ 	1      MAXCH,MAIN_COUNTER,IREC,LU_SE,LUSCR,LST_ITERATION)
+ ! MOD_FIXED_T describes the actual solved equations, including partial T fixing.
+diff --git a/new_main/mod_subs/Makefile b/new_main/mod_subs/Makefile
+index 3fd6cb8..ae437ed 100644
+--- a/new_main/mod_subs/Makefile
++++ b/new_main/mod_subs/Makefile
+@@ -172,10 +172,11 @@ $(LIB)(set_new_model_estimates.o) : set_new_model_estimates.f $(LIB_MOD)(init_po
+ 	$(F90) -c $(OPTION) set_new_model_estimates.f
+ 	ar $(AR_OPTION) $(LIB) set_new_model_estimates.o
+                                                                                                                       
+-$(LIB)(solve_for_pops.o) : solve_for_pops.f $(LIB_MOD)(control_variable_mod.o) $(LIB_MOD)(mod_cmfgen.o)\
+-                                  $(LIB_MOD)(ang_qw_mod.o)
++$(LIB)(solve_for_pops.o) : solve_for_pops.f secant_guard.f90 constrained.inc trust_region.inc trust_history.inc trust_modes.inc \
++              $(LIB_MOD)(control_variable_mod.o) $(LIB_MOD)(mod_cmfgen.o) $(LIB_MOD)(ang_qw_mod.o) $(LIB_MOD)(steq_data_mod.o)
++	$(F90) -c $(FFREE) secant_guard.f90
+ 	$(F90) -c $(OPTION) solve_for_pops.f
+-	ar $(AR_OPTION) $(LIB) solve_for_pops.o
++	ar $(AR_OPTION) $(LIB) solve_for_pops.o secant_guard.o
+ 
+ $(LIB)(sub_cmf_line.o) : sub_cmf_line.f LINEGEN.INC $(LIB)(opac_mod.o) $(LIB_MOD)(control_variable_mod.o)\
+               $(LIB_MOD)(line_mod.o) $(LIB_MOD)(var_rad_mod.o) $(LIB_MOD)(radiation_mod.o) $(LIB_MOD)(mod_cmfgen.o)\
+diff --git a/new_main/mod_subs/constrained.inc b/new_main/mod_subs/constrained.inc
+new file mode 100644
+index 0000000..c971d4d
+--- /dev/null
++++ b/new_main/mod_subs/constrained.inc
+@@ -0,0 +1,313 @@
++! Fixed-scale, positive constrained least squares for a fresh BA sweep.
++! Save the sum of absolute net energy terms and the luminosities reported
++! before the final output routines reuse RLUMST as work space.
++subroutine set_balance(energy,outer,inner)
++ real(dp),intent(in) :: energy(:),outer,inner
++ real(dp) :: ratio
++ balance_scale=energy
++ ! A negative value marks an invalid diagnostic. Avoid overflow even
++ ! when the executable traps floating-point exceptions.
++ luminosity=-1
++ if(.not.all(ieee_is_finite([outer,inner])))return
++ if(inner<=0.or.outer<=0)return
++ if(inner<1)then
++  if(outer>huge(1._dp)*inner)return
++ endif
++ ratio=outer/inner
++ if(ratio>0)luminosity=abs(ratio-1)
++end subroutine
++
++subroutine constrained_update(p,maxch,threshold,tmin,lu,final)
++ real(dp),intent(inout) :: p(:,:)
++ real(dp),intent(in) :: maxch,threshold,tmin
++ integer,intent(in) :: lu
++ logical,intent(in) :: final
++ integer :: n,d,j,k
++ real(dp) :: measured(4),next_fraction
++ real(dp),save :: first_fraction=1._dp
++ logical :: ok,local_ok,settled,allow_trial
++ n=size(p,1)
++ d=size(p,2)
++ guarded=.true.
++ next_fraction=1
++ if(.not.allocated(balance_scale))error stop 'Missing constrained energy budget'
++ if(size(balance_scale)/=d)error stop 'Constrained budget dimensions changed'
++ if(calibrating)then
++  provisional=0
++  if(pending)error stop 'Cannot recalibrate a pending constrained trial'
++  scale(n,:)=balance_scale
++  if(.not.all(ieee_is_finite(scale)).or.any(scale(n,:)<=0))error stop 'Invalid constrained scales'
++  if(allocated(classes))deallocate(classes)
++  allocate(classes(n,d))
++  do k=1,d
++   classes(:,k)=merge(1,2,x(:,k,0)>1.e-10_dp*x(n-1,k,0))
++  enddo
++  classes(n,:)=3
++  where(scale<=tiny(1._dp))classes=0
++  reference=scale
++  where(classes==0)reference=1
++  reference_ready=.true.
++  exhausted=.false.
++ else if(.not.reference_ready)then
++  error stop 'Constrained solve needs a local reference sweep on this grid'
++ endif
++ do j=1,3
++  measured(j)=norm2(merge(f(:,:,0)/reference,0._dp,classes==j))/sqrt(real(max(1,count(classes==j)),dp))
++ enddo
++ measured(4)=luminosity
++ write(lu,*)'Constrained RMS significant / weak / energy / luminosity fraction:',measured
++ ok=all(ieee_is_finite(measured)).and.luminosity>=0
++ if(pending)then
++  if(any(abs(x(:,:,0)/step_origin-(1+fraction*proposal))>1.e-8_dp))error stop 'Constrained trial state changed'
++  pending=.false.
++  ! The checkpoint is always the last fully verified state. During
++  ! an excursion each new step must improve all local measures against
++  ! its immediate predecessor. Never compound the luminosity allowance.
++  local_ok=ok.and.all(measured(:3)<accepted_metrics(:3).or. &
++                    (measured(:3)==0.and.accepted_metrics(:3)==0))
++  if(residual_only)then
++   ! Require finite positive endpoint fluxes for a valid measurement.
++   ! Use only the three local equation groups to decide descent.
++   settled=any(measured(:3)<accepted_metrics(:3))
++   allow_trial=.false.
++   write(lu,*)'Constrained residual descent, luminosity diagnostic only:',local_ok.and.settled
++  else
++   settled=luminosity<verified_lum.or.(luminosity==0.and.verified_lum==0.and.any(measured(:3)<accepted_metrics(:3)))
++   allow_trial=lum_window.and..not.final.and.provisional<2.and. &
++               maxch>=max(100._dp,threshold).and.verified_lum>0.and. &
++               luminosity<=verified_lum+min(.0005_dp,.01_dp*verified_lum)
++  endif
++  if(local_ok.and.settled)then
++   if(provisional>0)write(lu,*)'Constrained confirmed provisional steps:',provisional
++   provisional=0
++   write(lu,*)'Constrained accepted, fraction:',fraction
++   ! After backtracking, begin the next direction at the verified
++   ! fraction. Grow by a factor of two after a first-try success.
++   if(residual_only)then
++    next_fraction=fraction
++    if(fraction==first_fraction)next_fraction=min(1._dp,2*fraction)
++   endif
++  else if(local_ok.and.allow_trial.and.any(measured(:3)<accepted_metrics(:3)))then
++   provisional=provisional+1
++   write(lu,*)'Constrained provisional, fraction:',fraction
++  else
++   p=anchor
++   write(lu,*)'Constrained rejected, fraction:',fraction
++   ! At most two halvings per direction, including feasibility checks.
++   if(.not.final.and.fraction>.25_dp*first_fraction)then
++    fraction=fraction*.5_dp
++    p=step_origin*(1+fraction*proposal)
++    if(.not.residual_only.or.any(p/=step_origin))then
++     pending=.true.
++     write(lu,*)'Constrained retry, fraction:',fraction
++     return
++    endif
++    p=anchor
++   endif
++   provisional=0
++   exhausted=.true.
++   write(lu,*)'Constrained rollback, retaining verified state'
++   if(residual_only)write(lu,*)'Constrained retained RMS significant / weak / energy / luminosity fraction:',accepted_metrics
++   return
++  endif
++ endif
++ if(.not.ok)error stop 'Invalid constrained balance'
++ if(residual_only.and.exhausted)then
++  p=x(:,:,0)
++  return
++ endif
++ if(maxch<max(100._dp,threshold))then
++  guarded=.false.
++  exhausted=.false.
++  return
++ endif
++ ! SOLVEBA has already applied its update to p. Replace it only while
++ ! guarding the step. The ordinary solver owns p on release.
++ p=x(:,:,0)
++ if(final.or.exhausted)return
++ if(provisional==0)then
++  anchor=p
++  verified_lum=luminosity
++ endif
++ step_origin=p
++ accepted_metrics=measured
++ if(allocated(proposal))deallocate(proposal)
++ allocate(proposal(n,d))
++ call positive_direction(proposal,ok)
++ if(.not.ok)then
++  p=anchor
++  provisional=0
++  exhausted=.true.
++  write(lu,*)'Constrained solve failed, retaining verified state'
++  return
++ endif
++ first_fraction=next_fraction
++ fraction=first_fraction
++ do
++  p=step_origin*(1+fraction*proposal)
++  if(all(p>0).and.all(p(n,:)>=tmin).and.all(ieee_is_finite(p)))exit
++  if(fraction<=.25_dp*first_fraction)then
++   exhausted=.true.
++   provisional=0
++   p=anchor
++   write(lu,*)'Constrained proposal infeasible, retaining verified state'
++   return
++  endif
++  fraction=fraction*.5_dp
++ enddo
++ if(residual_only.and.all(p==step_origin))then
++  exhausted=.true.
++  write(lu,*)'Constrained proposal rounded to zero, retaining verified state'
++  return
++ endif
++ pending=.true.
++ write(lu,*)'Constrained proposal, fraction:',fraction
++end subroutine
++
++subroutine positive_direction(step,ok)
++ real(dp),intent(out) :: step(:,:)
++ logical,intent(out) :: ok
++ real(dp),allocatable :: weight(:,:),penalty(:,:),ratio(:,:)
++ integer :: it,n
++ n=size(step,1)
++ weight=merge(.5_dp,1._dp,classes==2)/reference
++ where(classes==0)weight=0
++ ! The abundance slot has no rate equation. Treat it as a weak
++ ! coordinate, but retain the full penalty for electron density.
++ penalty=merge(1._dp,.5_dp,classes==1)
++ penalty(n-1,:)=1
++ penalty(n,:)=10
++ do it=1,12
++  call projected_solve(weight,penalty,step,ok)
++  if(.not.ok)return
++  ratio=max(-step/.6_dp,step/1.5_dp)
++  ratio(n,:)=abs(step(n,:))/.025_dp
++  if(maxval(ratio)<=1.001_dp)exit
++  penalty=penalty*max(1._dp,ratio)**.8_dp
++ enddo
++end subroutine
++
++! Orthonormal normals in penalty-scaled coordinates. Element rows have
++! disjoint support. Remove them from the charge row before normalizing it.
++subroutine constraint_basis(p,penalty,q)
++ real(dp),intent(in) :: p(:),penalty(:)
++ real(dp),intent(out) :: q(:,:)
++ integer :: a,b,n,j
++ n=size(p)
++ q=0
++ a=1
++ j=0
++ do while(a<=n-2)
++  b=a
++  do while(b<n-2)
++   if(group(b+1)/=group(a))exit
++   b=b+1
++  enddo
++  j=j+1
++  q(a:b,j)=p(a:b)/penalty(a:b)
++  q(a:b,j)=q(a:b,j)/norm2(q(a:b,j))
++  a=b+1
++ enddo
++ q(:n-2,j+1)=charge*p(:n-2)/penalty(:n-2)
++ q(n-1,j+1)=-p(n-1)/penalty(n-1)
++ do a=1,j
++  q(:,j+1)=q(:,j+1)-dot_product(q(:,a),q(:,j+1))*q(:,a)
++ enddo
++ q(:,j+1)=q(:,j+1)/norm2(q(:,j+1))
++end subroutine
++
++subroutine physical_block(k,l,block)
++ use mod_cmfgen, only: atm,num_ions
++ use steq_data_mod, only: se,ba_t
++ integer,intent(in) :: k,l
++ real(dp),intent(out) :: block(:,:)
++ integer :: id,i,j,b,row,col,n
++ n=size(block,1)
++ b=diagonal+l-k
++ block=0
++ do id=1,num_ions-1
++  if(.not.atm(id)%xzv_pres)cycle
++  do j=1,se(id)%n_iv
++   col=se(id)%lnk_to_f(j)
++   do i=1,se(id)%n_se-1
++    row=se(id)%eq_in_ba(i)
++    block(row,col)=block(row,col)+se(id)%ba(i,j,b,k)
++   enddo
++  enddo
++ enddo
++ block(n,:)=ba_t(:,b,k)
++end subroutine
++
++! Build the lower half of (W J P)' (W J P) + 0.2^2 I, where P removes
++! constraint normals after column scaling. Eliminate a block once all
++! incident rows have arrived. Only two upper links per depth survive.
++subroutine projected_solve(weight,penalty,step,ok)
++ real(dp),intent(in) :: weight(:,:),penalty(:,:)
++ real(dp),intent(out) :: step(:,:)
++ logical,intent(out) :: ok
++ real(dp),allocatable :: lower(:,:,:,:),links(:,:,:,:),q(:,:),row(:,:,:),tmp(:,:),factor(:,:)
++ integer :: n,d,h,m,i,j,k,l,a,b,s,info,stat
++ integer,allocatable :: pivot(:)
++ real(dp),parameter :: one=1._dp
++ ok=.false.
++ n=size(step,1)
++ d=size(step,2)
++ h=diagonal-1
++ if(h<0.or.h>1)return
++ m=2+count(group(2:)/=group(:n-3))
++ allocate(lower(n,n,0:2,0:2),links(n,n,2,d),q(n,m),row(n,n,3),tmp(n,m),factor(n,n),pivot(n),stat=stat)
++ if(stat/=0)return
++ lower=0
++ step=0
++ do k=1,d+h
++  if(k<=d)then
++   a=max(1,k-h)
++   b=min(d,k+h)
++   do i=a,b
++    l=i-a+1
++    call physical_block(k,i,row(:,:,l))
++    do j=1,n
++     row(:,j,l)=row(:,j,l)*weight(:,k)*(x(j,i,0)/penalty(j,i))
++    enddo
++    call constraint_basis(x(:,i,0),penalty(:,i),q)
++    call dgemm('N','N',n,m,n,one,row(:,:,l),n,q,n,0._dp,tmp,n)
++    call dgemm('N','T',n,n,m,-one,tmp,n,q,n,one,row(:,:,l),n)
++    step(:,i)=step(:,i)-matmul(transpose(row(:,:,l)),weight(:,k)*f(:,k,0))
++    do j=a,i
++     call dgemm('T','N',n,n,n,one,row(:,:,l),n,row(:,:,j-a+1),n,one,lower(:,:,i-j,mod(j,3)),n)
++    enddo
++   enddo
++  endif
++  l=k-h
++  if(l<1)cycle
++  s=mod(l,3)
++  factor=lower(:,:,0,s)
++  do i=1,n
++   factor(i,i)=factor(i,i)+.04_dp
++  enddo
++  if(.not.all(ieee_is_finite(factor)))return
++  call dgetrf(n,n,factor,n,pivot,info)
++  if(info/=0)return
++  call dgetrs('N',n,1,factor,n,pivot,step(:,l),n,info)
++  if(info/=0)return
++  do i=l+1,min(d,l+2*h)
++   step(:,i)=step(:,i)-matmul(lower(:,:,i-l,s),step(:,l))
++   links(:,:,i-l,l)=transpose(lower(:,:,i-l,s))
++   call dgetrs('N',n,n,factor,n,pivot,links(:,:,i-l,l),n,info)
++   if(info/=0)return
++   do j=l+1,i
++    call dgemm('N','N',n,n,n,-one,lower(:,:,i-l,s),n,links(:,:,j-l,l),n,one,lower(:,:,i-j,mod(j,3)),n)
++   enddo
++  enddo
++  lower(:,:,:,s)=0
++ enddo
++ do k=d,1,-1
++  do i=k+1,min(d,k+2*h)
++   step(:,k)=step(:,k)-matmul(links(:,:,i-k,k),step(:,i))
++  enddo
++  call constraint_basis(x(:,k,0),penalty(:,k),q)
++  step(:,k)=step(:,k)-matmul(q,matmul(transpose(q),step(:,k)))
++ enddo
++ step=step/penalty
++ ok=all(ieee_is_finite(step))
++end subroutine
+diff --git a/new_main/mod_subs/secant_guard.f90 b/new_main/mod_subs/secant_guard.f90
+new file mode 100644
+index 0000000..0ac6718
+--- /dev/null
++++ b/new_main/mod_subs/secant_guard.f90
+@@ -0,0 +1,348 @@
++! Experimental guard for oversized full linearizations.
++! No restart data. Only fresh full sweeps on the same grid supply secants.
++module secant_guard
++ use set_kind_module, only: dp=>ldp
++ use ieee_arithmetic, only: ieee_is_finite
++ implicit none
++ private
++ public :: observe_full, safeguard, guarded, trust, pending, anchor
++ public :: set_balance,calibrating,residual_only,exhausted
++ logical,save :: calibrating=.false.,lum_window=.false.,residual_only=.false.
++ integer,save :: provisional=0
++ real(dp),save :: verified_lum=0
++ real(dp),allocatable,save :: step_origin(:,:)
++ logical, save :: constrained=.false.,exhausted=.false.
++ real(dp), save :: luminosity,fraction,accepted_metrics(4)
++ real(dp), allocatable, save :: balance_scale(:),proposal(:,:)
++ integer, save :: trust_remaining=0,first_iteration=0,mode_id=0,probing=0
++ logical, save :: balanced=.false.,reference_ready=.false.
++ real(dp), allocatable, save :: reference(:,:)
++ integer, allocatable, save :: classes(:,:)
++ logical, save :: modes=.false.
++ real(dp), allocatable, save :: minus_state(:,:),plus_rhs(:,:),plus_state(:,:)
++ logical, save :: blocks=.false.,thermal=.false.
++ logical, save :: trust=.false.,pending=.false.
++ integer, save :: diagonal,pair_count=0,rank_used=0
++ real(dp), allocatable, save :: sx(:,:,:),sy(:,:,:),basis(:,:,:),defect(:,:,:),anchor_rhs(:,:)
++ real(dp), allocatable, save :: per_level(:,:)
++ real(dp), save :: radius=.5_dp,baseline,forecast
++ real(dp), allocatable, save :: anchor(:,:),frozen(:,:)
++ integer, parameter :: memory=5
++ logical, save :: checked=.false., enabled=.false., ready=.false., guarded=.false.
++ integer, save :: count_history=0,last=0
++ real(dp), allocatable, save :: x(:,:,:),f(:,:,:),scale(:,:),charge(:),grid(:)
++ integer, allocatable, save :: group(:)
++contains
++ subroutine observe_full(p,rad,diag,iteration,lambda,allowed,lu,changing)
++  use mod_cmfgen, only: atm,num_ions,species_lnk
++  use steq_data_mod, only: se,steq_t,ba_t
++  real(dp),intent(in) :: p(:,:),rad(:)
++  integer,intent(in) :: diag,iteration,lu
++  logical,intent(in) :: lambda,allowed
++  logical,optional,intent(in) :: changing
++  character(16) :: flag
++  integer :: n,d,id,i,j,k,a,b,row,col,status
++  guarded=.false.
++  ready=.false.
++  if(.not.checked)then
++   call get_environment_variable('CMFGEN_SECANT_GUARD',flag,status=status)
++   modes=status==0.and.(flag=='modes'.or.flag=='joint_modes')
++   blocks=status==0.and.(flag=='modes'.or.flag=='blocks')
++   balanced=status==0.and.flag=='balanced'
++   lum_window=status==0.and.flag=='constrained_lum'
++   residual_only=status==0.and.flag=='constrained_res'
++   constrained=lum_window.or.residual_only.or.(status==0.and.flag=='constrained')
++   trust=constrained.or.balanced.or.blocks.or.modes.or.(status==0.and.flag=='trust')
++   enabled=trust.or.(status==0.and.flag=='1')
++   checked=.true.
++   if(enabled)write(lu,*)'Secant guard enabled'
++  endif
++  if(.not.enabled)return
++  if(first_iteration==0)first_iteration=iteration
++  if(lambda)return
++  if(trust.and.present(changing))then
++   if(changing)then
++    pair_count=0
++    return
++   endif
++  endif
++  n=size(p,1)
++  d=size(p,2)
++  if(.not.allowed.or.any(p<=0).or..not.all(ieee_is_finite(p)))then
++   count_history=0
++   pair_count=0
++   return
++  endif
++  ! Balanced scales belong to consecutive solves. Constrained scales
++  ! come only from the initial local sweep and survive ordinary steps.
++  if((balanced.or.constrained).and.iteration/=last+1)then
++   if(pending)error stop 'Guard skipped its verification sweep'
++   if(balanced)reference_ready=.false.
++   pair_count=0
++  endif
++  if(allocated(x))then
++   if(size(x,1)/=n.or.size(x,2)/=d)then
++    if(pending)error stop 'Trust trial dimensions changed'
++    reference_ready=.false.
++    pair_count=0
++    deallocate(x,f,scale,charge,group,grid)
++    count_history=0
++   endif
++  endif
++  if(.not.allocated(x))then
++   allocate(x(n,d,0:memory),f(n,d,0:memory),scale(n,d),charge(n-2),group(n-2),grid(d))
++   grid=rad
++  endif
++  if(any(grid/=rad).or.iteration<=last)then
++   if(pending)error stop 'Trust trial grid changed before verification'
++   reference_ready=.false.
++   count_history=0
++   pair_count=0
++  endif
++  last=iteration
++  grid=rad
++  group=0
++  charge=0
++  do id=1,num_ions-1
++   if(.not.atm(id)%xzv_pres)cycle
++   a=atm(id)%eqxzv
++   b=a+atm(id)%nxzv-1
++   if(a<1.or.b>=n-2.or.b<a)then
++    count_history=0
++    pair_count=0
++    return
++   endif
++   group(a:b+1)=species_lnk(id)
++   charge(a:b)=atm(id)%zxzv-1
++   charge(b+1)=atm(id)%zxzv
++  enddo
++  if(any(group==0))then
++   count_history=0
++   pair_count=0
++   return
++  endif
++  do i=count_history,1,-1
++   x(:,:,i)=x(:,:,i-1)
++   f(:,:,i)=f(:,:,i-1)
++  enddo
++  x(:,:,0)=p
++  f(:,:,0)=0
++  scale=0
++  do k=1,d
++   do id=1,num_ions-1
++    if(.not.atm(id)%xzv_pres)cycle
++    do i=1,se(id)%n_se-1
++     row=se(id)%eq_in_ba(i)
++     f(row,k,0)=f(row,k,0)+se(id)%steq(i,k)
++     do j=1,se(id)%n_iv
++      col=se(id)%lnk_to_f(j)
++      if(col<=n-2)scale(row,k)=scale(row,k)+abs(se(id)%ba(i,j,diag,k)*p(col,k))
++     enddo
++    enddo
++   enddo
++   f(n,k,0)=steq_t(k)
++   scale(n,k)=sum(abs(ba_t(:,diag,k)*p(:,k)))
++  enddo
++  ! The last equation of each element enforces number conservation.
++  do i=1,n-3
++   if(group(i)/=group(i+1))scale(i,:)=0
++  enddo
++  scale(n-2:n-1,:)=0
++  if(.not.all(ieee_is_finite(scale)).or..not.all(ieee_is_finite(f(:,:,0))))then
++   count_history=0
++   pair_count=0
++   return
++  endif
++  if(modes)trust_remaining=probe_budget(iteration)
++  diagonal=diag
++  ready=.true.
++ end subroutine
++
++ subroutine safeguard(p,sol,maxch,threshold,tmin,lu,final)
++  logical,optional,intent(in) :: final
++  real(dp),intent(inout) :: p(:,:)
++  real(dp),intent(in) :: sol(:,:),maxch,threshold,tmin
++  integer,intent(in) :: lu
++  real(dp),allocatable :: move(:,:),trial(:,:),r(:,:),delta(:,:,:),limit(:,:),steps(:,:,:),estimate(:,:)
++  real(dp) :: norm(3),dot(3),sq(3),ratio(3),score,best,alpha,bound,tot,err
++  integer :: n,d,m,i,j,k,a,b,h,idx,bestidx,pass
++  real(dp) :: weights(memory),fraction,base(3),chosen,dr(3),rr(3),objective
++  real(dp) :: selected(memory),worst,change
++  integer,allocatable :: kind(:,:)
++  if(.not.ready)then
++   if(.not.constrained)reference_ready=.false.
++   if(balanced)pair_count=0
++   if(pending)error stop 'Trust trial lost eligibility before verification'
++   return
++  endif
++  if(trust)then
++   if(.not.present(final))error stop 'Missing final sweep flag'
++   if(constrained)then
++    call constrained_update(p,maxch,threshold,tmin,lu,final)
++   else
++    call trust_update(p,maxch,threshold,tmin,lu,final)
++   endif
++   return
++  endif
++  h=count_history
++  count_history=min(memory,h+1)
++  if(maxch<max(100._dp,threshold).or..not.all(ieee_is_finite(sol)))return
++  n=size(p,1)
++  d=size(p,2)
++  allocate(move(n,d),trial(n,d),r(n,d),delta(n,d,h),steps(n,d,h),estimate(n,d),limit(n,d),kind(n,d))
++  limit=.35_dp
++  kind=2
++  do k=1,d
++   where(x(:,k,0)>1.e-10_dp*x(n-1,k,0))
++    limit(:,k)=.18_dp
++    kind(:,k)=1
++   end where
++  enddo
++  kind(n,:)=3
++  limit(n,:)=.025_dp
++  where(scale<=tiny(1._dp))kind=0
++  r=0
++  where(kind>0)r=f(:,:,0)/scale
++  do j=1,3
++   norm(j)=sum(r*r,mask=kind==j)
++  enddo
++  if(.not.all(ieee_is_finite(norm)))return
++  ! Scale each measured direction to fit the trust region. Convex combinations
++  ! of signed endpoints then have sum(abs(weights)) <= 1 even at low rank.
++  do i=1,h
++   steps(:,:,i)=log(x(:,:,i))-log(x(:,:,0))
++   steps(n-1,:,i)=0
++   bound=1/max(1._dp,maxval(abs(steps(:,:,i))/limit))
++   steps(:,:,i)=bound*steps(:,:,i)
++   delta(:,:,i)=0
++   where(kind>0)delta(:,:,i)=bound*(f(:,:,i)-f(:,:,0))/scale
++  enddo
++  weights=0
++  estimate=r
++  ! Use a smooth upper approximation during the search so that two
++  ! complementary directions can help even if neither alone improves
++  ! all three residual blocks. Retain only simultaneous improvements.
++  best=1
++  objective=1
++  selected=0
++  move=0
++  do pass=1,12
++   bestidx=0
++   if(h==0.or.all(norm<=tiny(1._dp)))exit
++   do j=1,3
++    base(j)=sum(estimate**2,mask=kind==j)
++    rr(j)=sum(estimate*r,mask=kind==j)
++   enddo
++   do i=1,h
++    if(.not.all(ieee_is_finite(delta(:,:,i))))cycle
++    do j=1,3
++     dot(j)=sum(estimate*delta(:,:,i),mask=kind==j)
++     dr(j)=sum(r*delta(:,:,i),mask=kind==j)
++     sq(j)=sum(delta(:,:,i)**2,mask=kind==j)
++    enddo
++    ! Examine a segment to each signed vertex, including the endpoints.
++    do idx=-64,64
++     alpha=real(idx,dp)/64
++     fraction=1-abs(alpha)
++     ratio=fraction**2*base+alpha**2*(norm+sq)+2*fraction*abs(alpha)*rr+ &
++           2*alpha*(fraction*dot+abs(alpha)*dr)
++     ! Equivalent to ||r + fraction*(estimate-r) + alpha*delta||**2.
++     where(norm>tiny(1._dp))
++      ratio=max(0._dp,ratio/max(norm,tiny(1._dp)))
++     elsewhere
++      ratio=0
++     end where
++     worst=maxval(ratio)
++     if(.not.ieee_is_finite(worst).or.worst>2)cycle
++     score=sum(ratio**8)/count(norm>tiny(1._dp))
++     if(worst<best-1.e-8_dp)then
++      best=worst
++      selected=weights*fraction
++      selected(i)=selected(i)+alpha
++     endif
++     if(all(ieee_is_finite(ratio)).and.score<objective-1.e-8_dp)then
++      objective=score
++      bestidx=i
++      chosen=alpha
++     endif
++    enddo
++   enddo
++   if(bestidx==0)exit
++   fraction=1-abs(chosen)
++   weights=weights*fraction
++   weights(bestidx)=weights(bestidx)+chosen
++   estimate=r+fraction*(estimate-r)+chosen*delta(:,:,bestidx)
++  enddo
++  ! Without a usable secant, keep the Newton direction inside a log trust region.
++  do i=1,h
++   move=move+selected(i)*steps(:,:,i)
++  enddo
++  if(maxval(abs(move))<1.e-10_dp)then
++   best=1
++   selected=0
++   move=-sol/max(1._dp,maxval(abs(sol)/limit))
++  endif
++  do m=1,16
++   trial=x(:,:,0)*exp(move)
++   trial(n,:)=max(tmin,trial(n,:))
++   a=1
++   err=0
++   do while(a<=n-2)
++    b=a
++    do while(b<n-2)
++     if(group(b+1)/=group(a))exit
++     b=b+1
++    enddo
++    do k=1,d
++     tot=sum(x(a:b,k,0))
++     trial(a:b,k)=trial(a:b,k)*(tot/sum(trial(a:b,k)))
++     err=max(err,abs(sum(trial(a:b,k))/tot-1))
++    enddo
++    a=b+1
++   enddo
++   trial(n-1,:)=matmul(charge,trial(:n-2,:))
++   if(all(trial>0).and.all(ieee_is_finite(trial)).and.err<=1.e-10_dp)then
++    if(maxval(abs(log(trial)-log(x(:,:,0)))/limit)<=1.000001_dp)exit
++   endif
++   move=move*.5_dp
++  enddo
++  if(m>16)return
++  p=trial
++  guarded=.true.
++  change=maxval(abs(log(trial)-log(x(:,:,0))))
++  write(lu,*)'Secant guard applied, history / max absolute log change:',h,change
++  if(best<1)then
++   write(lu,*)'Secant guard weights on bounded directions:',selected(:h)*.5_dp**(m-1)
++  else
++   write(lu,*)'Secant guard used bounded Newton direction'
++  endif
++ end subroutine
++include 'constrained.inc'
++include 'trust_region.inc'
++include 'trust_history.inc'
++include 'trust_modes.inc'
++end module
++
++! Separate entry point avoids a module dependency in the fixed-form driver.
++subroutine constrained_balance(nd,energy,outer,inner,initial)
++ use set_kind_module, only: ldp
++ use secant_guard, only: set_balance,calibrating
++ implicit none
++ integer,intent(in) :: nd
++ real(ldp),intent(in) :: energy(nd),outer,inner
++ logical,intent(in) :: initial
++ calibrating=initial
++ call set_balance(energy,outer,inner)
++end subroutine
++
++! Recompute the final output at the retained state once after rollback.
++subroutine constrained_finish(remaining,lu)
++ use secant_guard, only: residual_only,exhausted
++ implicit none
++ integer,intent(inout) :: remaining
++ integer,intent(in) :: lu
++ if(residual_only.and.exhausted.and.remaining>1)then
++  remaining=1
++  write(lu,*)'Constrained search exhausted, final sweep at retained state'
++ endif
++end subroutine
+diff --git a/new_main/mod_subs/solve_for_pops.f b/new_main/mod_subs/solve_for_pops.f
+index e981460..cdef049 100644
+--- a/new_main/mod_subs/solve_for_pops.f
++++ b/new_main/mod_subs/solve_for_pops.f
+@@ -10,6 +10,7 @@
+ 	USE MOD_CMFGEN
+         USE ANG_QW_MOD
+ 	USE CONTROL_VARIABLE_MOD
++      USE SECANT_GUARD, ONLY: OBSERVE_FULL, SAFEGUARD, GUARDED, TRUST, PENDING, ANCHOR, CALIBRATING
+ 	IMPLICIT NONE
+ !
+ ! Altered:   26-Apr-2019 : Added "CALL SMOOTH_POPS_AS_WE_ITERATE" (done earlier on OSIRIS).
+@@ -135,12 +136,29 @@
+ 	  T1=MAX_LIN_COR
+ 	  TEMP_CHAR=METH_SOL
+ 	END IF
++      CALL OBSERVE_FULL(POPS,R,DIAG_INDX,MAIN_COUNTER,LAMBDA_ITERATION.AND..NOT.CALIBRATING,
++     1   COMPUTE_BA.AND..NOT.(MOD_FIXED_T.OR.FIXED_NE.OR.FIX_IMPURITY.OR.LTE_MODEL
++     1   .OR.SET_POPS_D2_EQ_D1.OR.AUTO_SMOOTH_POPS.OR.USE_ELEC_HEAT_BAL),LUER,
++     1   REVISE_R_GRID.OR.DO_HYDRO.OR.DO_CLUMP_MODEL.OR.USE_FIXED_J)
++      IF(CALIBRATING)THEN
++        MAXCH=MAX(100.0_LDP,VAL_DO_LAM)
++        SOL=0.0_LDP
++        CALL SAFEGUARD(POPS,SOL,MAXCH,VAL_DO_LAM,T_MIN,LUER,.TRUE.)
++        IF(.NOT.GUARDED)ERROR STOP 'Constrained scale sweep ineligible'
++        WRITE(LUER,*)'Constrained reference sweep, populations unchanged'
++        LAMBDA_ITERATION=.FALSE.
++        COMPUTE_BA=.TRUE.
++        CALL SCR_RITE_V2(R,V,SIGMA,POPS,IREC,MAIN_COUNTER,RITE_N_TIMES,
++     1                LAST_NG,WRITE_RVSIG,NT,ND,LUSCR,NEWMOD)
++        RETURN
++      END IF
+ 	CALL SOLVEBA_V13(SOL,POPS,POP_ATOM,DIAG_INDX,NT,NION,NUM_BNDS,ND,
+ 	1       MAXCH,TEMP_CHAR,SUCCESS,SCALE_OPT,
+ 	1       LAM_SCALE_OPT,T1,MAX_dT_COR,T_MIN,
+ 	1       COMPUTE_BA,WR_BA_INV,WR_PART_OF_INV,LAMBDA_ITERATION,
+ 	1       MAIN_COUNTER,SET_POPS_D2_EQ_D1)
+ !
++      CALL SAFEGUARD(POPS,SOL,MAXCH,VAL_DO_LAM,T_MIN,LUER,LST_ITERATION)
+ ! Complicated algorithim to decide when to switch off BA computation.
+ ! We only switch off BA computation in WRBAMAT_RDIN is TRUE.
+ !
+@@ -310,6 +328,13 @@
+ 	  END IF
+ 	END IF
+ !
++      IF(TRUST.AND.GUARDED)THEN
++       COMPUTE_BA=.TRUE.
++       LAMBDA_ITERATION=.FALSE.
++       FIXED_T=RD_FIX_T
++       CNT_LAM=0
++       MAXCH=MAX(MAXCH,VAL_DO_LAM)
++      END IF
+ ! Automatically adjust R grid, so that grid is uniformally spaced on the
+ ! FLUX optical depth scale. Used for SN models with very sharp ioinization
+ ! fronts. By doing it before the output to SCRTEMP, we ensure that
+@@ -318,8 +343,13 @@
+ ! Write pointer file and output data necessary to begin a new
+ ! iteration.
+ !
++      IF(TRUST.AND.PENDING)THEN
++	CALL SCR_RITE_V2(R,V,SIGMA,ANCHOR,IREC,MAIN_COUNTER,RITE_N_TIMES,
++	1                LAST_NG,WRITE_RVSIG,NT,ND,LUSCR,NEWMOD)
++      ELSE
+ 	CALL SCR_RITE_V2(R,V,SIGMA,POPS,IREC,MAIN_COUNTER,RITE_N_TIMES,
+ 	1                LAST_NG,WRITE_RVSIG,NT,ND,LUSCR,NEWMOD)
++      END IF
+ !
+ ! Program to create a NEW_R_GRID which is equally spaced in LOG(Tau) where
+ ! TAU is based on the FLUX mean opacity.
+@@ -354,7 +384,7 @@
+ !	WRITE(6,*)AVERAGE_DO,LST_ITERATION
+ !
+ 	AVERAGE_DONE=.FALSE.
+-	IF(MAIN_COUNTER .NE. LAST_LAMBDA .AND. UNDO_LAST_IT)THEN
++	IF(.NOT.GUARDED.AND.MAIN_COUNTER .NE. LAST_LAMBDA .AND. UNDO_LAST_IT)THEN
+ 	  I=1; J=5
+ 	  CALL  UNDO_IT(SOL,POPS,NT,ND,MAIN_COUNTER,I,J,AVERAGE_DONE)
+ 	  IF(AVERAGE_DONE)THEN
+@@ -364,7 +394,7 @@
+ 	  END IF
+ 	END IF
+ !
+-	IF(AVERAGE_DO .AND. MAIN_COUNTER .GE. NEXT_AV
++	IF(.NOT.GUARDED.AND.AVERAGE_DO .AND. MAIN_COUNTER .GE. NEXT_AV
+ 	1             .AND. MAIN_COUNTER .GT. LAST_NG+NUM_OSC_AV
+ 	1             .AND. MAIN_COUNTER .GT. LAST_LAMBDA+NUM_OSC_AV+2
+ 	1             .AND. (MAIN_COUNTER .LT. NEXT_NG-4 .OR. .NOT. NG_DO)
+@@ -392,7 +422,7 @@
+ 	1             RITE_N_TIMES,LAST_NG,WRITE_RVSIG,NT,ND,LUSCR,NEWMOD)
+ 	END IF
+ !
+-	IF(NG_DO .AND. (.NOT. LST_ITERATION) .AND.
++	IF(.NOT.GUARDED.AND.NG_DO .AND. (.NOT. LST_ITERATION) .AND.
+ 	1       (NEXT_NG .EQ. MAIN_COUNTER) )THEN
+ 	  CALL DO_NG_BAND_ACCEL_V4(POPS,R,V,SIGMA,R_OLD,
+ 	1         NT,ND,NG_BAND_WIDTH,NG_DONE,T1,T2,
+diff --git a/new_main/mod_subs/sub_cmf_line.f b/new_main/mod_subs/sub_cmf_line.f
+index ce2e1ea..5071198 100644
+--- a/new_main/mod_subs/sub_cmf_line.f
++++ b/new_main/mod_subs/sub_cmf_line.f
+@@ -13,7 +13,7 @@
+ 	1                    NL,NUP,NT,ND,NC,NP,
+ 	1                    NDEXT,NCEXT,NPEXT,
+ 	1                    NLF,NNM,
+-	1                    DIAG_INDX,NUM_BNDS)
++	1                    DIAG_INDX,NUM_BNDS,STEP_CHECK,STEP_BUDGET)
+ 	USE SET_KIND_MODULE
+ !
+ 	USE ANG_QW_MOD
+@@ -44,6 +44,8 @@
+ 	INTEGER NUP
+ 	INTEGER NT
+ 	INTEGER ND,NC,NP
++      LOGICAL, INTENT(IN) :: STEP_CHECK
++      REAL(KIND=LDP), INTENT(INOUT) :: STEP_BUDGET(ND)
+ 	INTEGER NDEXT,NCEXT,NPEXT
+ 	INTEGER NLF
+ 	INTEGER NNM
+@@ -276,6 +278,7 @@ C
+ 	    SE(ID)%STEQ(MNUP,K)=SE(ID)%STEQ(MNUP,K) - T2/T1
+ 	    SE(ID)%STEQ(MNL,K )=SE(ID)%STEQ(MNL,K) + T2/T1
+ 	    STEQ_T(K)=STEQ_T(K) - T2
++      IF(STEP_CHECK)STEP_BUDGET(K)=STEP_BUDGET(K)+ABS(T2)
+ 	  END DO
+ C
+ 	  IF(COMPUTE_BA .AND. .NOT. LAMBDA_ITERATION)THEN
+diff --git a/new_main/mod_subs/sub_sob_line_v3.f b/new_main/mod_subs/sub_sob_line_v3.f
+index ce229f8..d111dce 100644
+--- a/new_main/mod_subs/sub_sob_line_v3.f
++++ b/new_main/mod_subs/sub_sob_line_v3.f
+@@ -10,7 +10,7 @@
+ 	1                    EW,CONT_INT,
+ 	1                    NL,NUP,NT,ND,NC,NP,
+ 	1                    NDEXT,NCEXT,NPEXT,
+-	1                    NLF,DIAG_INDX,NUM_BNDS)
++	1                    NLF,DIAG_INDX,NUM_BNDS,STEP_CHECK,STEP_BUDGET)
+ 	USE SET_KIND_MODULE
+ !
+ 	USE ANG_QW_MOD
+@@ -39,6 +39,8 @@
+ 	INTEGER NUP
+ 	INTEGER NT
+ 	INTEGER ND,NC,NP
++      LOGICAL, INTENT(IN) :: STEP_CHECK
++      REAL(KIND=LDP), INTENT(INOUT) :: STEP_BUDGET(ND)
+ 	INTEGER NDEXT,NCEXT,NPEXT
+ 	INTEGER NLF
+ 	INTEGER DIAG_INDX
+@@ -264,6 +266,7 @@ C
+ 	    SE(ID)%STEQ(MNUP,K)=SE(ID)%STEQ(MNUP,K) - T2/T1
+ 	    SE(ID)%STEQ(MNL,K) =SE(ID)%STEQ(MNL,K) + T2/T1
+ 	    STEQ_T(K)=STEQ_T(K) - T2*T3
++      IF(STEP_CHECK)STEP_BUDGET(K)=STEP_BUDGET(K)+ABS(T2*T3)
+ 	  END DO
+ 	END DO
+ C
+diff --git a/new_main/mod_subs/trust_history.inc b/new_main/mod_subs/trust_history.inc
+new file mode 100644
+index 0000000..d363c74
+--- /dev/null
++++ b/new_main/mod_subs/trust_history.inc
+@@ -0,0 +1,72 @@
++! Retain physical differences, independent of the current row scaling.
++! Newest first. Recompute the mismatch against each fresh native Jacobian.
++subroutine remember_pair(dx,dy)
++ real(dp),intent(in) :: dx(:,:),dy(:,:)
++ integer :: i
++ if(.not.all(ieee_is_finite(dx)).or..not.all(ieee_is_finite(dy)))return
++ if(maxval(abs(dx/x(:,:,0)))<1.e-9_dp)return
++ if(pair_count==0)then
++  if(allocated(sx))deallocate(sx,sy)
++  allocate(sx(size(dx,1),size(dx,2),memory),sy(size(dx,1),size(dx,2),memory))
++ endif
++ do i=min(pair_count+1,memory),2,-1
++  sx(:,:,i)=sx(:,:,i-1)
++  sy(:,:,i)=sy(:,:,i-1)
++ enddo
++ sx(:,:,1)=dx
++ sy(:,:,1)=dy
++ pair_count=min(pair_count+1,memory)
++end subroutine
++
++subroutine setup_correction(weight,lu)
++ real(dp),intent(in) :: weight(:,:)
++ integer,intent(in) :: lu
++ real(dp),allocatable :: s(:,:),y(:,:),js(:,:)
++ real(dp) :: length,original,proj
++ integer :: i,j,pass,n,d
++ n=size(weight,1)
++ d=size(weight,2)
++ rank_used=0
++ if(pair_count==0)return
++ if(allocated(basis))deallocate(basis,defect)
++ allocate(basis(n,d,pair_count),defect(n,d,pair_count),s(n,d),y(n,d),js(n,d))
++ do i=1,pair_count
++  s=sx(:,:,i)/x(:,:,0)
++  y=sy(:,:,i)
++  original=norm2(s)
++  if(original<=1.e-9_dp.or.maxval(abs(s))>.5_dp)cycle
++  call band_product(s,js,.false.)
++  y=y-js
++  ! Modified Gram-Schmidt on S, applying the identical transformation
++  ! to Y-JS. Discard unresolved directions instead of inverting small pivots.
++  do pass=1,2
++   do j=1,rank_used
++    proj=sum(s*basis(:,:,j))
++    s=s-proj*basis(:,:,j)
++    y=y-proj*defect(:,:,j)
++   enddo
++  enddo
++  length=norm2(s)
++  if(length<original*1.e-3_dp.or..not.all(ieee_is_finite(y)))cycle
++  if(norm2(weight*y)>10*max(1._dp,norm2(weight*js)))cycle
++  rank_used=rank_used+1
++  basis(:,:,rank_used)=s/length
++  defect(:,:,rank_used)=y/length
++ enddo
++ write(lu,*)'Trust Jacobian rank:',rank_used
++end subroutine
++
++subroutine corrected_product(v,y,adjoint)
++ real(dp),intent(in) :: v(:,:)
++ real(dp),intent(out) :: y(:,:)
++ logical,intent(in) :: adjoint
++ integer :: j
++ call band_product(v,y,adjoint)
++ do j=1,rank_used
++  if(adjoint)then
++   y=y+basis(:,:,j)*sum(defect(:,:,j)*v)
++  else
++   y=y+defect(:,:,j)*sum(basis(:,:,j)*v)
++  endif
++ enddo
++end subroutine
+diff --git a/new_main/mod_subs/trust_modes.inc b/new_main/mod_subs/trust_modes.inc
+new file mode 100644
+index 0000000..8202fbf
+--- /dev/null
++++ b/new_main/mod_subs/trust_modes.inc
+@@ -0,0 +1,91 @@
++! Only a conservative hint for starting optional probes. The native
++! LST_ITERATION flag always wins, including after live edits to IN_ITS.
++integer function probe_budget(iteration)
++ integer,intent(in) :: iteration
++ integer :: unit,ios,total,marker
++ character(512) :: line
++ probe_budget=0
++ open(newunit=unit,file='IN_ITS',status='old',action='read',iostat=ios)
++ if(ios/=0)return
++ do
++  read(unit,'(a)',iostat=ios)line
++  if(ios/=0)exit
++  marker=index(line,'[NUM_ITS]')
++  if(marker<=1.or.index(line(:max(1,marker-1)),'!')>0)cycle
++  read(line(:marker-1),*,iostat=ios)total
++  if(ios==0)then
++   if(total>0)probe_budget=total-(iteration-first_iteration+1)
++  endif
++  exit
++ enddo
++ close(unit)
++end function
++
++! Matched positive and negative probes use the ordinary frequency sweep.
++! Only differences enter the multisecant model. Never commit a probe.
++subroutine begin_mode(p,tmin,lu)
++ real(dp),intent(inout) :: p(:,:)
++ real(dp),intent(in) :: tmin
++ integer,intent(in) :: lu
++ real(dp),allocatable :: z(:,:)
++ real(dp) :: depth
++ integer :: n,k,d
++ logical :: ok
++ n=size(p,1)
++ d=size(p,2)
++ allocate(z(n,d))
++ z=0
++ do k=1,d
++  depth=real(k-1,dp)/max(1,d-1)
++  if(mode_id==1)then
++   ! Coherent perturbation across the inner half of the atmosphere.
++   z(n,k)=.002_dp*max(0._dp,2*depth-1)**2
++  else
++   ! Bias the outer populations toward the adjacent higher charge stages.
++   ! Per-element normalization removes the mean bias before measuring.
++   z(:n-2,k)=.003_dp*(1-depth)*charge/max(1._dp,maxval(abs(charge)))
++  endif
++ enddo
++ if(allocated(minus_state))deallocate(minus_state,plus_rhs,plus_state)
++ allocate(minus_state(n,d),plus_state(n,d),plus_rhs(n,d))
++ call physical_step(z,plus_state,tmin,ok)
++ if(.not.ok)return
++ call physical_step(-z,minus_state,tmin,ok)
++ if(.not.ok)return
++ if(maxval(abs(plus_state/anchor-1))>.02_dp.or.maxval(abs(minus_state/anchor-1))>.02_dp)return
++ if(maxval(abs((plus_state+minus_state)/anchor-2))>.0001_dp)return
++ if(maxval(abs((plus_state-minus_state)/anchor))<1.e-8_dp)return
++ p=plus_state
++ probing=1
++ pending=.true.
++ write(lu,*)'Trust radiation probe +, mode:',mode_id
++end subroutine
++
++subroutine advance_mode(p,lu,final)
++ real(dp),intent(inout) :: p(:,:)
++ integer,intent(in) :: lu
++ logical,intent(in) :: final
++ real(dp) :: odd,even
++ guarded=.true.
++ if(probing==1.and..not.final)then
++  plus_rhs=f(:,:,0)
++  p=minus_state
++  probing=2
++  write(lu,*)'Trust radiation probe -, mode:',mode_id
++  return
++ endif
++ if(probing==2)then
++  odd=norm2((plus_rhs-f(:,:,0))*frozen)
++  even=norm2(((plus_rhs-anchor_rhs)+(f(:,:,0)-anchor_rhs))*frozen)
++  write(lu,*)'Trust radiation mode / odd / even:',mode_id,odd,even
++  if(odd>1.e-8_dp.and.even<.2_dp*odd)then
++   call remember_pair(plus_state-minus_state,plus_rhs-f(:,:,0))
++  else
++   write(lu,*)'Trust discarded unresolved radiation mode'
++  endif
++ endif
++ p=anchor
++ probing=0
++ pending=.false.
++ write(lu,*)'Trust radiation probe restored reference'
++end subroutine
+diff --git a/new_main/mod_subs/trust_region.inc b/new_main/mod_subs/trust_region.inc
+new file mode 100644
+index 0000000..68ab80a
+--- /dev/null
++++ b/new_main/mod_subs/trust_region.inc
+@@ -0,0 +1,324 @@
++! Matrix-free products in fractional state coordinates, before the native
++! replacements of individual ground-state equations. The residual uses the
++! same physical equations as observe_full.
++subroutine band_product(v,y,adjoint)
++ use mod_cmfgen, only: atm,num_ions
++ use steq_data_mod, only: se,ba_t
++ real(dp),intent(in) :: v(:,:)
++ real(dp),intent(out) :: y(:,:)
++ logical,intent(in) :: adjoint
++ integer :: n,d,k,b,l,id,i,j,row,col
++ real(dp) :: tmp
++ n=size(v,1)
++ d=size(v,2)
++ y=0
++ do k=1,d
++  do b=1,2*diagonal-1
++   l=k+b-diagonal
++   if(l<1.or.l>d)cycle
++   do id=1,num_ions-1
++    if(.not.atm(id)%xzv_pres)cycle
++    do j=1,se(id)%n_iv
++     col=se(id)%lnk_to_f(j)
++     if(adjoint)then
++      tmp=0
++      do i=1,se(id)%n_se-1
++       row=se(id)%eq_in_ba(i)
++       tmp=tmp+se(id)%ba(i,j,b,k)*v(row,k)
++      enddo
++      y(col,l)=y(col,l)+tmp*x(col,l,0)
++     else
++      tmp=x(col,l,0)*v(col,l)
++      do i=1,se(id)%n_se-1
++       row=se(id)%eq_in_ba(i)
++       y(row,k)=y(row,k)+se(id)%ba(i,j,b,k)*tmp
++      enddo
++     endif
++    enddo
++   enddo
++   if(adjoint)then
++    y(:,l)=y(:,l)+ba_t(:,b,k)*x(:,l,0)*v(n,k)
++   else
++    y(n,k)=y(n,k)+sum(ba_t(:,b,k)*x(:,l,0)*v(:,l))
++   endif
++  enddo
++ enddo
++end subroutine
++
++! Orthogonal coordinates are not required. Use the exact derivative and
++! adjoint of the conservative exponential map at the current atmosphere.
++subroutine tangent(z,y,adjoint)
++ real(dp),intent(in) :: z(:,:)
++ real(dp),intent(out) :: y(:,:)
++ logical,intent(in) :: adjoint
++ integer :: n,k,a,b
++ real(dp) :: total
++ n=size(z,1)
++ y=z
++ if(adjoint)then
++  do k=1,size(z,2)
++   y(:n-2,k)=y(:n-2,k)+charge*x(:n-2,k,0)*z(n-1,k)/x(n-1,k,0)
++  enddo
++  y(n-1,:)=0
++ endif
++ a=1
++ do while(a<=n-2)
++  b=a
++  do while(b<n-2)
++   if(group(b+1)/=group(a))exit
++   b=b+1
++  enddo
++  do k=1,size(z,2)
++   total=sum(x(a:b,k,0))
++   if(adjoint)then
++    y(a:b,k)=y(a:b,k)-x(a:b,k,0)*(sum(y(a:b,k))/total)
++   else
++    y(a:b,k)=z(a:b,k)-sum(z(a:b,k)*x(a:b,k,0))/total
++   endif
++  enddo
++  a=b+1
++ enddo
++ if(.not.adjoint)y(n-1,:)=sum(spread(charge,2,size(z,2))*x(:n-2,:,0)*y(:n-2,:),dim=1)/x(n-1,:,0)
++end subroutine
++
++subroutine physical_step(z,q,tmin,ok)
++ real(dp),intent(in) :: z(:,:),tmin
++ real(dp),intent(out) :: q(:,:)
++ logical,intent(out) :: ok
++ integer :: a,b,k,n
++ real(dp) :: total
++ n=size(z,1)
++ ok=.false.
++ q=x(:,:,0)*exp(z)
++ q(n,:)=max(q(n,:),tmin)
++ a=1
++ do while(a<=n-2)
++  b=a
++  do while(b<n-2)
++   if(group(b+1)/=group(a))exit
++   b=b+1
++  enddo
++  do k=1,size(z,2)
++   total=sum(x(a:b,k,0))
++   q(a:b,k)=q(a:b,k)*(total/sum(q(a:b,k)))
++   if(abs(sum(q(a:b,k))/total-1)>1.e-10_dp)return
++  enddo
++  a=b+1
++ enddo
++ q(n-1,:)=matmul(charge,q(:n-2,:))
++ ok=all(ieee_is_finite(q)).and.all(q>0)
++end subroutine
++
++subroutine trust_fit(q,tmin,weight,limit,predicted)
++ ! Projected conjugate gradients on the regularized linear model. Recompute
++ ! the active set on every step so one saturated variable cannot stall others.
++ real(dp),intent(out) :: q(:,:),predicted
++ real(dp),intent(in) :: weight(:,:),limit(:,:),tmin
++ real(dp),allocatable :: z(:,:),grad(:,:),direction(:,:),model(:,:),tmp(:,:),work(:,:),action(:,:),trial(:,:)
++ real(dp) :: old,g2,alpha,slope,denom,penalty,change,value,initial
++ integer :: n,d,it,ls
++ logical :: ok,restart
++ n=size(q,1)
++ d=size(q,2)
++ allocate(z(n,d),grad(n,d),direction(n,d),model(n,d),tmp(n,d),work(n,d),action(n,d),trial(n,d))
++ initial=sum((weight*f(:,:,0))**2)
++ penalty=.01_dp/(n*d)
++ model=weight*f(:,:,0)
++ z=0
++ direction=0
++ old=1
++ restart=.true.
++ do it=1,36
++  call corrected_product(weight*model,tmp,.true.)
++  call tangent(tmp,work,.true.)
++  grad=limit*work+penalty*z
++  where(abs(z)>=1.and.z*grad<0)grad=0
++  g2=sum(grad**2)
++  if(g2<1.e-25_dp.or..not.ieee_is_finite(g2))exit
++  if(restart)direction=0
++  direction=-grad+(g2/old)*direction
++  if(sum(direction*grad)>=0)direction=-grad
++  old=g2
++  call tangent(limit*direction,tmp,.false.)
++  call corrected_product(tmp,work,.false.)
++  action=weight*work
++  slope=-sum(grad*direction)
++  denom=sum(action**2)+penalty*sum(direction**2)
++  if(denom<=0.or..not.ieee_is_finite(denom))exit
++  alpha=slope/denom
++  do ls=1,10
++   trial=z+alpha*direction
++   restart=any(abs(trial)>1)
++   if(restart)then
++    trial=max(-1._dp,min(1._dp,trial))
++    call tangent(limit*(trial-z),tmp,.false.)
++    call corrected_product(tmp,work,.false.)
++    work=weight*work
++   else
++    work=alpha*action
++   endif
++   change=sum(work*(2*model+work))+penalty*sum((trial-z)*(trial+z))
++   if(change<0)exit
++   alpha=alpha*.5_dp
++  enddo
++  if(ls>10)exit
++  z=trial
++  model=model+work
++  if(abs(change)<1.e-10_dp*initial)exit
++ enddo
++ ! Recheck the actual conservative displacement, including the floor on T.
++ predicted=0
++ do ls=1,16
++  call physical_step(limit*z,trial,tmin,ok)
++  if(ok)then
++   tmp=trial/x(:,:,0)-1
++   call corrected_product(tmp,work,.false.)
++   value=sum((weight*(f(:,:,0)+work))**2)
++   if(value<initial-1.e-10_dp.and.all(abs(log(trial)-log(x(:,:,0)))<=limit+1.e-12_dp))then
++    predicted=initial-value
++    q=trial
++    return
++   endif
++  endif
++  z=z*.5_dp
++ enddo
++ q=x(:,:,0)
++end subroutine
++
++subroutine trust_update(p,maxch,threshold,tmin,lu,final)
++ real(dp),intent(inout) :: p(:,:)
++ real(dp),intent(in) :: maxch,threshold,tmin
++ integer,intent(in) :: lu
++ logical,intent(in) :: final
++ real(dp),allocatable :: limit(:,:)
++ integer,allocatable :: kind(:,:)
++ integer :: n,d,k,j
++ real(dp) :: actual,ratio,norm,rate_ratio(2),previous(3),current(3)
++ logical :: worsened
++ logical,allocatable :: significant(:,:)
++ n=size(p,1)
++ d=size(p,2)
++ if(probing/=0)then
++  call advance_mode(p,lu,final)
++  return
++ endif
++ if(pending)then
++  actual=baseline-sum((f(:,:,0)*frozen)**2)
++  ratio=actual/forecast
++  pending=.false.
++  write(lu,*)'Trust model predicted / measured reduction / ratio:',forecast,actual,ratio
++  ! Independently bound per-particle relaxation rates. A nearly cancelled
++  ! row of the native Jacobian can otherwise dominate the whole objective.
++  allocate(significant(n,d))
++  significant=anchor>1.e-10_dp*spread(anchor(n-1,:),1,n)
++  rate_ratio(1)=sqrt(sum((per_level*f(:,:,0))**2,mask=significant))
++  rate_ratio(2)=sqrt(sum((per_level*f(:,:,0))**2,mask=.not.significant))
++  write(lu,*)'Trust per-particle rate ratios:',rate_ratio
++  worsened=.false.
++  if(balanced)then
++   do j=1,3
++    previous(j)=norm2(merge(reference*anchor_rhs,0._dp,classes==j))
++    current(j)=norm2(merge(reference*f(:,:,0),0._dp,classes==j))
++   enddo
++   write(lu,*)'Balanced normalized residuals:',current
++   ! Each nonempty group starts at unit norm. Permit only numerical noise.
++   worsened=.not.all(ieee_is_finite(current)).or.any(current>previous+1.e-6_dp)
++   if(worsened)write(lu,*)'Balanced group check failed, previous:',previous
++  endif
++  if(worsened.or..not.ieee_is_finite(ratio).or.ratio<.05_dp.or. &
++     .not.all(ieee_is_finite(rate_ratio)).or.any(rate_ratio>1.25_dp))then
++   radius=max(.01_dp,radius*.35_dp)
++   thermal=.false.
++   pair_count=0
++   p=anchor
++   guarded=.true.
++   write(lu,*)'Trust rollback, radius:',radius
++   return
++  endif
++  call remember_pair(x(:,:,0)-anchor,f(:,:,0)-anchor_rhs)
++  if(blocks)thermal=.not.thermal
++  if(ratio>.75_dp)radius=min(1._dp,1.6_dp*radius)
++  if(ratio<.25_dp)radius=max(.01_dp,.5_dp*radius)
++  write(lu,*)'Trust accepted, radius:',radius
++ endif
++ if(maxch<max(100._dp,threshold))then
++  reference_ready=.false.
++  thermal=.false.
++  pair_count=0
++  return
++ endif
++ guarded=.true.
++ p=x(:,:,0)
++ if(final)then
++  write(lu,*)'Trust retaining verified state on final sweep'
++  return
++ endif
++ if(allocated(anchor))deallocate(anchor,frozen,anchor_rhs,per_level)
++ allocate(anchor(n,d),anchor_rhs(n,d),per_level(n,d),frozen(n,d),limit(n,d),kind(n,d))
++ anchor=p
++ anchor_rhs=f(:,:,0)
++ limit=.22_dp
++ kind=2
++ do k=1,d
++  where(p(:,k)>1.e-10_dp*p(n-1,k))
++   limit(:,k)=.065_dp
++   kind(:,k)=1
++  end where
++ enddo
++ limit(n,:)=.022_dp
++ kind(n,:)=3
++ limit=limit*radius
++ if(blocks)then
++  if(thermal)then
++   limit(:n-1,:)=0
++   write(lu,*)'Trust thermal block'
++  else
++   limit(n,:)=0
++   write(lu,*)'Trust population block'
++  endif
++ endif
++ where(scale<=tiny(1._dp))kind=0
++ frozen=0
++ where(kind>0)frozen=1/scale
++ do j=1,3
++  norm=sqrt(sum((frozen*f(:,:,0))**2,mask=kind==j))
++  where(kind==j)frozen=frozen/max(norm,1.e-10_dp)
++ enddo
++ if(balanced)then
++  ! Freeze the first eligible masks and scales through accepted steps and
++  ! retries. Weight residual amplitudes, so squared costs have ratio 16:4:1.
++  if(.not.reference_ready)then
++   reference=frozen
++   classes=kind
++   reference_ready=.true.
++  endif
++  frozen=reference
++  where(classes==1)frozen=4._dp*frozen
++  where(classes==2)frozen=2._dp*frozen
++ endif
++ ! Keep this check independent of the Jacobian magnitudes. Charge and
++ ! number conservation constraints have already been masked out.
++ per_level=0
++ where(kind==1.or.kind==2)per_level=1/p
++ do j=1,2
++  norm=norm2(merge(per_level*f(:,:,0),0._dp,kind==j))
++  where(kind==j)per_level=per_level/max(norm,1.e-12_dp)
++ enddo
++ baseline=sum((frozen*f(:,:,0))**2)
++ ! Reserve both probe sweeps, a new reference sweep, and a verification.
++ ! A joint solve can use both measured responses immediately. Alternating
++ ! solves measure them only on entry to the thermal block.
++ if(modes.and.(thermal.or..not.blocks).and.mode_id<2.and.trust_remaining>=4)then
++  mode_id=mode_id+1
++  call begin_mode(p,tmin,lu)
++  if(probing/=0)return
++ endif
++ call setup_correction(frozen,lu)
++ call trust_fit(p,tmin,frozen,limit,forecast)
++ pending=forecast>0
++ if(.not.pending)then
++  radius=max(.01_dp,radius*.35_dp)
++  if(blocks)thermal=.not.thermal
++ endif
++ write(lu,*)'Trust proposal, radius / predicted reduction:',radius,forecast
++end subroutine

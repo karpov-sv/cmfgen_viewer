@@ -6812,6 +6812,23 @@ new file mode 100644
 +++ b/new_main/cmfgen_version.inc
 @@ -0,0 +1,4 @@
 +! Maintained cumulative patch stream. Bump date/revision for every release.
-+      CHARACTER(LEN=*), PARAMETER :: PRODATE='07-Dec-2026'
++      CHARACTER(LEN=*), PARAMETER :: PRODATE='18-Dec-2026'
 +      CHARACTER(LEN=*), PARAMETER :: UPSTREAM_DATE='18-Jun-2025'
-+      CHARACTER(LEN=*), PARAMETER :: PATCH_REVISION='2026-12-07.1'
++      CHARACTER(LEN=*), PARAMETER :: PATCH_REVISION='2026-12-18.1'
+diff --git a/new_main/subs/ba_update_v7.f b/new_main/subs/ba_update_v7.f
+--- a/new_main/subs/ba_update_v7.f
++++ b/new_main/subs/ba_update_v7.f
+@@ -230,13 +230,12 @@
+ 	  DO L=DST,DEND
+ 	    DO K=1,NUM_BNDS
+ 	      DO I=1,NT
+ 	        VJ_P(I,K,L)=VJ_P(I,K,L)+T2*VJ(I,K,L)
+ 	      END DO
+ 	    END DO
+-	    RJ_SUM(L)=RJ_SUM(L)+T2*RJ(L)
+ 	  END DO
+ !$OMP END PARALLEL DO
+ 	  CALL TUNE(ITWO,'BA_UP_VJ')
+ !
+ 	  CALL TUNE(IONE,'BA_UP_VT')
+ !$OMP PARALLEL PRIVATE(L,I,K,T1,T2)

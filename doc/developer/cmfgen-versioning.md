@@ -1,7 +1,7 @@
 # CMFGEN dated patch revisions
 
 The maintained cumulative patch stream identifies itself as
-`CMFGEN_VIEWER_PATCH 2026-12-07.1`. The date is the source release date; the final
+`CMFGEN_VIEWER_PATCH 2026-12-18.1`. The date is the source release date; the final
 number distinguishes releases made on the same day. It is not a compilation
 timestamp. Every later revision must contain all earlier fixes in this stream.
 A newer upstream CMFGEN date alone does not imply any local repairs.
@@ -53,6 +53,22 @@ and emissivity derivatives and matching innermost-depth opacity evaluation in
 the main and LTE implementations. See the [Jacobian validation](cmfgen-hminus-freefree-jacobian.md).
 This consistency repair does not introduce a new automatic remedy or change
 existing remedy revision requirements.
+
+Revision `2026-12-18.1` adds group 39. In `BA_UPDATE_V7` the continuum
+term of the weak-derivative screening threshold (`RJ_SUM`, used with
+`dJ_CHK_FAC`) is now counted once per frequency. Previously the first
+frequency assigned it and the two following variation loops both added
+it again for every later frequency. This changes which small continuum
+derivatives are kept in the default Jacobian. It adds no automatic remedy.
+
+The unreleased working sets `2026-12-12.1` to `2026-12-13.9` also held
+groups 36–38 and 40–45: experimental full-step safeguards and constrained
+solvers, disabled unless `CMFGEN_SECANT_GUARD` was set. They are not part
+of this stream, and `2026-12-18.1` does not contain them. Their code is
+kept for review as the separate overlay
+[`cmfgen-secant-guard-experimental.patch`](patches/cmfgen-secant-guard-experimental.patch).
+It applies on top of `2026-12-18.1` and leaves the revision tag unchanged.
+Use it only in a scratch source tree.
 
 New remedies can specify a later minimum explicitly:
 

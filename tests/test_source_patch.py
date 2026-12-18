@@ -251,6 +251,36 @@ def test_malformed_manifest_paths_are_refused(tmp_path):
         patcher.Bundle.load(manifest)
 
 
+def test_continuum_screen_counts_each_frequency_once(tmp_path):
+    """Apply the distributed hunk to the two continuum accumulation loops."""
+    bundle = patcher.Bundle.load(patcher.DEFAULT_MANIFEST)
+    name = 'new_main/subs/ba_update_v7.f'
+    path = tmp_path/name
+    path.parent.mkdir(parents=True)
+    update = '\t    RJ_SUM(L)=RJ_SUM(L)+T2*RJ(L)\n'
+    loop = (
+        '\t  DO L=DST,DEND\n'
+        '\t    DO K=1,NUM_BNDS\n'
+        '\t      DO I=1,NT\n'
+        '\t        VJ_P(I,K,L)=VJ_P(I,K,L)+T2*VJ(I,K,L)\n'
+        '\t      END DO\n'
+        '\t    END DO\n'
+        + update +
+        '\t  END DO\n'
+        '!$OMP END PARALLEL DO\n'
+        "\t  CALL TUNE(ITWO,'BA_UP_VJ')\n"
+        '!\n'
+        "\t  CALL TUNE(IONE,'BA_UP_VT')\n"
+        '!$OMP PARALLEL PRIVATE(L,I,K,T1,T2)\n'
+    )
+    first = '\t    RJ_SUM(L)=T2*RJ(L)\n' + update
+    path.write_text(first + loop)
+    bundle.apply_file(tmp_path, name)
+    assert path.read_text() == first + loop.replace(update, '')
+    bundle.apply_file(tmp_path, name, reverse=True)
+    assert path.read_text() == first + loop
+
+
 def test_revert_to_earlier_patch_set_then_update_forward(tmp_path, tree):
     first, old = release(tmp_path/'first', {'new_main/a.f': b'      A=2\n',
                          'new_main/obsolete.f': b'      OLD_FIX=1\n'}, '2026-10-31.1')
