@@ -10,7 +10,7 @@ stage's total time; a single run reports its completion only once.
 
 ## Launching from the viewer
 
-In read-write mode, choose **Model runner** in the shared model toolbar, beside the workflow links. Select a stage preset or enter a custom ordered sequence, optionally set additional main iterations, threads, timeout, memory limit, or fresh startup, then **Preview run**. Review the findings and choose **Launch reviewed run**. Changed inputs or configuration require a new preview. For sequences, only the first stage is fully checked initially; later stages are preflighted against the outputs just produced.
+In read-write mode, choose **Model runner** in the shared model toolbar, beside the workflow links. Select a stage preset or enter a custom ordered sequence, optionally set additional main iterations, threads, timeout, memory limit, or fresh startup, then **Preview run**. Review the findings and choose **Launch reviewed run**. Changed inputs or configuration require a new preview. For sequences, only the first stage is fully checked initially; later stages are preflighted against the outputs just produced. Models linked into the model root through symlinked directories (for example `old/` pointing to another model tree) can be run like any other; each job records the path used to reach its model and is listed only while that path still leads to it.
 
 The launch opens a persistent job page with current stage/progress, logs, final results, and a **Stop run** action. Running jobs also appear in the Tasks menu. Closing the browser or restarting the viewer leaves the detached runner and its native child active. The viewer recovers saved jobs after restart without relying on its former in-memory task store or process handles.
 

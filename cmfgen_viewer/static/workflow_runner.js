@@ -12,7 +12,14 @@
   };
   const json = async (url, init = {}) => {
     const response = await fetch(url, {cache: "no-store", ...init});
-    const data = await response.json();
+    let data;
+    try {
+      data = await response.json();
+    } catch (_error) {
+      // Error pages are HTML; report the status rather than a JSON parser message.
+      throw Error(response.ok ? "The runner returned an unreadable response."
+        : `The runner is unavailable (HTTP ${response.status}).`);
+    }
     if (!response.ok) throw Error(data.error || "The runner is unavailable. Try again after the viewer reconnects.");
     return data;
   };

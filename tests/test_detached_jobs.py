@@ -269,3 +269,32 @@ Path('OBSFRAME').write_text('Continuum Frequencies (2)\\n1 2\\nObserved intensit
     finally:
         if snapshot_job(model.parent, job_id)['active']:
             cancel_job(model.parent, job_id)
+
+
+def test_model_linked_through_symlinked_directory_runs_as_job(workspace, monkeypatch, tmp_path):
+    model, make_plan = workspace
+    plan = make_plan(stage='main')
+    base = tmp_path / 'tree'
+    base.mkdir()
+    (base / 'old').symlink_to(model.parent, target_is_directory=True)
+    app = create_app(basepath=str(base), read_write_enabled=True)
+    client = app.test_client()
+    monkeypatch.setattr('cmfgen_viewer.web.runner_job_views.runner_plan', lambda *args: plan)
+    url = '/model-actions/run/old/model?format=json'
+    assert client.get(url).json == {'jobs': []}
+    page = client.get('/model-actions/main-computation/old/model').get_data(as_text=True)
+    token = re.search(r'name="start_token" value="([^"]+)"', page)[1]
+    response = client.post(url, data={'action': 'start', 'stage_sequence': 'main', 'start_token': token})
+    assert response.status_code == 200, response.json
+    job_id = response.json['job_id']
+    job = wait_for(base, job_id, lambda job: not job['active'])
+    assert job['model'] == str(model.resolve()) and job['model_relpath'] == 'old/model'
+    assert client.get(url).json['jobs'][0]['job_id'] == job_id
+    assert client.get(f'/runner-jobs/{job_id}').status_code == 200
+    # A record whose path no longer leads to its model is not trusted.
+    request = detached_jobs.job_directory(base, job_id) / 'request.json'
+    detached_jobs.write_json(request, {**json.loads(request.read_text()), 'model_relpath': 'model'})
+    with pytest.raises(RunnerError):
+        snapshot_job(base, job_id)
+    with pytest.raises(RunnerError, match='outside the configured model tree'):
+        launch_job(base, model, {'stages': ['main']}, lambda: plan, fingerprint(plan))

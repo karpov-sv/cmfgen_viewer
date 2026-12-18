@@ -15,6 +15,7 @@ from ..runner.detached_jobs import (
     cancel_job,
     fingerprint,
     launch_job,
+    require_reachable_model,
     list_jobs,
     snapshot_job,
     job_directory,
@@ -46,15 +47,24 @@ def require_write():
 
 
 def model_path(config, source_path):
+    """Return the model workspace root and its path below the base.
+
+    The path is kept as the user reached it, so models linked into the tree
+    through symlinked directories work like the rest of the viewer.
+    """
     try:
-        model = resolve_path(config["basepath"], source_path)
-        if not is_model_directory(model):
+        lexical = resolve_path(config["basepath"], source_path)
+        if not is_model_directory(lexical):
             abort(404)
-        model = model_workspace_root(model)
-        if not model.is_relative_to(Path(config["basepath"]).resolve()):
-            abort(404)
-        return model
-    except (FileNotFoundError, NotADirectoryError):
+        model = model_workspace_root(lexical)
+        base = Path(config["basepath"]).expanduser().resolve()
+        # Climb lte/ and obs/ in the URL path as model_workspace_root does.
+        while lexical != base and (lexical.parent / "VADAT").is_file() and (lexical.parent / "MODEL_SPEC").is_file():
+            lexical = lexical.parent
+        relpath = lexical.relative_to(base).as_posix()
+        require_reachable_model(base, relpath, model)
+        return model, relpath
+    except (FileNotFoundError, NotADirectoryError, ValueError, RunnerError):
         abort(404)
 
 
@@ -129,7 +139,7 @@ def runner_plan(config, model, options):
 @bp.route("/model-actions/run/<path:source_path>", methods=["GET", "POST"])
 def model_runner_launch(source_path):
     config = require_write()
-    model = model_path(config, source_path)
+    model, relpath = model_path(config, source_path)
     defaults = ["main"]
     suggested = request.args.get("stages", "main").split(",")
     if all(stage in STAGE_CHOICES for stage in suggested):
@@ -144,7 +154,7 @@ def model_runner_launch(source_path):
             signed = signer().loads(request.form.get("start_token", ""), max_age=86400)
             if not isinstance(signed.get("start_model"), str) or not isinstance(signed.get("start_stage"), str):
                 raise RunnerError("Invalid run confirmation")
-            if model_path(config, signed["start_model"]) != model:
+            if model_path(config, signed["start_model"])[0] != model:
                 raise RunnerError("Run confirmation belongs to another model")
             options = parse_options(request.form, defaults)
             if options["stages"] != signed["start_stage"].split(",") or signed["start_stage"] not in {"main", "main,flux", "flux", "lte", "hydro"}:
@@ -155,7 +165,7 @@ def model_runner_launch(source_path):
             if not plan["ready"]:
                 raise RunnerError("; ".join(plan["errors"]) or "Stage preflight is blocked")
             job_id = launch_job(config["basepath"], model, options,
-                lambda: runner_plan(config, model, options), fingerprint(plan))
+                lambda: runner_plan(config, model, options), fingerprint(plan), model_relpath=relpath)
             current_app.extensions["cmfgen_changes"].notify()
             return jsonify(job_id=job_id, status_url=url_for("viewer.runner_job", job_id=job_id, format="json"))
         if request.method == "POST" and request.form.get("action") == "launch":
@@ -164,7 +174,7 @@ def model_runner_launch(source_path):
                 abort(400)
             options = reviewed["options"]
             job_id = launch_job(config["basepath"], model, options,
-                lambda: runner_plan(config, model, options), reviewed["fingerprint"])
+                lambda: runner_plan(config, model, options), reviewed["fingerprint"], model_relpath=relpath)
             current_app.extensions["cmfgen_changes"].notify()
             if inline:
                 return jsonify(job_id=job_id, status_url=url_for("viewer.runner_job", job_id=job_id, format="json"))

@@ -20,7 +20,7 @@ const snapshot = (active, status = active ? 'running' : 'succeeded') => ({
   created_label: 'today', stage_label: 'LTE', sequence_label: 'LTE', progress_label: 'progress',
 });
 
-function setup({initialJobs = [], initialActive = true, compact = false, delayHistory = false, stage = 'lte'} = {}) {
+function setup({initialJobs = [], initialActive = true, compact = false, delayHistory = false, stage = 'lte', historyStatus = 200} = {}) {
   let active = initialActive, unavailable = false, count = 0;
   let releaseHistory;
   const historyReady = new Promise(resolve => {releaseHistory = resolve;});
@@ -51,6 +51,9 @@ function setup({initialJobs = [], initialActive = true, compact = false, delayHi
     clearTimeout: id => timers.delete(id),
     fetch: async (url, options) => {
       requests.push({url, method: options.method || 'GET', body:options.body});
+      if (url === '/run' && historyStatus !== 200) return {ok:false, status:historyStatus, json:async () => {
+        throw new SyntaxError('The string did not match the expected pattern.');
+      }};
       if (url === '/run') return {ok:true, json:async () => {
         if (options.method === 'POST') return {job_id:'job', status_url:'/runner-jobs/job?format=json'};
         if (delayHistory) await historyReady;
@@ -143,5 +146,10 @@ function setup({initialJobs = [], initialActive = true, compact = false, delayHi
   combined.active = false;
   await combined.tick();
   assert.ok(!combined.parts.run.disabled && !combined.combined.disabled);
+  const missing = setup({historyStatus:404});
+  await settle();
+  assert.equal(missing.parts.error.textContent, 'The runner is unavailable (HTTP 404).',
+    'An HTML error page must not surface as a JSON parser message');
+  assert.ok(!missing.parts.error.classes.has('d-none'));
   console.log('Workflow runner completion checks passed.');
 })().catch(error => {console.error(error); process.exitCode = 1;});

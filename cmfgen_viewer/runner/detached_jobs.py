@@ -19,6 +19,7 @@ from ..core.workflow_permissions import make_readable, mkdir_readable, open_read
 from ..model.activity import model_mutation_guard, RUN_LOCK_NAME, fcntl, validate_lock_inode
 from ..core.errors import RunnerError
 from ..core.locations import CHECKOUT_ROOT
+from ..core.paths import resolve_path
 
 JOB_DIR = ".cmfgen-runner-jobs"
 ACTIVE = {"starting", "running", "stopping", "unknown", "orphaned", "finishing"}
@@ -108,12 +109,25 @@ def _worker_process(directory, identity):
         raise RunnerError("Runner process visibility is unavailable") from exc
 
 
+def require_reachable_model(base, model_relpath, model):
+    """Require that the model path below the base leads to the model.
+
+    Like the file browser, this follows symlinked directories listed under
+    the base, so models kept elsewhere and linked into the tree are allowed.
+    """
+    try:
+        reached = resolve_path(str(base), model_relpath).resolve()
+    except (OSError, TypeError, ValueError):
+        reached = None
+    if reached != Path(model):
+        raise RunnerError("Model is outside the configured model tree")
+
+
 def snapshot_job(base, job_id, *, include_result=True):
     directory = job_directory(base, job_id)
     request = read_json(directory / "request.json")
     model = Path(request["model"])
-    if not model.is_relative_to(Path(base).resolve()):
-        raise RunnerError("Job model is outside the configured model tree")
+    require_reachable_model(base, request.get("model_relpath"), model)
     state = read_json(directory / "state.json") if (directory / "state.json").exists() else {"status": "starting"}
     identity = read_json(directory / "process.json") if (directory / "process.json").exists() else None
     status = state["status"]
@@ -180,13 +194,21 @@ def list_jobs(base, *, active_only=False):
     return sorted(jobs, key=lambda item: item["created_epoch"], reverse=True)
 
 
-def launch_job(base, model, options, build_plan, expected_fingerprint):
-    """Recheck a reviewed plan, reserve the model, and hand execution to a worker."""
+def launch_job(base, model, options, build_plan, expected_fingerprint, *, model_relpath=None):
+    """Recheck a reviewed plan, reserve the model, and hand execution to a worker.
+
+    ``model_relpath`` is the model's path below the base as the user reached
+    it, possibly through a symlinked directory; it defaults to the model's
+    real path, which must then lie inside the base.
+    """
     if fcntl is None:
         raise RunnerError("Detached jobs require POSIX model locking")
     base, model = Path(base).resolve(), Path(model).resolve()
-    if not model.is_relative_to(base):
-        raise RunnerError("Model is outside the configured model tree")
+    if model_relpath is None:
+        if not model.is_relative_to(base):
+            raise RunnerError("Model is outside the configured model tree")
+        model_relpath = model.relative_to(base).as_posix()
+    require_reachable_model(base, model_relpath, model)
     child = None
     with model_mutation_guard(model, RunnerError):
         plan = build_plan()
@@ -211,7 +233,7 @@ def launch_job(base, model, options, build_plan, expected_fingerprint):
             job_id = uuid.uuid4().hex
             directory = root / job_id
             mkdir_readable(directory)
-            write_json(directory / "request.json", {"model": str(model), "model_relpath": model.relative_to(base).as_posix(),
+            write_json(directory / "request.json", {"model": str(model), "model_relpath": model_relpath,
                 "stages": options["stages"], "options": options,
                 "stop_after_iteration_supported": "main" in options["stages"],
                 "created_epoch": time.time(), "created_at": datetime.now(timezone.utc).isoformat()})
