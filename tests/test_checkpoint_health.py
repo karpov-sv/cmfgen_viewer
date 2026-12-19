@@ -148,3 +148,34 @@ def test_conservation_counts_negative_hydrogen_and_refuses_unknown_stage_zero(tm
     model.write_text(model.read_text().replace('H0 ', 'He0 '))
     with pytest.raises(ValueError, match='stage-zero'):
         checkpoint_physics(tmp_path)
+
+
+# The fixture checkpoint grid: R = [3, 2] (RSTAR 2, RMAX 1.5 R*), V(ND) = 20.
+@pytest.mark.parametrize(('controls', 'ignored'), [
+    ('3 [VEL_LAW]\n2 [RSTAR]\n1.5 [RMAX]\n20 [VCORE]\n', None),
+    ('3 [VEL_LAW]\n2 [RSTAR]\n1.5 [RMAX]\n0.02 [VCORE]\n', ['[VCORE]']),
+    ('6 [VEL_LAW]\n2.5 [RSTAR]\n3 [RMAX]\n20 [VCORE]\n', ['[RSTAR]', '[RMAX]']),
+    ('7 [VEL_LAW]\n2 [RSTAR]\n1.5 [RMAX]\n0.02 [VCORE]\n', None),
+    ('3 [VEL_LAW]\nT [DO_HYDRO]\n2 [RSTAR]\n1.5 [RMAX]\n0.02 [VCORE]\n', None),
+])
+def test_velocity_law_controls_ignored_by_continuation_are_reported(tmp_path, controls, ignored):
+    from cmfgen_viewer.model.checkpoint_state import checkpoint_grid_issue
+    from cmfgen_viewer.model.preflight import inspect_model_preflight
+    write_checkpoint(tmp_path)
+    (tmp_path / 'VADAT').write_text(controls)
+    message = checkpoint_grid_issue(tmp_path)
+    codes = [issue['code'] for issue in inspect_model_preflight(tmp_path)['issues']]
+    if ignored is None:
+        assert message is None and 'checkpoint-grid-ignored' not in codes
+    else:
+        assert {key for key in ('[RSTAR]', '[RMAX]', '[VCORE]') if key in message} == set(ignored)
+        assert 'fresh start' in message
+        assert codes.count('checkpoint-grid-ignored') == 1
+
+
+def test_checkpoint_grid_is_not_compared_without_a_checkpoint(tmp_path):
+    from cmfgen_viewer.model.checkpoint_state import checkpoint_grid_issue
+    write_checkpoint(tmp_path)
+    (tmp_path / 'VADAT').write_text('3 [VEL_LAW]\n0.02 [VCORE]\n')
+    (tmp_path / 'POINT1').unlink()
+    assert checkpoint_grid_issue(tmp_path) is None

@@ -22,7 +22,7 @@ from ...model.initialization import lte_initialization_controls
 from ...model.pop_initialization import POP_MARKER, pop_source_evidence
 from ...core.errors import RunnerError
 from .decisions import Decision, Declined, Policy, RecoveryStep
-from .stall import correction_progress, fresh_matrix_decision, stall_decision
+from .stall import correction_progress, fresh_matrix_decision, no_progress, stale_restart_matrix, stall_decision
 from .recovery import guard_imported_temperature_remedy, ng_cadence, population_bootstrap, population_guard, ray_refinement, startup_hydro_evidence, temperature_coupling
 from .performance import ba_reuse_trial, relaxation_release
 from .ng import bounded_ng_trial, global_ng_trial
@@ -371,9 +371,11 @@ POLICIES = (
     Policy('local_relaxation', 3, 'success', 'Measured localized temperature oscillation damping', _oscillation, 2),
     Policy('relaxation_release', 2, 'success', 'Gradually release automatic damping through guarded trials', relaxation_release, 3),
     Policy('ba_reuse_trial', 4, 'success', 'Guarded one-iteration BA reuse after healthy progress or a deep thermal slow tail', ba_reuse_trial, 1),
+    Policy('stale_restart_matrix', 1, 'success', 'Recompute BA at batch restarts when the reused matrix repeatedly makes the largest correction far from convergence', stale_restart_matrix, 1),
     Policy('stalled_transfer_refinement', 5, 'success', 'Guarded formal and moment refinement for a small fresh-matrix stall', stalled_transfer_refinement, 1),
     Policy('stalled_corrections', 4, 'success', 'Fresh-matrix test for a stalled correction sequence', stall_decision, 1),
     Policy('fixed_temperature', 4, 'success', 'Detect absence of temperature-varying full steps', _fixed),
+    Policy('no_progress', 1, 'success', 'Stop for review when large corrections show no trend over eight batches', no_progress),
 )
 
 

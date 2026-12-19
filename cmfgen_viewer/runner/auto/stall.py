@@ -3,9 +3,11 @@ from __future__ import annotations
 
 from dataclasses import replace
 import math
+import statistics
 
 from .decisions import Decision
 from .diagnostics import (
+    control_value,
     is_full_solve,
     number,
     recent_accepted_batches,
@@ -125,3 +127,98 @@ def stall_decision(ctx, *, repeating_fallback=False):
                        evidence=evidence)
     return Decision('stop', 'Corrections stalled despite fresh matrices; no supported automatic adjustment',
                     evidence=evidence)
+
+
+def _largest_change(record):
+    """Largest printed population change of one iteration, or None."""
+    values = [record.get(key) for key in ('maximum_increase_percent', 'maximum_decrease_percent')]
+    if not all(isinstance(v, (int, float)) and math.isfinite(v) for v in values):
+        return None
+    return max(abs(v) for v in values)
+
+
+_STALE_RESTART_BATCHES = 3
+_STALE_RESTART_RATIO = 2.0
+
+
+def stale_restart_matrix(ctx):
+    """Recompute BA at batch restarts when the reused matrix makes the worst step.
+
+    With COMP_BA=F every native launch reuses the saved BAMAT for its first
+    iteration ("BA matrix **NOT** computed"), whatever the current changes.
+    Within a run CMFGEN reuses BA only once changes are below FIX_BA. Batched
+    automatic runs restart every few iterations, so far from convergence each
+    restart linearizes with a matrix from before the latest Lambda or full
+    step. When that first step is repeatedly the batch's largest change, and
+    well above the freshly computed full steps of the same batch, restarts
+    should recompute BA as an uninterrupted native run would.
+
+    Fresh linearizations are compared whether or not CMFGEN held T fixed:
+    after a large step SOLVE_FOR_POPS fixes T over the offending depths for
+    the rest of the run, so the restart may be the batch's only T-varying step.
+    """
+    if control_value(ctx.model, 'VADAT', 'COMP_BA', 'F').upper().strip('.') not in {'F', 'FALSE'}:
+        return None
+    threshold = number(ctx.model, 'VADAT', 'FIX_BA', 15.0)
+    batches = recent_accepted_batches(ctx.evidence, ctx.history, limit=_STALE_RESTART_BATCHES)
+    if len(batches) != _STALE_RESTART_BATCHES:
+        return None
+    observations = []
+    for batch in batches:
+        records = batch['records']
+        first = records[0]
+        if first.get('ba_computed') is not False or first.get('lambda_iteration'):
+            return None
+        fresh = [_largest_change(r) for r in records[1:]
+                 if r.get('ba_computed') is True and not r.get('lambda_iteration')]
+        changes = [_largest_change(r) for r in records]
+        restart = changes[0]
+        if restart is None or not fresh or None in fresh or None in changes:
+            return None
+        if (restart < max(changes) or max(fresh) < threshold or
+                restart < _STALE_RESTART_RATIO * max(fresh)):
+            return None
+        observations.append({'restart_iteration': first['global_iteration'],
+                             'restart_change_percent': restart,
+                             'largest_fresh_full_change_percent': max(fresh)})
+    return Decision('action', 'Each batch restart reuses a stale BA matrix (COMP_BA=F) and makes the '
+                    'largest correction far from convergence; recompute BA at restarts',
+                    action='restart_matrix', changes={'VADAT': {'COMP_BA': 'T'}},
+                    evidence={'stale_restarts': observations, 'fix_ba_percent': threshold})
+
+
+_PROGRESS_BATCHES = 8
+_PROGRESS_FACTOR = 0.5
+_PROGRESS_FLOOR_PERCENT = 100.0
+
+
+def no_progress(ctx):
+    """Stop for review when large corrections show no trend over many batches.
+
+    The stall checks need unbroken runs of full solves, so they never apply
+    while CMFGEN alternates full and Lambda iterations (LAM_VAL/NUM_LAM).
+    Each batch is summarised by the median of its iterations' largest
+    changes, which mixes those phases evenly and ignores single spikes.
+    Over the batches since the last intervention, progress means the best
+    median of the later half is at most half the best of the earlier half.
+    Small corrections are left to the stall and convergence policies.
+    """
+    batches = recent_accepted_batches(ctx.evidence, ctx.history, limit=_PROGRESS_BATCHES)
+    if len(batches) != _PROGRESS_BATCHES:
+        return None
+    medians = []
+    for batch in batches:
+        changes = [_largest_change(r) for r in batch['records']]
+        if not changes or None in changes:
+            return None
+        medians.append(statistics.median(changes))
+    half = _PROGRESS_BATCHES // 2
+    earlier, later = min(medians[:half]), min(medians[half:])
+    if later < _PROGRESS_FLOOR_PERCENT or later <= _PROGRESS_FACTOR * earlier:
+        return None
+    iterations = sum(len(batch['records']) for batch in batches)
+    return Decision('stop', f'No progress in {iterations} iterations: the median largest correction per batch '
+                    f'stayed above {_PROGRESS_FLOOR_PERCENT:g}% (best {earlier:.4g}% before, {later:.4g}% after); '
+                    'review the iteration controls and the model',
+                    evidence={'batch_median_changes_percent': medians,
+                              'checkpoints': [batch['checkpoint'] for batch in batches]})

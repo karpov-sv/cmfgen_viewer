@@ -117,3 +117,33 @@ def test_nonfinite_detection_ignores_old_invocations_and_incidental_tokens(tmp_p
     text += "Model started on: today\nThe value of DTDR is : 1.0D-6\n"
     text += "Reading NaN_input.dat; uncomputed radiation fields can contain NaN\n"
     assert analyze_main_diagnostics(tmp_path, {"OUTGEN": text}, completed=True) == []
+
+
+FALLBACK = (
+    " ****************************************\n"
+    " ******WARNING in CMFGEN*****************\n"
+    " Solution method inconsistent with NUM_BNDS\n"
+    " METH_SOL=TRIDIANUM_BNDS=           1\n"
+    " Using diagnoal solution\n"
+)
+FLUX_25 = " Some normalized luminosities are out by 25%\n You should check OBSFLUX\n"
+
+
+@pytest.mark.parametrize(("current", "advice"), [("1", "use 3 [NUM_BNDS]"), ("3", "now sets NUM_BNDS=3")])
+def test_diagonal_solution_fallback_is_reported_with_the_logged_band_count(tmp_path, current, advice):
+    (tmp_path / "VADAT").write_text("TRIDIAG [SOL_METH]\nT [IT_ON_T]\n")
+    (tmp_path / "MODEL_SPEC").write_text(f"{current} [NUM_BNDS]\n")
+    findings = analyze_main_diagnostics(tmp_path, {"OUTGEN": FALLBACK + FLUX_25}, completed=True)
+    fallback = next(f for f in findings if f["code"] == "diagonal_solution_fallback")
+    assert fallback["severity"] == "warning"
+    assert fallback["controls"] == {"SOL_METH": "TRIDIA", "NUM_BNDS": "1"}
+    assert "Using diagnoal solution" in fallback["evidence"]
+    flux = next(f for f in findings if f["code"] == "inner_flux_accuracy_warning")
+    assert advice in flux["suggestions"][1]
+
+
+def test_flux_advice_omits_band_count_without_a_fallback(tmp_path):
+    (tmp_path / "VADAT").write_text("T [IT_ON_T]\n")
+    findings = analyze_main_diagnostics(tmp_path, {"OUTGEN": FLUX_25}, completed=True)
+    assert [f["code"] for f in findings] == ["inner_flux_accuracy_warning"]
+    assert not any("NUM_BNDS" in s for s in findings[0]["suggestions"])

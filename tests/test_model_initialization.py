@@ -276,3 +276,52 @@ def test_macos_report_requires_matching_pid_and_recent_timestamp(tmp_path):
     assert not macos_crash_evidence(123, "/native/cmfgen_dev.exe", report_dir=tmp_path, since=path.stat().st_mtime + 1)
     (tmp_path / "cmfgen_dev.exe-bad.ips").write_text("invalid")
     assert "scale_pops_" in macos_crash_evidence(123, "/native/cmfgen_dev.exe", report_dir=tmp_path)
+
+
+# MN30_model1002: the *_IN files came from a structure ending at V=0.4 km/s;
+# the new VADAT ends at VCORE=0.02 km/s with the same mass-loss rate.
+DEEP_VADAT = ('970.42121 [RSTAR]\n3 [VEL_LAW]\n{vcore} [VCORE]\n4.5E-05 [MDOT]\n1.8D0 [HYD/X]\n1.0D+00 [HE/X]\n'
+              '{it_on_t} [IT_ON_T]\n{hydro} [DO_HYDRO]\n')
+
+
+def write_dc_source(path):
+    path.write_text(
+        '\n 24-FEB-2004                           !Format date\n\n'
+        ' 9.7042121000E+02     1.3000E+06       2       2\n\n'
+        ' 1.9408424200E+06   3.9400693E+03   4.4521888E+03   4.5695207E-01   4.8662736E-07   2.7986502E+02   1.0025955E+00     1 \n'
+        '    8.1920437E-05   5.9878841E-05\n\n'
+        ' 9.7042121000E+02   1.1117438E+13   1.7422320E+13   2.5578027E+00   5.9327559E-06   4.0000000E-01   9.9442294E-01     2 \n'
+        '    1.0000000E+00   1.0000000E+00\n')
+
+
+@pytest.mark.parametrize(('vadat', 'source', 'warns'), [
+    ({}, 'HI_IN', True),
+    ({}, 'He2_IN', True),                      # hydrogen-free models fall back to helium
+    ({'vcore': '0.4'}, 'HI_IN', False),        # same inner boundary as the source
+    ({'it_on_t': 'T'}, 'HI_IN', False),        # CMFGEN iterates the initial temperature
+    ({'hydro': 'T'}, 'HI_IN', False),          # hydrostatic revision sets the structure
+    ({'law': '7'}, 'HI_IN', False),            # RVSIG_COL structures are not checked
+    ({}, None, False),                         # no recognizable source model
+])
+def test_deep_fresh_start_is_reported_without_initial_temperature_iteration(tmp_path, vadat, source, warns):
+    from cmfgen_viewer.model.initialization import deep_fresh_start_issue
+    text = DEEP_VADAT.format(vcore=vadat.get('vcore', '0.02'), it_on_t=vadat.get('it_on_t', 'F'),
+                             hydro=vadat.get('hydro', 'F'))
+    if 'law' in vadat:
+        text = text.replace('3 [VEL_LAW]', vadat['law'] + ' [VEL_LAW]')
+    (tmp_path / 'VADAT').write_text(text)
+    if source:
+        write_dc_source(tmp_path / source)
+    message = deep_fresh_start_issue(tmp_path)
+    if warns:
+        assert message.startswith('Fresh start extends about 27x deeper')
+        assert '4.7e+14 cm^-3' in message and '1.7e+13 cm^-3' in message and 'T [IT_ON_T]' in message
+    else:
+        assert message is None
+
+
+def test_deep_fresh_start_ignores_unparseable_sources(tmp_path):
+    from cmfgen_viewer.model.initialization import deep_fresh_start_issue
+    (tmp_path / 'VADAT').write_text(DEEP_VADAT.format(vcore='0.02', it_on_t='F', hydro='F'))
+    (tmp_path / 'HI_IN').write_text('not a departure-coefficient file\n')
+    assert deep_fresh_start_issue(tmp_path) is None

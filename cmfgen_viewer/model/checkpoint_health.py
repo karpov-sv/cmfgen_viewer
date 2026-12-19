@@ -96,6 +96,9 @@ def inspect_checkpoint_health(model, pointer):
         geometry = list(read_words(stream, start if pointer['writes_rvsig'] else 0, 3 * nd, byte_order))
         if not _geometry(geometry, nd):
             return {**result, 'status': 'failed', 'problem': 'Invalid selected checkpoint radius/velocity/gradient vectors'}
+        # CMFGEN continues with this grid whatever VADAT now says.
+        result['grid'] = {'outer_radius': geometry[0], 'inner_radius': geometry[nd - 1],
+                          'inner_velocity': geometry[2 * nd - 1]}
         nonfinite = invalid_t = invalid_ed = 0
         first_invalid = None
         for index, value in enumerate(read_words(stream, population_start, nd * nt, byte_order)):

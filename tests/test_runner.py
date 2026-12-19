@@ -1001,3 +1001,37 @@ def test_cli_and_workflow_count_completed_main_iterations(tmp_path, started, fin
     assert cli == {"phase": "iterations", "current": completed, "total": 5}
     assert ui["completed"] == completed
     assert ui["percent"] == completed * 20.0
+
+
+@pytest.mark.parametrize("fresh_start", [False, True])
+def test_continuation_warns_that_velocity_law_edits_are_ignored(workspace, fresh_start):
+    from test_checkpoint_health import checkpoint_bytes
+    model, make_plan = workspace
+    (model / "VADAT").write_text("3 [VEL_LAW]\n2 [RSTAR]\n1.5 [RMAX]\n0.02 [VCORE]\nF [DO_HYDRO]\n")
+    (model / "MODEL").write_text("2 !Number of depth points\n3 !Total number of variables\n\f")
+    (model / "POINT1").write_text("28-Feb-2004 !Format date\n2 2 1 -1000 T\n")
+    (model / "SCRTEMP").write_bytes(checkpoint_bytes())
+    plan = make_plan(stage="main", fresh_start=fresh_start)
+    warned = [w for w in plan["warnings"] if "[VCORE] = 0.02 (checkpoint grid: 20)" in w]
+    assert len(warned) == (0 if fresh_start else 1)
+
+
+@pytest.mark.parametrize(("checkpoint", "fresh_start", "warned"), [
+    (False, False, True),   # no checkpoint: CMFGEN starts fresh from *_IN
+    (True, False, False),   # continuation keeps the checkpoint structure and temperatures
+    (True, True, True),     # explicit fresh start with a checkpoint present
+])
+def test_fresh_start_deeper_than_source_model_is_warned(workspace, checkpoint, fresh_start, warned):
+    from test_checkpoint_health import checkpoint_bytes
+    from test_model_initialization import DEEP_VADAT, write_dc_source
+    model, make_plan = workspace
+    (model / "VADAT").write_text(DEEP_VADAT.format(vcore="0.02", it_on_t="F", hydro="F"))
+    write_dc_source(model / "HI_IN")
+    if checkpoint:
+        (model / "MODEL").write_text("2 !Number of depth points\n3 !Total number of variables\n\f")
+        (model / "POINT1").write_text("28-Feb-2004 !Format date\n2 2 1 -1000 T\n")
+        (model / "SCRTEMP").write_bytes(checkpoint_bytes())
+    plan = make_plan(stage="main", fresh_start=fresh_start)
+    assert plan["restart"]["mode"] == ("continuation" if checkpoint and not fresh_start else "fresh")
+    deep = [w for w in plan["warnings"] if w.startswith("Fresh start extends about 27x deeper")]
+    assert len(deep) == (1 if warned else 0)

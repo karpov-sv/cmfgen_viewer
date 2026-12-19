@@ -382,3 +382,25 @@ def test_rvsig_accepts_native_revision_header_with_trailing_backtick(tmp_path):
     path.write_text(path.read_text().replace('!Number of depth points','!Number of depth points`'))
     report=inspect_model_preflight(model)
     assert report['counts']=={'error':0,'warning':0,'info':0}
+
+
+@pytest.mark.parametrize(("method", "bands", "warned"), [
+    ("TRIDIAG", "1", True),    # CMFGEN reads TRIDIA and falls back to DIAG
+    ("MIN", "1", True),
+    ("TRIDIAG", "3", False),
+    ("DIAG", "1", False),      # an explicit diagonal solution
+    ("diag", "1", False),
+])
+def test_banded_solution_method_with_one_band_is_warned(tmp_path: Path, method, bands, warned) -> None:
+    model = _write_valid_model(tmp_path)
+    with (model / "VADAT").open("a", encoding="utf-8") as stream:
+        stream.write(f"{method} [SOL_METH]\n")
+    (model / "MODEL_SPEC").write_text(f"2 [ND]\n1 [NC]\n3 [NP]\n{bands} [NUM_BNDS]\n", encoding="utf-8")
+
+    report = inspect_model_preflight(model)
+
+    issues = [issue for issue in report["issues"] if issue["code"] == "diagonal-solution-fallback"]
+    assert len(issues) == (1 if warned else 0)
+    if warned:
+        assert issues[0]["severity"] == "warning" and issues[0]["file"] == "MODEL_SPEC" and issues[0]["line"] == 4
+        assert "3 [NUM_BNDS]" in issues[0]["message"] and report["blocking"] is False

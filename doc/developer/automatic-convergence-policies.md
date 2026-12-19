@@ -20,7 +20,7 @@ after investigation, the validated remedy becomes another registered policy.
 - `runner/auto/decisions.py`: the shared vocabulary of rules and remedies (`Context`, `Decision`,
   `RecoveryStep`, `Policy`, `Declined` and the trial exceptions). Remedy modules import it from
   here, never from `policies.py`, which imports every remedy.
-- `runner/auto/stall.py`: stalled-correction detection and the fresh-matrix decision.
+- `runner/auto/stall.py`: stalled-correction detection, the fresh-matrix decision, recomputing BA at batch restarts (`stale_restart_matrix`) and the no-progress stop far from convergence (`no_progress`).
 - `runner/auto/trial_evidence.py`: measurements shared by the performance and Ng trials.
 - `runner/auto/rollback.py`: rolling full recovery snapshots and their restoration.
 - `runner/auto/controller.py`: shared execution engine, locks, budgets, rollback,

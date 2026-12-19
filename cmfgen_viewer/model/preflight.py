@@ -699,6 +699,19 @@ def inspect_model_preflight(model_dir: Path) -> dict[str, object]:
         issues.append(_issue('error', 'structure-update-required',
             structure['message'] + ' Use Edit Parameters → Update structure before running.',
             file='RVSIG_COL', available=(model_dir / 'RVSIG_COL').is_file()))
+    from .checkpoint_state import checkpoint_grid_issue, inspect_restart
+    grid_message = checkpoint_grid_issue(model_dir)
+    if grid_message:
+        issues.append(_issue('warning', 'checkpoint-grid-ignored', grid_message, file='VADAT'))
+    from .initialization import deep_fresh_start_issue
+    deep_message = deep_fresh_start_issue(model_dir)
+    if deep_message:
+        try:
+            fresh = inspect_restart(model_dir)['mode'] != 'continuation'
+        except (OSError, ValueError, UnicodeError, KeyError):
+            fresh = True
+        if fresh:
+            issues.append(_issue('warning', 'deep-fresh-start', deep_message, file='VADAT'))
     _validate_required_files(model_dir, issues)
     _validate_gamma_input(model_dir, issues)
 
@@ -755,6 +768,21 @@ def inspect_model_preflight(model_dir: Path) -> dict[str, object]:
                     file="MODEL_SPEC",
                 )
             )
+
+    bands = model_spec.get("NUM_BNDS", [])
+    methods = controls.get("VADAT", {}).get("SOL_METH", [])
+    # CMFGEN reads SOL_METH into six characters and falls back to DIAG when NUM_BNDS=1.
+    if (len(bands) == 1 and len(methods) == 1 and str(bands[0]["value"]).strip() == "1"
+            and str(methods[0]["value"]).upper()[:6].rstrip() != "DIAG"):
+        issues.append(_issue(
+            "warning", "diagonal-solution-fallback",
+            f"VADAT [SOL_METH]={methods[0]['value']} requests a banded solution, but MODEL_SPEC [NUM_BNDS]=1, "
+            "so CMFGEN falls back to a diagonal (depth-by-depth) linearization. That cannot correct the "
+            "temperature in optically thick layers, where flux conservation couples neighbouring depths, so a "
+            "luminosity mismatch at depth may never converge. Use 3 [NUM_BNDS] for a tridiagonal solution "
+            "(about three times the BA matrix memory and disk), or set DIAG [SOL_METH] if a diagonal solution is intended.",
+            file="MODEL_SPEC", line=int(bands[0]["line"]),
+        ))
 
     in_its = controls.get("IN_ITS", {})
     if "IN_ITS" in controls:

@@ -192,6 +192,37 @@ def analyze_main_diagnostics(
             "links": [name for name in ("VADAT", "T_IN", "MODEL_SPEC") if (model / name).is_file()],
             "controls": {"DC_METH": dc, "T_EXC": control("T_EXC"), "LIN_INT": control("LIN_INT"), "POP_SCALE": control("POP_SCALE"), "IT_ON_T": it_on_t},
         })
+    fallback_advice = None
+    fallback = next(((name, text, match) for name, text in sources.items()
+                     if (match := re.search(r"(?im)^[ \t]*Solution method inconsistent with NUM_BNDS[ \t]*$", text))), None)
+    if fallback:
+        name, text, match = fallback
+        evidence = "\n".join(text[match.start():].splitlines()[:3]).strip()
+        # The run's values come from the log; MODEL_SPEC may have been corrected since.
+        logged = re.search(r"METH_SOL=\s*(\S+?)\s*NUM_BNDS=\s*(\d+)", evidence)
+        spec = control_occurrences(_read(model / "MODEL_SPEC")).get("NUM_BNDS", [])
+        current = str(spec[0]["value"]).strip() if len(spec) == 1 else None
+        suggestions = ["Use 3 [NUM_BNDS] in MODEL_SPEC for a tridiagonal solution; the BA matrix needs about three "
+                       "times the memory and disk. Remove BAMAT/BAMATPNT or set COMP_BA=T so the one-band matrix is not reused.",
+                       "If a diagonal solution is intended, set DIAG [SOL_METH] to make that explicit."]
+        fallback_advice = ("CMFGEN used a diagonal solution (NUM_BNDS=1), which cannot correct the temperature at depth; "
+                           "use 3 [NUM_BNDS] before other changes.")
+        if current not in {None, "1"}:
+            suggestions = [f"MODEL_SPEC now sets NUM_BNDS={current}; runs started after that change use it."]
+            fallback_advice = ("This run used a diagonal solution (NUM_BNDS=1), which cannot correct the temperature at "
+                               f"depth; MODEL_SPEC now sets NUM_BNDS={current}.")
+        findings.append({
+            "code": "diagonal_solution_fallback", "title": "CMFGEN fell back to a diagonal solution",
+            "severity": "warning", "path": name, "evidence": evidence,
+            "message": "VADAT [SOL_METH] requests a banded solution, but MODEL_SPEC [NUM_BNDS]=1, so each depth was "
+                       "linearized independently. A diagonal solution cannot correct the temperature in optically thick "
+                       "layers, where flux conservation couples neighbouring depths; a luminosity mismatch at depth can "
+                       "persist indefinitely.",
+            "suggestions": suggestions,
+            "links": [path for path in ("MODEL_SPEC", "VADAT") if (model / path).is_file()],
+            "controls": {"SOL_METH": logged.group(1) if logged else control("SOL_METH"),
+                         "NUM_BNDS": logged.group(2) if logged else "1"},
+        })
     signatures = (
         ("inner_optical_depth", "Inner boundary optical depth is too small",
          r"This model does not extend sufficiently deeply to guarantee the accuracy of"),
@@ -235,6 +266,7 @@ def analyze_main_diagnostics(
                 temperature_advice = f"Review initial temperature refinement in VADAT [IT_ON_T] (current value: {it_on_t}), GREY_TAU, and the starting T_IN/population estimates. If inputs were corrected after this log, rerun main."
             suggestions = [
                 "Inspect OBSFLUX's 'Normalized luminosity check' and the corresponding depth region. This check measures luminosity consistency through the atmosphere.",
+                *([fallback_advice] if fallback_advice else []),
                 temperature_advice,
                 "If the discrepancy persists, review depth/ray resolution in MODEL_SPEC and the boundary/transfer settings. Revisit LTE/hydro only if the structure itself needs changing.",
             ]

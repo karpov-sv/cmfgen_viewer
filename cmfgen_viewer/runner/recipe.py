@@ -14,7 +14,7 @@ import sys
 from ..core.errors import RunnerError
 from ..core.file_snapshot import snapshot
 from .native_version import executable_revision
-from ..model.initialization import lte_initialization_controls, opacity_lte_seed_controls
+from ..model.initialization import deep_fresh_start_issue, lte_initialization_controls, opacity_lte_seed_controls
 from ..model.pop_initialization import pop_initialization_controls, pop_source_evidence
 from ..model.control_files import control_occurrences
 from ..model.activity import inspect_model_activity
@@ -270,10 +270,19 @@ def build_run_plan(model: Path, *, stage: str, cmfgen_root: Path, atomic_root: P
                 (not adjustment.is_file() or adjustment.stat().st_nlink != 1)):
             errors.append("ADJUST_CORRECTIONS must be an unshared regular file")
         for issue in inspect_model_preflight(model)["issues"]:
+            if not continuing and issue["code"] == "checkpoint-grid-ignored":
+                continue  # A fresh start rebuilds the grid from VADAT.
+            if continuing and issue["code"] == "deep-fresh-start":
+                continue  # Only a fresh start interpolates the *_IN source model.
             if continuing and issue['code'] != 'structure-update-required' and (issue["file"] == "RVSIG_COL" or issue["code"] in {"missing-gamma-input", "empty-gamma-input", "unpromoted-lte-result"}):
                 warnings.append("Fresh-start input check (not used by continuation): " + issue["message"])
                 continue
             (errors if issue["severity"] == "error" else warnings).append(issue["message"])
+        if not continuing:
+            # Preflight omits this while a usable checkpoint exists; --fresh-start still interpolates *_IN.
+            deep = deep_fresh_start_issue(model)
+            if deep and deep not in warnings:
+                warnings.append(deep)
     links, recipe_files = [], []
     if stage != "hydro":
         try:

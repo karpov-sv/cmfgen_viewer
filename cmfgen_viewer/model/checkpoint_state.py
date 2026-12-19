@@ -4,10 +4,12 @@ Pointer semantics follow SCR_READ_V2. Recognized binary records receive a
 numerical check; MODEL provides a consistency check, not atomic provenance.
 """
 
+import math
 import os
 import re
 
 from .control_files import control_occurrences
+from ..formats.tokens import parse_float_token
 from .checkpoint_health import inspect_checkpoint_health
 from .validation import validate_rvtj_core
 
@@ -168,6 +170,48 @@ def inspect_restart(model, *, fresh_start=False):
     result["message"] = (f"Continuation from {pointer['file']} (saved iteration {pointer['iterations']}, record {pointer['record']})"
                          if result["mode"] == "continuation" else "Fresh start from *_IN" if result["mode"] == "fresh" else "Invalid restart state")
     return result
+
+
+def ignored_grid_controls(vadat_text, grid):
+    """Describe VADAT velocity-law controls a continuation would ignore.
+
+    On a continuation CMFGEN reads R, V and SIGMA from SCRTEMP and evaluates
+    the velocity law only for a new model. STARPCYG_V3 (VEL_LAW 3 and 6) sets
+    R(ND)=RSTAR, R(1)=RMAX*RSTAR and V(ND)=VCORE exactly, so these controls
+    can be compared with the checkpoint grid. VPHOT, SCL_HT, VINF and BETA
+    shape the interior and are not checked.
+    """
+    controls = control_occurrences(vadat_text)
+
+    def number(key):
+        rows = controls.get(key, [])
+        value = parse_float_token(rows[0]["value"]) if len(rows) == 1 else None
+        return value if value is not None and math.isfinite(value) else None
+
+    hydro = controls.get("DO_HYDRO", [])
+    if number("VEL_LAW") not in (3.0, 6.0) or (
+            len(hydro) == 1 and hydro[0]["value"].upper().strip(".") in {"T", "TRUE"}):
+        return None
+    actual = {"RSTAR": grid["inner_radius"], "RMAX": grid["outer_radius"] / grid["inner_radius"],
+              "VCORE": grid["inner_velocity"]}
+    changed = [f"[{key}] = {number(key):.6g} (checkpoint grid: {value:.6g})"
+               for key, value in actual.items()
+               if number(key) is not None and not math.isclose(number(key), value, rel_tol=1e-6)]
+    if not changed:
+        return None
+    return ("VADAT " + ", ".join(changed) + " differs from the radius/velocity grid in the checkpoint. "
+            "A continuation keeps the checkpoint grid and ignores these controls; to rebuild the structure, "
+            "copy *OUT to *_IN and run a fresh start.")
+
+
+def checkpoint_grid_issue(model):
+    """Return the ignored-controls message for the model's selected checkpoint, if any."""
+    try:
+        restart = inspect_restart(model)
+        grid = restart["binary_health"].get("grid") if restart["mode"] == "continuation" else None
+        return ignored_grid_controls((model / "VADAT").read_text(), grid) if grid else None
+    except (OSError, ValueError, UnicodeError, KeyError, TypeError):
+        return None  # Restart preflight reports unreadable or invalid checkpoints.
 
 
 def observe_startup(restart, paths):
