@@ -14,7 +14,7 @@ import sys
 from ..core.errors import RunnerError
 from ..core.file_snapshot import snapshot
 from .native_version import executable_revision
-from ..model.initialization import deep_fresh_start_issue, lte_initialization_controls, opacity_lte_seed_controls
+from ..model.initialization import deep_fresh_start_issue, inherited_grey_scaling_issue, lte_initialization_controls, opacity_lte_seed_controls
 from ..model.pop_initialization import pop_initialization_controls, pop_source_evidence
 from ..model.control_files import control_occurrences
 from ..model.activity import inspect_model_activity
@@ -22,7 +22,7 @@ from ..model.preflight import inspect_model_preflight
 from ..formats.tokens import parse_float_token
 from .hydro_lte_alignment import preview_lte_hydro_alignment
 from ..model.validation import validate_rosseland_table, validate_rvtj_core
-from ..model.checkpoint_state import RESTART_FILES, inspect_restart
+from ..model.checkpoint_state import EDDFACTOR_FILES, RESTART_FILES, eddfactor_depth_mismatch, inspect_restart
 from ..model.templates import resolve_model_template
 
 
@@ -182,6 +182,7 @@ def build_run_plan(model: Path, *, stage: str, cmfgen_root: Path, atomic_root: P
         raise RunnerError("Not a model workspace")
     cwd = model / "lte" if stage in {"lte", "hydro"} else model / "obs" if stage == "flux" else model
     errors, warnings = [], []
+    retired_caches = []
     restart = inspect_restart(model, fresh_start=fresh_start) if stage in {"main", "test"} else None
     continuing = restart is not None and restart["mode"] == "continuation"
     initialization = None
@@ -272,17 +273,24 @@ def build_run_plan(model: Path, *, stage: str, cmfgen_root: Path, atomic_root: P
         for issue in inspect_model_preflight(model)["issues"]:
             if not continuing and issue["code"] == "checkpoint-grid-ignored":
                 continue  # A fresh start rebuilds the grid from VADAT.
-            if continuing and issue["code"] == "deep-fresh-start":
+            if continuing and issue["code"] in {"deep-fresh-start", "inherited-grey-scaling"}:
                 continue  # Only a fresh start interpolates the *_IN source model.
+            if not continuing and issue["code"] == "stale-radiation-cache":
+                continue  # Retired below for this fresh start.
             if continuing and issue['code'] != 'structure-update-required' and (issue["file"] == "RVSIG_COL" or issue["code"] in {"missing-gamma-input", "empty-gamma-input", "unpromoted-lte-result"}):
                 warnings.append("Fresh-start input check (not used by continuation): " + issue["message"])
                 continue
             (errors if issue["severity"] == "error" else warnings).append(issue["message"])
         if not continuing:
-            # Preflight omits this while a usable checkpoint exists; --fresh-start still interpolates *_IN.
-            deep = deep_fresh_start_issue(model)
-            if deep and deep not in warnings:
-                warnings.append(deep)
+            # Preflight omits these while a usable checkpoint exists; --fresh-start still interpolates *_IN.
+            for message in (deep_fresh_start_issue(model), inherited_grey_scaling_issue(model)):
+                if message and message not in warnings:
+                    warnings.append(message)
+            stale = eddfactor_depth_mismatch(model)
+            if stale:
+                retired_caches = list(EDDFACTOR_FILES)
+                warnings.append(f"Retiring EDDFACTOR and EDDFACTOR_INFO ({stale[0]} depth points) for this fresh start "
+                                f"with MODEL_SPEC [ND]={stale[1]}; CMFGEN recomputes them.")
     links, recipe_files = [], []
     if stage != "hydro":
         try:
@@ -445,6 +453,7 @@ def build_run_plan(model: Path, *, stage: str, cmfgen_root: Path, atomic_root: P
                 # preflight, so execution must see the same file we checked.
                 paths.add(model / "RVTJ")
     paths.update(path for path in (model / "RVSIG_COL", model / "HYDRO_DEFAULTS", model / "RDINR") if path.is_file())
+    paths.update(model / name for name in retired_caches)
     if stage == "flux":
         paths.update(model.glob("POP*"))
         paths.update(cwd / name for name in FLUX_CACHE_FILES if (cwd / name).exists())
@@ -465,7 +474,7 @@ def build_run_plan(model: Path, *, stage: str, cmfgen_root: Path, atomic_root: P
             "fresh_start": fresh_start, "initialization": initialization,
             "restart": restart,
             "permitted_links": sorted(permitted_links),
-            "cache_files": list(FLUX_CACHE_FILES) if stage == "flux" else [],
+            "cache_files": list(FLUX_CACHE_FILES) if stage == "flux" else retired_caches,
             "ready": not errors, "cleanup": "retire flux caches before each pass; retain diagnostics and atomic links; recovery retains fresh inputs, history, and diagnostic excerpts",
             "scientific_acceptance": "not assessed", "launches_legacy_scripts": False}
     if pop_initialization:

@@ -703,15 +703,30 @@ def inspect_model_preflight(model_dir: Path) -> dict[str, object]:
     grid_message = checkpoint_grid_issue(model_dir)
     if grid_message:
         issues.append(_issue('warning', 'checkpoint-grid-ignored', grid_message, file='VADAT'))
-    from .initialization import deep_fresh_start_issue
+    from .checkpoint_state import eddfactor_depth_mismatch
+    from .initialization import deep_fresh_start_issue, inherited_grey_scaling_issue
     deep_message = deep_fresh_start_issue(model_dir)
-    if deep_message:
+    grey_message = inherited_grey_scaling_issue(model_dir)
+    stale_eddfactor = eddfactor_depth_mismatch(model_dir)
+    if deep_message or grey_message or stale_eddfactor:
         try:
             fresh = inspect_restart(model_dir)['mode'] != 'continuation'
         except (OSError, ValueError, UnicodeError, KeyError):
             fresh = True
-        if fresh:
+        if fresh and deep_message:
             issues.append(_issue('warning', 'deep-fresh-start', deep_message, file='VADAT'))
+        if fresh and grey_message:
+            issues.append(_issue('warning', 'inherited-grey-scaling', grey_message,
+                                 file='GREY_SCL_FAC_IN' if (model_dir / 'GREY_SCL_FAC_IN').is_file() else 'GREY_SCL_FAC'))
+        if stale_eddfactor:
+            cached, current = stale_eddfactor
+            message = (f"EDDFACTOR_INFO describes {cached} depth points but MODEL_SPEC [ND]={current}; with COMP_F=F "
+                       "CMFGEN stops at startup (\"Incompatible number of depth points\").")
+            issues.append(_issue(
+                'warning' if fresh else 'error', 'stale-radiation-cache',
+                message + (" The runner retires EDDFACTOR and EDDFACTOR_INFO for a fresh start; CMFGEN recomputes them."
+                           if fresh else " Move EDDFACTOR and EDDFACTOR_INFO aside or set COMP_F=T."),
+                file='EDDFACTOR_INFO'))
     _validate_required_files(model_dir, issues)
     _validate_gamma_input(model_dir, issues)
 

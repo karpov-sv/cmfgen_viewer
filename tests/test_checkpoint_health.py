@@ -179,3 +179,54 @@ def test_checkpoint_grid_is_not_compared_without_a_checkpoint(tmp_path):
     (tmp_path / 'VADAT').write_text('3 [VEL_LAW]\n0.02 [VCORE]\n')
     (tmp_path / 'POINT1').unlink()
     assert checkpoint_grid_issue(tmp_path) is None
+
+
+def _eddfactor_info(model, nd):
+    (model / 'EDDFACTOR_INFO').write_text(
+        ' 12-Apr-2017                                       !INFO format date\n'
+        ' 23-Jan-2017                                       !File format date\n'
+        f'          {nd}         408           8           1           4           T\n'
+        '          ND        RECL   WORD_SIZE   UNIT_SIZE    INT_SIZE     LIT_END\n')
+
+
+@pytest.mark.parametrize(('controls', 'cached', 'expected'), [
+    ('F [COMP_F]\nF [INC_GRID]\n', 50, (50, 2)),
+    ('T [COMP_F]\n', 50, None),             # CMFGEN recomputes f and ignores the old INFO
+    ('F [COMP_F]\nT [INC_GRID]\n', 50, None),  # compared with the extended grid instead
+    ('F [COMP_F]\n', 2, None),
+])
+def test_eddfactor_depth_mismatch_mirrors_the_native_check(tmp_path, controls, cached, expected):
+    from cmfgen_viewer.model.checkpoint_state import eddfactor_depth_mismatch
+    write_checkpoint(tmp_path)
+    (tmp_path / 'VADAT').write_text(controls)
+    _eddfactor_info(tmp_path, cached)
+    assert eddfactor_depth_mismatch(tmp_path) == expected
+
+
+def test_eddfactor_depth_mismatch_ignores_unrecognized_layouts(tmp_path):
+    from cmfgen_viewer.model.checkpoint_state import eddfactor_depth_mismatch
+    write_checkpoint(tmp_path)
+    (tmp_path / 'VADAT').write_text('F [COMP_F]\n')
+    (tmp_path / 'EDDFACTOR_INFO').write_text('50 408 8 1 4 T\n')
+    assert eddfactor_depth_mismatch(tmp_path) is None
+
+
+@pytest.mark.parametrize(('continuing', 'severity'), [(True, 'error'), (False, 'warning')])
+def test_stale_radiation_cache_blocks_continuations_only(tmp_path, continuing, severity):
+    from cmfgen_viewer.model.preflight import inspect_model_preflight
+    write_checkpoint(tmp_path)
+    (tmp_path / 'VADAT').write_text('F [COMP_F]\n')
+    _eddfactor_info(tmp_path, 50)
+    if not continuing:
+        (tmp_path / 'POINT1').unlink()
+    issues = [i for i in inspect_model_preflight(tmp_path)['issues'] if i['code'] == 'stale-radiation-cache']
+    assert [i['severity'] for i in issues] == [severity]
+    assert 'Incompatible number of depth points' in issues[0]['message']
+
+
+def test_depth_mismatch_stop_selects_the_radiation_cache_remedy():
+    from cmfgen_viewer.runner.auto.diagnostics import recovery_action
+    tail = (" Error with EDDFACTOR_INFO\n Incompatible number of depth points\n ND is          70\n"
+            " ND_EXT is          70\n ND in EDDFACTOR_INFO is          50\n")
+    assert recovery_action({'passes': [{'diagnostic_tail': tail}]}) == 'radiation_cache'
+    assert recovery_action({'passes': [{'diagnostic_tail': ' Error with EDDFACTOR_INFO\n'}]}) is None

@@ -36,6 +36,36 @@ MAIN_STATE_FILES = (
 )
 
 
+# OPEN_RW_EDDFACTOR reuses these when COMP_F=F and stops when the depth
+# count recorded in EDDFACTOR_INFO differs from ND (ND_EXT with INC_GRID=T).
+EDDFACTOR_FILES = ("EDDFACTOR", "EDDFACTOR_INFO")
+
+
+def eddfactor_depth_mismatch(model):
+    """Return (cached ND, MODEL_SPEC ND) when CMFGEN would reject EDDFACTOR_INFO."""
+    try:
+        info = model / "EDDFACTOR_INFO"
+        if info.is_symlink() or not info.is_file() or info.stat().st_size > 4096:
+            return None
+        vadat = control_occurrences((model / "VADAT").read_text())
+        spec = control_occurrences((model / "MODEL_SPEC").read_text()).get("ND", [])
+
+        def enabled(key):
+            rows = vadat.get(key, [])
+            return len(rows) == 1 and rows[0]["value"].upper().strip(".") in {"T", "TRUE"}
+
+        # INC_GRID=T compares with the extended grid, which preflight cannot derive.
+        if enabled("COMP_F") or enabled("INC_GRID") or len(spec) != 1:
+            return None
+        rows = [line.split("!", 1)[0].split() for line in info.read_text(errors="replace").splitlines()]
+        if len(rows) < 3 or rows[0] != ["12-Apr-2017"] or rows[1] != ["23-Jan-2017"] or len(rows[2]) != 6:
+            return None  # Unrecognized layouts are never interpreted.
+        cached, current = int(rows[2][0]), int(spec[0]["value"])
+    except (OSError, UnicodeError, ValueError):
+        return None
+    return (cached, current) if cached != current else None
+
+
 def read_pointer(path):
     if path.stat().st_size > 8192:
         raise ValueError("pointer file is unexpectedly large")

@@ -325,3 +325,29 @@ def test_deep_fresh_start_ignores_unparseable_sources(tmp_path):
     (tmp_path / 'VADAT').write_text(DEEP_VADAT.format(vcore='0.02', it_on_t='F', hydro='F'))
     (tmp_path / 'HI_IN').write_text('not a departure-coefficient file\n')
     assert deep_fresh_start_issue(tmp_path) is None
+
+
+def write_grey_scaling(path, deep_ratio):
+    path.write_text('!\n!        Log(Tau)       T/T(grey)       T(10^4 K)      L\n!\n          4\n'
+                    '     -4.250178E+00    1.751474E+01    4.569521E-01      1\n'
+                    '     -6.624295E-01    1.388630E+00    1.518916E+00      2\n'
+                    f'      1.656923E-01    {deep_ratio:.6E}    2.093124E+00      3\n'
+                    f'      6.030368E-01    {deep_ratio:.6E}    2.564439E+00      4\n')
+
+
+@pytest.mark.parametrize(('it_on_t', 'name', 'ratio', 'warns'), [
+    ('T', 'GREY_SCL_FAC_IN', 1.192, True),   # the unconverged MN30 source
+    ('T', 'GREY_SCL_FAC', 1.192, True),      # older file name, read as a fallback
+    ('T', 'GREY_SCL_FAC_IN', 0.93, True),
+    ('T', 'GREY_SCL_FAC_IN', 1.013, False),  # converged WN model; outer ratios are irrelevant
+    ('F', 'GREY_SCL_FAC_IN', 1.192, False),  # no grey initialization, so no scaling
+])
+def test_inherited_grey_scaling_is_reported(tmp_path, it_on_t, name, ratio, warns):
+    from cmfgen_viewer.model.initialization import inherited_grey_scaling_issue
+    (tmp_path / 'VADAT').write_text(f'{it_on_t} [IT_ON_T]\n')
+    write_grey_scaling(tmp_path / name, ratio)
+    message = inherited_grey_scaling_issue(tmp_path)
+    if warns:
+        assert message.startswith(f'{name} will scale') and f'{ratio:.3f}' in message
+    else:
+        assert message is None

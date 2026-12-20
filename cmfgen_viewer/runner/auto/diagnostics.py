@@ -542,6 +542,9 @@ def recovery_action(run):
     text = '\n'.join(str(p.get('diagnostic_tail', '')) for p in run.get('passes', []))
     if re.search(r'incorrect reading of EDDFACTOR\b', text, re.I):
         return 'radiation_cache'
+    # OPEN_RW_EDDFACTOR stops when EDDFACTOR_INFO was written for another grid.
+    if re.search(r'Error with EDDFACTOR_INFO\s+Incompatible number of depth points', text, re.I):
+        return 'radiation_cache'
     return None
 
 

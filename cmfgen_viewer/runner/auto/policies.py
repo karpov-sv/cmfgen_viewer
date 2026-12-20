@@ -237,8 +237,9 @@ def _hydro(ctx):
 
 def _cache(ctx):
     if recovery_action(ctx.native_result) == 'radiation_cache':
-        return Decision('action', 'Native explicitly reported incorrect reading of EDDFACTOR; '
-                        'retry once from the restored checkpoint', action='radiation_cache',
+        return Decision('action', 'Native explicitly rejected EDDFACTOR (incorrect reading or a depth '
+                        'count from another grid); retire it and retry once from the restored checkpoint',
+                        action='radiation_cache',
                         caches=('EDDFACTOR', 'EDDFACTOR_INFO'))
 
 
@@ -356,7 +357,7 @@ POLICIES = (
     Policy('opacity_lte_seed', 4, 'failure', 'Audited LTE seed, population bootstrap and full verification after negative fresh POP/LTE radiation', opacity_lte_seed, 1),
     Policy('startup_hydro', 2, 'failure', 'Rearm an unperformed startup hydro revision after a positive POP luminosity deficit', _startup_hydro, 1),
     Policy('hydro_bootstrap', 1, 'failure', 'Scheduled hydro recovery with guard restoration and follow-up', _hydro, 1),
-    Policy('radiation_cache', 1, 'failure', 'Explicit EDDFACTOR mismatch recovery', _cache, 1),
+    Policy('radiation_cache', 2, 'failure', 'Explicit EDDFACTOR mismatch recovery, including a depth count from another grid', _cache, 1),
     Policy('population_guard', 5, 'failure', 'Physically audited provisional checkpoint after explicit MAX_CHNG stop', population_guard, 1),
     Policy('ray_refinement', 5, 'failure', 'Negative-luminosity coarse-ray recovery with guarded verification', ray_refinement, 1),
     Policy('verified_convergence', 3, 'success', 'Independent fresh-Jacobian acceptance with a stable source and restoration of starting BA reuse', _verified),
@@ -375,7 +376,7 @@ POLICIES = (
     Policy('stalled_transfer_refinement', 5, 'success', 'Guarded formal and moment refinement for a small fresh-matrix stall', stalled_transfer_refinement, 1),
     Policy('stalled_corrections', 4, 'success', 'Fresh-matrix test for a stalled correction sequence', stall_decision, 1),
     Policy('fixed_temperature', 4, 'success', 'Detect absence of temperature-varying full steps', _fixed),
-    Policy('no_progress', 1, 'success', 'Stop for review when large corrections show no trend over eight batches', no_progress),
+    Policy('no_progress', 2, 'success', 'Stop for review when neither corrections, temperature steps nor luminosity improve over eight batches', no_progress),
 )
 
 

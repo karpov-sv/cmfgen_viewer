@@ -190,18 +190,55 @@ def stale_restart_matrix(ctx):
 _PROGRESS_BATCHES = 8
 _PROGRESS_FACTOR = 0.5
 _PROGRESS_FLOOR_PERCENT = 100.0
+# Below these the indicator is settled rather than stalled.
+_SETTLED_TEMPERATURE_STEP_PERCENT = 1.0
+_SETTLED_LUMINOSITY_ERROR = 0.02
+
+
+def _batch_temperature_step(batch):
+    """Largest raw temperature step of the batch's T-free full solves, or None."""
+    values = [abs(v) for vector in batch.get('raw_temperature_steps') or [] for v in vector
+              if isinstance(v, (int, float)) and math.isfinite(v)]
+    return max(values) if values else None
+
+
+def _batch_luminosity_error(batch):
+    """|L/L* - 1| at the batch's last iteration reporting both luminosities, or None."""
+    for record in reversed(batch['records']):
+        generated, target = record.get('luminosity_generated'), record.get('luminosity_target')
+        if (isinstance(generated, (int, float)) and isinstance(target, (int, float)) and
+                math.isfinite(generated) and math.isfinite(target) and target > 0):
+            return abs(generated / target - 1)
+    return None
+
+
+def _halves(values):
+    """Best value of each half of the window, or None when either half lacks data."""
+    half = len(values) // 2
+    earlier = [v for v in values[:half] if v is not None]
+    later = [v for v in values[half:] if v is not None]
+    return (min(earlier), min(later)) if earlier and later else None
 
 
 def no_progress(ctx):
-    """Stop for review when large corrections show no trend over many batches.
+    """Stop for review when no indicator of the solution improves over many batches.
 
     The stall checks need unbroken runs of full solves, so they never apply
     while CMFGEN alternates full and Lambda iterations (LAM_VAL/NUM_LAM).
-    Each batch is summarised by the median of its iterations' largest
-    changes, which mixes those phases evenly and ignores single spikes.
-    Over the batches since the last intervention, progress means the best
-    median of the later half is at most half the best of the earlier half.
-    Small corrections are left to the stall and convergence policies.
+    Three indicators are compared between the earlier and later halves of
+    the batches since the last intervention:
+
+    - the median of each batch's largest population changes, which mixes
+      full, fixed-T and Lambda steps evenly and ignores single spikes;
+    - the largest raw temperature step of the batch's T-free full solves;
+    - the luminosity error |L/L* - 1| at the batch's last iteration.
+
+    Trace levels of high ions can keep the first above 100% while the
+    temperature, electron density and luminosity converge, so the run stops
+    only when none of the available indicators improves: progress means the
+    later best is at most half the earlier best, or that the temperature step
+    or luminosity error has settled below a small threshold. Small
+    population corrections are left to the stall and convergence policies.
     """
     batches = recent_accepted_batches(ctx.evidence, ctx.history, limit=_PROGRESS_BATCHES)
     if len(batches) != _PROGRESS_BATCHES:
@@ -212,13 +249,26 @@ def no_progress(ctx):
         if not changes or None in changes:
             return None
         medians.append(statistics.median(changes))
-    half = _PROGRESS_BATCHES // 2
-    earlier, later = min(medians[:half]), min(medians[half:])
+    earlier, later = _halves(medians)
     if later < _PROGRESS_FLOOR_PERCENT or later <= _PROGRESS_FACTOR * earlier:
         return None
+    steps = [_batch_temperature_step(batch) for batch in batches]
+    errors = [_batch_luminosity_error(batch) for batch in batches]
+    for values, settled in ((steps, _SETTLED_TEMPERATURE_STEP_PERCENT), (errors, _SETTLED_LUMINOSITY_ERROR)):
+        compared = _halves(values)
+        if compared and (compared[1] < settled or compared[1] <= _PROGRESS_FACTOR * compared[0]):
+            return None
     iterations = sum(len(batch['records']) for batch in batches)
-    return Decision('stop', f'No progress in {iterations} iterations: the median largest correction per batch '
-                    f'stayed above {_PROGRESS_FLOOR_PERCENT:g}% (best {earlier:.4g}% before, {later:.4g}% after); '
-                    'review the iteration controls and the model',
+    temperature = _halves(steps)
+    luminosity = _halves(errors)
+    details = [f'median largest correction {earlier:.4g}% -> {later:.4g}%']
+    if temperature:
+        details.append(f'largest temperature step {temperature[0]:.3g}% -> {temperature[1]:.3g}%')
+    if luminosity:
+        details.append(f'luminosity error {100*luminosity[0]:.3g}% -> {100*luminosity[1]:.3g}%')
+    return Decision('stop', f'No progress in {iterations} iterations (best of earlier vs later batches: '
+                    + '; '.join(details) + '); review the iteration controls and the model',
                     evidence={'batch_median_changes_percent': medians,
+                              'batch_temperature_steps_percent': steps,
+                              'batch_luminosity_errors': errors,
                               'checkpoints': [batch['checkpoint'] for batch in batches]})

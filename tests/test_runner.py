@@ -1035,3 +1035,30 @@ def test_fresh_start_deeper_than_source_model_is_warned(workspace, checkpoint, f
     assert plan["restart"]["mode"] == ("continuation" if checkpoint and not fresh_start else "fresh")
     deep = [w for w in plan["warnings"] if w.startswith("Fresh start extends about 27x deeper")]
     assert len(deep) == (1 if warned else 0)
+
+
+@pytest.mark.parametrize("checkpoint", [False, True])
+def test_fresh_start_retires_radiation_caches_from_another_grid(workspace, checkpoint):
+    from test_checkpoint_health import checkpoint_bytes, _eddfactor_info
+    from test_model_initialization import write_grey_scaling
+    model, make_plan = workspace
+    (model / "VADAT").write_text("1 [RSTAR]\nF [COMP_F]\nT [IT_ON_T]\n")
+    _eddfactor_info(model, 50)
+    (model / "EDDFACTOR").write_bytes(b"old grid radiation")
+    write_grey_scaling(model / "GREY_SCL_FAC_IN", 1.192)
+    if checkpoint:
+        (model / "MODEL").write_text("2 !Number of depth points\n3 !Total number of variables\n\f")
+        (model / "POINT1").write_text("28-Feb-2004 !Format date\n2 2 1 -1000 T\n")
+        (model / "SCRTEMP").write_bytes(checkpoint_bytes())
+        blocked = make_plan(stage="main")
+        assert not blocked["ready"] and any("Incompatible number of depth points" in e for e in blocked["errors"])
+    plan = make_plan(stage="main", fresh_start=True)
+    assert plan["ready"], plan["errors"]
+    assert plan["cache_files"] == ["EDDFACTOR", "EDDFACTOR_INFO"]
+    assert any(w.startswith("Retiring EDDFACTOR and EDDFACTOR_INFO (50 depth points)") for w in plan["warnings"])
+    assert sum(w.startswith("GREY_SCL_FAC_IN will scale") for w in plan["warnings"]) == 1
+    result = run_plan(plan)
+    assert not (model / "EDDFACTOR").exists() and not (model / "EDDFACTOR_INFO").exists()
+    # Like retired checkpoints, recomputable calculated state is not kept by the
+    # default recovery policy; CMFGEN recomputes the factors on the new grid.
+    assert result["status"] == "succeeded"

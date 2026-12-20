@@ -143,3 +143,52 @@ def deep_fresh_start_issue(model: Path) -> str | None:
             f"against {source_density:.2g} cm^-3 at the source's innermost point (V={source_velocity:.3g} km/s). "
             "The new deep layers have no source temperatures, and with IT_ON_T=F CMFGEN does not iterate the "
             "initial temperature, so they can start far too cool to carry the luminosity. Consider T [IT_ON_T].")
+
+
+# In the diffusion region a converged model has T close to the grey solution,
+# so T/T(grey) there measures how far the source model was from carrying its
+# luminosity (L scales roughly as the fourth power). Converged reference models
+# stay within ~1.3%; the unconverged MN30 grid had 1.16-1.24.
+GREY_SCALE_TOLERANCE = 0.05
+
+
+def inherited_grey_scaling_issue(model: Path) -> str | None:
+    """Warn when a fresh start would scale its grey temperatures from an unconverged model.
+
+    With IT_ON_T=T, SET_NEW_MODEL_ESTIMATES multiplies the grey temperature by
+    the T/T(grey) ratio read from GREY_SCL_FAC_IN (or the older GREY_SCL_FAC)
+    and uses it wherever tau(Ross) > 0.1.
+    """
+    model = Path(model)
+    try:
+        controls = control_occurrences((model / "VADAT").read_text())
+    except (OSError, UnicodeError):
+        return None
+    rows = controls.get("IT_ON_T", [])
+    if len(rows) != 1 or rows[0]["value"].upper().strip(".") not in {"T", "TRUE"}:
+        return None
+    path = next((model / name for name in ("GREY_SCL_FAC_IN", "GREY_SCL_FAC") if (model / name).is_file()), None)
+    if path is None:
+        return None
+    try:
+        lines = [line for line in path.read_text(errors="replace").splitlines()
+                 if line.strip() and not line.lstrip().startswith("!")]
+        count = int(lines[0].split()[0])
+        deep = []
+        for line in lines[1:count + 1]:
+            fields = line.split()
+            log_tau, ratio = parse_float_token(fields[0]), parse_float_token(fields[1])
+            if log_tau is not None and ratio is not None and math.isfinite(ratio) and log_tau >= 0:
+                deep.append(ratio)
+    except (OSError, ValueError, IndexError):
+        return None
+    if not deep:
+        return None
+    worst = max(deep, key=lambda ratio: abs(ratio - 1))
+    if abs(worst - 1) <= GREY_SCALE_TOLERANCE:
+        return None
+    return (f"{path.name} will scale this fresh start's grey temperatures by up to {worst:.3f} at "
+            f"tau(Ross) >= 1, about {worst ** 4:.2f}x the luminosity those layers should carry. "
+            "A converged source model has T/T(grey) close to 1 there, so the source was probably not "
+            "carrying its luminosity. Consider moving the file aside: CMFGEN then starts the deep layers "
+            "from the unscaled grey temperature and keeps the *_IN wind temperatures (tau < 0.1).")
