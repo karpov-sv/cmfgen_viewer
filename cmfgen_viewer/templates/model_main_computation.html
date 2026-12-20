@@ -100,8 +100,22 @@
 
           {% if state.convergence.has_iterations %}
             {% if state.convergence.cards %}
+              {% for card in state.convergence.cards|selectattr('kind', 'equalto', 'structural') %}
+                <div class="border rounded p-3 mb-2 bg-body-tertiary" data-structural-convergence>
+                  <div class="fw-semibold mb-2">{{ card.label }}</div>
+                  <div class="d-flex flex-wrap gap-3 column-gap-5">
+                    {% for metric in card.metrics %}
+                      <div>
+                        <div class="small text-muted">{{ metric.label }}</div>
+                        <div class="fw-semibold font-monospace">{{ metric.value }}</div>
+                      </div>
+                    {% endfor %}
+                  </div>
+                  {% if card.detail %}<div class="small text-muted mt-2">{{ card.detail }}</div>{% endif %}
+                </div>
+              {% endfor %}
               <div class="row row-cols-1 row-cols-md-2 row-cols-xl-3 g-2 mb-3">
-                {% for card in state.convergence.cards %}
+                {% for card in state.convergence.cards|rejectattr('kind', 'equalto', 'structural') %}
                   <div class="col">
                     <div class="border rounded p-2 h-100">
                       <div class="small text-muted">{{ card.label }}</div>
@@ -115,25 +129,26 @@
 
           {% endif %}
             {% if state.convergence.plots %}
+              <div class="small mb-2">
+                <label class="form-check-label"><input type="checkbox" class="form-check-input me-1"
+                  data-correction-history-toggle data-history-preference="{{ source_path }}"
+                  data-history-url="{{ url_for('viewer.model_correction_history', source_path=source_path) }}">
+                  Include earlier correction and luminosity history</label>
+                <div class="text-muted" data-correction-history-status aria-live="polite"></div>
+              </div>
               <div class="row g-3 mb-3">
-                {% for plot in state.convergence.plots %}
-                  <div class="col-xl-6" data-convergence-panel{% if not plot.data %} hidden{% endif %}>
+                {% for plot in state.convergence.plots|sort(attribute='overview_order') %}
+                  {% set plot_group = 'iterations' if plot.overview_order < 3 else 'grey' if plot.overview_order == 3 else 'checkpoints' %}
+                  <div class="col-xl-{{ 4 if plot_group == 'iterations' else 12 if plot_group == 'grey' else 6 }}" data-convergence-panel data-convergence-group="{{ plot_group }}"{% if not plot.data %} hidden{% endif %}>
                     <div class="plot-wrap border rounded h-100">
                       <div class="plot-title px-2 pt-2">{{ plot.title }}</div>
                       <div class="plotly-resizable">
-                        <div class="plotly-chart" data-model-convergence-plot="{{ loop.index0 }}"></div>
+                        <div class="plotly-chart" data-model-convergence-plot="{{ state.convergence.plots.index(plot) }}"></div>
                         <div class="plot-resize-handle" role="separator" aria-orientation="vertical" aria-label="Resize plot"></div>
                       </div>
                     </div>
                   </div>
                 {% endfor %}
-              </div>
-              <div class="small mb-2">
-                <label class="form-check-label"><input type="checkbox" class="form-check-input me-1"
-                  data-correction-history-toggle data-history-preference="{{ source_path }}"
-                  data-history-url="{{ url_for('viewer.model_correction_history', source_path=source_path) }}">
-                  Show earlier runs</label>
-                <div class="text-muted" data-correction-history-status aria-live="polite"></div>
               </div>
               <script id="model-convergence-plots" type="application/json">{{ state.convergence.plots | tojson }}</script>
             {% endif %}

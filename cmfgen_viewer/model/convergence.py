@@ -8,7 +8,8 @@ from pathlib import Path
 import re
 
 from ..formats.tokens import format_number, parse_numeric_tokens
-from .quality import inspect_quality
+from .bulk_convergence import bulk_steps, checkpoint_temperatures, grey_ratios
+from .quality import inspect_quality, step_trend
 from .run_files import file_current_for_run, finite_float, read_limited_tail, read_text_tail
 
 
@@ -380,6 +381,7 @@ def convergence_plots(records: list[dict[str, object]]) -> list[dict[str, object
     plots.append(
         {
             "title": "Iteration correction history",
+            "overview_order": 1,
             "correction_history": True,
             "history_key": "data",
             "data": correction_traces,
@@ -412,6 +414,7 @@ def convergence_plots(records: list[dict[str, object]]) -> list[dict[str, object
     plots.append(
         {
             "title": "Luminosity difference history",
+            "overview_order": 2,
             "history_key": "luminosity_data",
             "data": [
                 {
@@ -453,6 +456,136 @@ def convergence_plots(records: list[dict[str, object]]) -> list[dict[str, object
         }
     )
     return plots
+
+
+_PLOT_CONFIG = {"responsive": True, "displaylogo": False, "modeBarButtonsToRemove": ["lasso2d", "select2d"]}
+
+
+def _plot(title, data, xaxis, yaxis, *, y_scale="linear", legend=True):
+    return {
+        "title": title,
+        "data": data,
+        "layout": {
+            "template": "plotly_white",
+            "height": 370,
+            "margin": {"l": 66, "r": 24, "t": 18, "b": 54},
+            "xaxis": {"title": {"text": xaxis}, "showgrid": True},
+            "yaxis": {"title": {"text": yaxis}, "showgrid": True,
+                      **({"type": "log"} if y_scale == "log" else {"zeroline": True})},
+            "showlegend": legend,
+            "legend": {"orientation": "h", "y": -0.24},
+            "hovermode": "closest",
+        },
+        "config": dict(_PLOT_CONFIG),
+        "default_x_scale": "linear",
+        "default_y_scale": y_scale,
+    }
+
+
+def bulk_plots(bulk: dict, temperatures: list[dict], grey: list[tuple[float, float]]) -> list[dict[str, object]]:
+    """Plots of the quantities that trace-level corrections cannot hide."""
+    steps = bulk.get("steps", []) if bulk.get("available") else []
+    data = []
+    for key, depth_key, name, color, selected in (
+        ("temperature_percent", "temperature_depth", "Largest |ΔT/T|", "#e8590c",
+         [s for s in steps if s["temperature_percent"] > 0]),
+        ("electron_percent", "electron_depth", "Largest |ΔNe/Ne|", "#1971c2",
+         [s for s in steps if s["electron_percent"] > 0]),
+    ):
+        if selected:
+            data.append({
+                "type": "scatter", "mode": "lines+markers", "name": name,
+                "x": [s["global_iteration"] for s in selected], "y": [s[key] for s in selected],
+                "customdata": [[s[depth_key], s["mode"]] for s in selected],
+                "line": {"color": color, "width": 2},
+                "marker": {"size": 7, "symbol": ["diamond" if s["mode"] == "Lambda" else "circle" for s in selected]},
+                "hovertemplate": ("Global iteration %{x} (%{customdata[1]})<br>" + name
+                                  + "=%{y:.4g}% at depth %{customdata[0]}<extra></extra>"),
+            })
+    plots = [_plot("Temperature and electron-density corrections", data, "Global iteration",
+                   "Largest requested change (%)", y_scale="log")]
+
+    grey_data = []
+    if grey:
+        taus = [tau for tau, _ in grey]
+        for level, dash in ((1.0, "dash"), (1.05, "dot"), (0.95, "dot")):
+            grey_data.append({"type": "scatter", "mode": "lines", "x": [min(taus), max(taus)], "y": [level, level],
+                              "line": {"color": "#868e96", "width": 1, "dash": dash}, "hoverinfo": "skip",
+                              "showlegend": False})
+        grey_data.append({"type": "scatter", "mode": "lines+markers", "name": "T/T(grey)",
+                          "x": taus, "y": [ratio for _, ratio in grey],
+                          "line": {"color": "#2b8a3e", "width": 2}, "marker": {"size": 5},
+                          "hovertemplate": "log τRoss=%{x:.3g}<br>T/T(grey)=%{y:.4g}<extra></extra>"})
+    grey_plot = _plot("Deep temperature versus grey (GREY_SCL_FACOUT)", grey_data, "log τRoss", "T / T(grey)",
+                      legend=False)
+    if grey:
+        # The wind is far from grey; show the photosphere and the diffusion region.
+        deep = [ratio for tau, ratio in grey if tau >= -1]
+        if deep:
+            grey_plot["layout"]["xaxis"]["range"] = [-1, max(tau for tau, _ in grey) + 0.1]
+            grey_plot["layout"]["yaxis"]["range"] = [min(0.9, min(deep) - 0.02), max(1.1, max(deep) + 0.02)]
+    plots.append(grey_plot)
+
+    profile, change = [], []
+    count = len(temperatures)
+    for index, item in enumerate(temperatures):
+        depths = list(range(1, len(item["temperature"]) + 1))
+        shade = 0.35 + 0.65 * (index + 1) / count
+        profile.append({"type": "scatter", "mode": "lines", "name": f"Record {item['record']}",
+                        "x": depths, "y": item["temperature"],
+                        "line": {"color": f"rgba(194, 37, 92, {shade:.2f})", "width": 2 if index == count - 1 else 1},
+                        "hovertemplate": f"Record {item['record']}<br>Depth %{{x}}<br>T=%{{y:.6g}} K<extra></extra>"})
+        if index:
+            previous = temperatures[index - 1]["temperature"]
+            delta = [100.0 * (t / p - 1) if p > 0 else 0.0 for t, p in zip(item["temperature"], previous)]
+            if any(abs(v) > 1e-9 for v in delta):
+                change.append({"type": "scatter", "mode": "lines+markers",
+                               "name": f"{temperatures[index - 1]['record']}→{item['record']}",
+                               "x": depths, "y": delta, "marker": {"size": 4},
+                               "line": {"color": f"rgba(25, 113, 194, {shade:.2f})", "width": 1.5},
+                               "hovertemplate": (f"Records {temperatures[index - 1]['record']}→{item['record']}"
+                                                 "<br>Depth %{x}<br>ΔT/T=%{y:+.4g}%<extra></extra>")})
+    plots.append(_plot("Temperature profile in recent checkpoints", profile, "Depth index", "Temperature (K)"))
+    plots.append(_plot("Temperature change between checkpoints", change, "Depth index", "ΔT/T (%)"))
+    for plot, order in zip(plots, (0, 3, 4, 5)):
+        plot["overview_order"] = order
+    return plots
+
+
+def _bulk_card(bulk: dict, records: list[dict[str, object]]) -> dict[str, object] | None:
+    """One line of the structural quantities, with their recent trend."""
+    if not bulk.get("available"):
+        return None
+    steps = bulk["steps"]
+    variable = [s for s in steps if s["mode"] == "variable T" and s["temperature_percent"] > 0]
+    values, details, metrics = [], [], []
+    if variable:
+        values.append(f"ΔT {variable[-1]['temperature_percent']:.3g}%")
+        metrics.append({"label": "ΔT/T", "value": f"{variable[-1]['temperature_percent']:.3g}%"})
+        recent = [s["temperature_percent"] for s in variable][-3:]
+        trend = step_trend(recent)
+        if trend:
+            details.append(f"Temperature corrections {trend} over the last three variable-T solves ("
+                           + " → ".join(f"{v:.3g}%" for v in recent) + ").")
+    else:
+        details.append("No variable-temperature solve in this run yet.")
+    values.append(f"ΔNe {steps[-1]['electron_percent']:.3g}%")
+    metrics.append({"label": "ΔNe/Ne", "value": f"{steps[-1]['electron_percent']:.3g}%"})
+    luminosity = [r for r in records if "luminosity_generated" in r and r.get("luminosity_target")]
+    if luminosity:
+        ratios = [float(r["luminosity_generated"]) / float(r["luminosity_target"]) for r in luminosity]
+        values.append(f"L/L* {ratios[-1]:.3f}")
+        metrics.append({"label": "L/L*", "value": f"{ratios[-1]:.3f}"})
+        if len(ratios) >= 2:
+            window = ratios[-5:]
+            drift = 100.0 * (window[-1] - window[0])
+            details.append(f"L/L* changed by {drift:+.2g} points over the last {len(window)} iterations.")
+    spectrum = _latest_with(records, "spectrum_latest_change_percent")
+    if spectrum is not None:
+        values.append(f"spectrum {format_number(spectrum['spectrum_latest_change_percent'])}%")
+        metrics.append({"label": "Spectrum change", "value": f"{format_number(spectrum['spectrum_latest_change_percent'])}%"})
+    return {"kind": "structural", "label": "Structural convergence", "metrics": metrics,
+            "value": " · ".join(values), "detail": " ".join(details)}
 
 
 def parse_run_started_epoch(started_at: str | None) -> float | None:
@@ -641,7 +774,12 @@ def inspect_model_convergence(
     started_epoch = parse_run_started_epoch(started_at)
     requested = _requested_iterations(model_dir)
     correction = correction_summary(model_dir, started_epoch)
-    quality = inspect_quality(model_dir, records, run_text, started_epoch, requested, correction)
+    bulk = bulk_steps(model_dir, records, started_epoch)
+    quality = inspect_quality(model_dir, records, run_text, started_epoch, requested, correction, bulk=bulk)
+    cards = _summary_cards(model_dir, records, requested, started_epoch)
+    card = _bulk_card(bulk, records)
+    if card:
+        cards.append(card)
     return {
         "available": True,
         "has_iterations": bool(records),
@@ -651,8 +789,10 @@ def inspect_model_convergence(
         "run_count_is_lower_bound": truncated,
         "requested_iterations": requested,
         "iterations": records,
-        "cards": _summary_cards(model_dir, records, requested, started_epoch),
-        "plots": convergence_plots(records),
+        "cards": cards,
+        "plots": convergence_plots(records) + bulk_plots(
+            bulk, checkpoint_temperatures(model_dir), grey_ratios(model_dir, started_epoch)),
+        "bulk": {key: bulk[key] for key in ("available", "reason", "limited") if key in bulk},
         "correction_summary": correction,
         "quality": quality,
         "warnings": _warning_summary(model_dir, run_text, started_epoch),

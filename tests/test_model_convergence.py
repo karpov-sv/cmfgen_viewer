@@ -93,6 +93,10 @@ def test_latest_outgen_run_builds_convergence_cards_and_plots(tmp_path: Path) ->
     assert [plot["title"] for plot in state["plots"]] == [
         "Iteration correction history",
         "Luminosity difference history",
+        "Temperature and electron-density corrections",
+        "Deep temperature versus grey (GREY_SCL_FACOUT)",
+        "Temperature profile in recent checkpoints",
+        "Temperature change between checkpoints",
     ]
     correction_plot = state["plots"][0]
     solver_trace = next(
@@ -115,6 +119,8 @@ def test_outgen_parser_exposes_shared_convergence_analysis(tmp_path: Path) -> No
     assert summary["iteration_records"] == "3"
     assert summary["requested_iterations"] == "3"
     assert summary["global_iteration_range"] == "20 .. 23"
+    # The fixture has no STEQ_VALS, SCRTEMP or GREY_SCL_FACOUT, so the empty
+    # structural plots are left out of the parsed view.
     assert [plot["title"] for plot in parsed["plots"]] == [
         "Iteration correction history",
         "Luminosity difference history",

@@ -112,8 +112,8 @@ def test_history_route_permissions_and_payload(tmp_path):
     page=client.get('/model-actions/main-computation/model')
     assert page.status_code==200
     assert page.data.count(b'data-correction-history-toggle') == 1
-    assert page.data.index(b'Show earlier runs') > page.data.index(b'Luminosity difference history')
-    assert b'Show earlier runs' in page.data
+    label = b'Include earlier correction and luminosity history'
+    assert page.data.index(label) < page.data.index(b'Luminosity difference history')
     assert b'data-history-url="/model-actions/correction-history/model"' in page.data
     assert client.get('/model-actions/correction-history/missing').status_code==404
     readonly=create_app(basepath=str(tmp_path),read_write_enabled=False,secret_key='test')

@@ -79,6 +79,28 @@
     handle.addEventListener("pointercancel", finish);
   };
 
+  const panels = targets.map(target => target.closest('[data-convergence-panel]')).filter(Boolean);
+  const groups = new Map();
+  panels.forEach(panel => {
+    const group = panel.dataset.convergenceGroup;
+    if (!groups.has(group)) groups.set(group, []);
+    groups.get(group).push(panel);
+  });
+  const updatePanelWidths = () => {
+    groups.forEach(group => {
+      const visible = group.filter(panel => !panel.hidden);
+      const width = visible.length ? 12 / visible.length : 12;
+      group.forEach(panel => {
+        [4, 6, 12].forEach(size => panel.classList.toggle(`col-xl-${size}`, size === width));
+      });
+    });
+    targets.forEach(target => {
+      if (target.data && !target.closest('[data-convergence-panel]')?.hidden) {
+        window.Plotly.Plots.resize(target);
+      }
+    });
+  };
+
   const charts = [];
   targets.forEach((target) => {
     const index = Number.parseInt(target.dataset.modelConvergencePlot, 10);
@@ -93,6 +115,7 @@
     });
     if (plot.history_key) charts.push({target, panel, plot, ready});
   });
+  updatePanelWidths();
 
   const toggle = document.querySelector('[data-correction-history-toggle]');
   const status = document.querySelector('[data-correction-history-status]');
@@ -110,6 +133,7 @@
       if (panel) panel.hidden = !displayed.some(trace => trace.x?.length);
       window.Plotly.react(target, displayed, window.CmfgenPlotTheme.layout(layout), plot.config);
     });
+    updatePanelWidths();
     status.textContent = show ? (history.run_count ?
       `${history.run_count} earlier runs, ${history.record_count} completed solves. ${history.note}${history.limited ? ' History was truncated to its size limits.' : ''}${history.luminosity_data.length ? '' : ' No earlier luminosity records are available.'}` :
       'No earlier records are available.') : '';

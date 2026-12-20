@@ -169,7 +169,9 @@ def parse_outgen(path: Path) -> dict[str, object]:
             "rows": summary_rows,
         },
         "tables": tables,
-        "plots": state.get("plots", []),
+        # The correction and luminosity plots are always shown; the structural
+        # plots only when their source files provided data.
+        "plots": [plot for index, plot in enumerate(state.get("plots", [])) if index < 2 or plot["data"]],
         "default_plot_mode": "separate",
         "warnings": parser_warnings,
     }

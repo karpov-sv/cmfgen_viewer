@@ -14,18 +14,30 @@ const vm=require('node:vm'),fs=require('node:fs'),assert=require('node:assert/st
 const code=fs.readFileSync(process.argv[1],'utf8');
 const current={name:'Current',x:[10],y:[1]},earlier={name:'Earlier',x:[1,2],y:[4,3]};
 const luminosity={name:'Luminosity',x:[10],y:[0.1]},oldLuminosity={name:'Earlier luminosity',x:[1,2],y:[-2,0]};
-function setup(fetcher,stored=false,empty=false) {
+function setup(fetcher,stored=false,empty=false,structural=false,noLuminosity=false) {
  const renders=[],status={textContent:''},toggle={checked:false,dataset:{historyUrl:'/history',historyPreference:'model'},
   addEventListener(name,callback){this[name]=callback;}};
- const panels=[{hidden:false},{hidden:false}];
+ const makePanel=(group='iterations')=>({hidden:false,dataset:{convergenceGroup:group},classList:{values:new Set(['col-xl-6']),
+  toggle(name,on){if(on)this.values.add(name);else this.values.delete(name);},contains(name){return this.values.has(name);}}});
+ const panels=[makePanel(),makePanel()];
  const target={dataset:{modelConvergencePlot:'0'},closest(selector){return selector==='[data-convergence-panel]'?panels[0]:null;}};
  const second={dataset:{modelConvergencePlot:'1'},closest(selector){return selector==='[data-convergence-panel]'?panels[1]:null;}};
+ const targets=[target,second];
+ if(structural){panels.push(makePanel());targets.push({dataset:{modelConvergencePlot:'2'},
+  closest(selector){return selector==='[data-convergence-panel]'?panels[2]:null;}});
+  for(const group of ['grey','checkpoints','checkpoints']){
+   const index=panels.length;panels.push(makePanel(group));
+   targets.push({dataset:{modelConvergencePlot:String(index)},
+    closest(selector){return selector==='[data-convergence-panel]'?panels[index]:null;}});
+  }
+ }
  let calls=0;const storage=new Map(stored?[['cmfgen:correction-history:model','1']]:[]);
  vm.runInNewContext(code,{document:{getElementById(){return {textContent:JSON.stringify([
   {history_key:'data',data:empty?[]:[current],layout:{},config:{}},
-  {history_key:'luminosity_data',data:empty?[]:[luminosity],layout:{},config:{}}])};},
+  {history_key:'luminosity_data',data:empty||noLuminosity?[]:[luminosity],layout:{},config:{}},
+  ...(structural?['Structure','Grey','Temperature','Temperature change'].map(name=>({data:[{name,x:[10],y:[0.5]}],layout:{},config:{}})):[])])};},
   querySelector(selector){return selector==='[data-correction-history-toggle]'?toggle:status;},
-  querySelectorAll(){return [target,second];}},
+  querySelectorAll(){return targets;}},
   fetch(...args){calls++;return fetcher(...args);},window:{
    CmfgenPlotTheme:{layout: value=>value},
    Plotly:{newPlot(){return Promise.resolve();},react(target,data){renders.push(JSON.parse(JSON.stringify(data)));}},
@@ -34,6 +46,23 @@ function setup(fetcher,stored=false,empty=false) {
 }
 const response={ok:true,json(){return Promise.resolve({data:[earlier],luminosity_data:[oldLuminosity],run_count:1,record_count:2,note:'Separate runs',limited:false});}};
 (async()=>{
+ const mixed=setup(()=>Promise.resolve(response),false,false,true,true);
+ assert(mixed.panels[1].hidden,'missing luminosity starts hidden');
+ assert(mixed.panels[2].classList.contains('col-xl-6'),'two visible plots share a row');
+ mixed.toggle.checked=true;await mixed.toggle.change();
+ assert(!mixed.panels[1].hidden,'history reveals luminosity');
+ assert(mixed.panels[2].classList.contains('col-xl-4'),'three iteration plots share a row');
+ assert(!mixed.panels[2].classList.contains('col-xl-6'));
+ assert(mixed.panels[3].classList.contains('col-xl-12'),'grey plot has its own full row');
+ assert(mixed.panels[4].classList.contains('col-xl-6')&&mixed.panels[5].classList.contains('col-xl-6'),
+  'checkpoint plots share another row');
+ mixed.toggle.checked=false;await mixed.toggle.change();
+ assert(mixed.panels[1].hidden);
+ assert(mixed.panels[2].classList.contains('col-xl-6'),'turning history off restores paired widths');
+ assert(!mixed.panels[2].classList.contains('col-xl-12'));
+ assert(!mixed.panels[2].classList.contains('col-xl-4'));
+ assert(mixed.panels[3].classList.contains('col-xl-12'),'history changes leave the grey row unchanged');
+ assert(mixed.panels[4].classList.contains('col-xl-6')&&mixed.panels[5].classList.contains('col-xl-6'));
  const empty=setup(()=>Promise.resolve(response),false,true);
  assert(empty.panels.every(panel=>panel.hidden),'empty current panels start hidden');
  empty.toggle.checked=true;await empty.toggle.change();

@@ -282,6 +282,66 @@ Two interactive plots show correction magnitudes on a logarithmic axis and signe
 
 When current auxiliary files are available, the panel also reduces `CORRECTION_SUM` to the largest counts in the 100%, 10%, 1%, 0.1%, and 0.01% threshold columns and identifies the corresponding depths. Repeated output messages are grouped into a compact diagnostic list, including outer-boundary `J(mom)`/`J(ray)` discrepancies, oscillator-strength notices, continuum-frequency warnings, potentially omitted ions, weak-transition cuts, and atomic-data format metadata. Each group links to its source file.
 
+### Structural convergence: temperature, electron density and luminosity
+
+CMFGEN's maximum change, the correction plot and `EPS_TERM` follow the largest
+change of *any* variable. In cool or dense winds that is often a level of an ion
+whose population is a negligible fraction of its element (10⁻¹⁰ or far less),
+and such levels can keep changing by hundreds of percent while the structure has
+settled. Judge convergence by the quantities that set the structure and the
+spectrum:
+
+- **Temperature.** The largest temperature correction of each solve that lets
+  T vary should shrink steadily, typically by a similar factor per solve. A
+  plateau or growth needs review even when the population corrections look calm.
+- **Electron density.** The largest electron-density correction should be ≲1%
+  and shrinking; it follows the dominant (hydrogen and helium) ionization.
+- **Luminosity.** The generated luminosity should approach the target and stop
+  drifting, and OBSFLUX's normalized luminosity should be flat through the
+  depth grid; a jump between neighbouring depths shows where energy is created
+  or lost.
+- **Deep temperature.** In the diffusion region (τRoss ≳ 1) a converged model
+  has T close to the grey solution, so `GREY_SCL_FACOUT`'s T/T(grey) should be
+  near 1 there.
+- **Spectrum.** CMFGEN's largest change of the emergent spectrum over recent
+  full iterations measures what observations see.
+
+The panel shows these directly. A full-width **Structural convergence** summary above the cards gives the
+latest largest temperature correction (variable-T solves), electron-density
+correction, L/L* and spectrum change, with the trend of the last three
+temperature corrections and the change of L/L* over the last five iterations.
+**Temperature and electron-density corrections** plots both per iteration from
+the solution arrays in `STEQ_VALS` (the raw requested corrections, before any
+scaling; Lambda iterations are diamonds). Only the bounded tail of `STEQ_VALS`
+is read, and the latest completed iterations are paired with its last arrays.
+CMFGEN prints an iteration's largest increase and decrease before writing its
+array, so the pairing is verified: the newest arrays must reproduce the printed
+maxima (any depth holding a tied maximum is accepted) either of the newest
+iterations or, while the newest array is still being written, of the ones
+before it, which then leaves the newest iteration out. If both alignments fit,
+because successive iterations printed the same maxima, or neither does, or a
+Lambda iteration would carry a temperature correction, nothing is shown rather
+than mislabelled values. **Deep temperature versus grey** plots
+`GREY_SCL_FACOUT` (written by the final iteration of a run) against log τRoss
+with ±5% guides. **Temperature profile in recent checkpoints** overlays T by
+depth from the last six `SCRTEMP` records, and **Temperature change between
+checkpoints** shows the change per record by depth, which distinguishes a
+settling model from a drifting one. These four plots cover the latest run only;
+**Include earlier correction and luminosity history**, above the plots, adds
+archived runs to the correction and luminosity plots. On wide screens, the
+three iteration plots share the first row, grey temperature fills its own row,
+and checkpoint temperature profiles and changes share the last row. Available
+plots expand within their row when data is missing; narrower screens stack them.
+
+Quality checks add **Temperature and electron-density corrections** (1%
+advisory screen); **Largest population corrections**, which names the ions
+behind the latest largest corrections with their population fraction at that
+depth, from the selected checkpoint, and says when all are trace ions (below
+10⁻⁶ of their element); and **Deep temperature versus grey** (5% advisory screen
+at τRoss ≥ 1, with the implied luminosity factor T⁴). **Luminosity consistency
+through the model** also reports the largest change between neighbouring depths,
+with τRoss there.
+
 No universal **converged** badge is assigned. The displayed recent direction is descriptive, based on up to five non-lambda solver-change records, and may be decreasing, increasing, mixed, or non-monotonic. Scientific acceptance thresholds remain model- and workflow-dependent. Auxiliary files older than the latest run start are shown as stale or excluded instead of being mixed into the current summary.
 
 The results section displays **Convergence and numerical quality checks**, expanded automatically when review is needed. Execution success remains separate from scientific acceptance. Advisory screening thresholds are 1% for solver/population corrections and spectrum changes, and 2% for generated-versus-target luminosity and depth-dependent normalized luminosity consistency. These are viewer screening values, not native stopping criteria or a guarantee of convergence. Each measurement identifies its iteration or depth; the latest available spectrum measurement may precede the final iteration.
@@ -584,7 +644,7 @@ settings are restored as described above.
 
 ### Earlier runs in the convergence plots
 
-Enable **Show earlier runs** below the two convergence charts to
+Enable **Include earlier correction and luminosity history** above the convergence charts to
 include retained corrections and luminosity differences from previous automatic batches and consecutive
 main runs. The choice is remembered per model in the browser; the default view
 remains the current run. Historical data is fetched only when enabled, and

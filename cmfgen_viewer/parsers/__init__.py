@@ -176,7 +176,8 @@ GAMMA_VERBOSE_NAMES = {
 
 MAX_PARSE_FILE_BYTES = 256 * 1024 * 1024
 PARSER_CACHE_DEPENDENCIES = {
-    "OUTGEN": ("IN_ITS", "MODEL_SPEC", "CORRECTION_SUM", "CORRECTION_LINK", "WARNINGS", "TIMING", "J_COMP", "HYDRO", "OBSFLUX", "MEANOPAC"),
+    "OUTGEN": ("IN_ITS", "MODEL_SPEC", "CORRECTION_SUM", "CORRECTION_LINK", "WARNINGS", "TIMING", "J_COMP", "HYDRO", "OBSFLUX", "MEANOPAC",
+               "STEQ_VALS", "SCRTEMP", "POINT1", "MODEL", "GREY_SCL_FACOUT"),
     "OUTLTE": (
         "ML_COUNTER",
         "ltebat.log",
@@ -190,6 +191,18 @@ PARSER_CACHE_DEPENDENCIES = {
     "WIND_HYD": ("RVSIG_COL_NEW", "HYDRO_PARAMS", "ROSSELAND_LTE_TAB"),
 }
 BOUNDED_PARSERS = {parse_outgen, parse_outlte, parse_wind_hyd}
+
+
+# Content digests catch same-size, same-mtime rewrites of small dependencies.
+# Larger ones (solution arrays, checkpoints) are identified by their metadata:
+# hashing them on every lookup would read hundreds of MB per preview.
+DIGEST_DEPENDENCY_BYTES = 4 * 1024 * 1024
+
+
+def _dependency_digest(path: Path, info) -> str:
+    if info.st_size > DIGEST_DEPENDENCY_BYTES:
+        return f"inode:{info.st_ino}:ctime:{info.st_ctime_ns}"
+    return _file_digest(path)
 
 
 def _file_digest(path: Path) -> str:
@@ -303,7 +316,7 @@ def parse_known_file(path: Path) -> dict[str, object] | None:
                     name,
                     dependency_stat.st_mtime_ns,
                     dependency_stat.st_size,
-                    _file_digest(dependency),
+                    _dependency_digest(dependency, dependency_stat),
                 )
             )
         dependency_token = tuple(dependencies)

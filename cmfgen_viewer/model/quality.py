@@ -6,7 +6,30 @@ from pathlib import Path
 import re
 
 from ..formats.tokens import parse_float_token
+from .bulk_convergence import TRACE_FRACTION, bulk_steps, dominant_corrections, grey_ratios
 from .run_files import file_current_for_run, finite_float, read_text_tail
+
+GREY_SCREEN_PERCENT = 5.0
+
+
+def step_trend(values):
+    """Describe the last three values: shrinking, growing, or mixed."""
+    recent = [v for v in values if v > 0][-3:]
+    if len(recent) < 3:
+        return None
+    if all(b < 0.9 * a for a, b in zip(recent, recent[1:])):
+        return "shrinking"
+    if all(b > 1.1 * a for a, b in zip(recent, recent[1:])):
+        return "growing"
+    return "mixed"
+
+
+def _tau_by_depth(model_dir, started_epoch):
+    meanopac = model_dir / "MEANOPAC"
+    if not file_current_for_run(meanopac, started_epoch):
+        return {}
+    rows = [line.split() for line in read_text_tail(meanopac).splitlines()[1:]]
+    return {int(row[1]): finite_float(row[2]) for row in rows if len(row) >= 3 and row[1].isdigit()}
 
 
 @lru_cache(maxsize=16)
@@ -41,8 +64,10 @@ def _boundary_bands(path: str, mtime_ns: int, size: int) -> dict[str, tuple[floa
     return result
 
 
-def inspect_quality(model_dir, records, run_text, started_epoch, requested, correction):
+def inspect_quality(model_dir, records, run_text, started_epoch, requested, correction, *, bulk=None):
     checks = []
+    if bulk is None:
+        bulk = bulk_steps(model_dir, records, started_epoch)
 
     def add(code, label, level, detail, action, path="OUTGEN"):
         checks.append(dict(code=code, label=label, level=level, detail=detail,
@@ -185,16 +210,74 @@ def inspect_quality(model_dir, records, run_text, started_epoch, requested, corr
             complete = nd_match is None or len(values) == int(nd_match[1])
             if values and all(v is not None for v in values) and complete:
                 deviation, depth = max((100 * abs(v - 1), i + 1) for i, v in enumerate(values))
+                jump = ""
+                if len(values) > 1:
+                    step, inner = max((abs(values[i] - values[i + 1]), i + 1) for i in range(len(values) - 1))
+                    tau = _tau_by_depth(model_dir, started_epoch)
+                    where = (f" (τRoss {tau[inner]:.3g}–{tau[inner + 1]:.3g})"
+                             if tau.get(inner) is not None and tau.get(inner + 1) is not None else "")
+                    jump = (f" The largest change between neighbouring depths is {100 * step:.3g}% of L[ND], "
+                            f"between depths {inner} and {inner + 1}{where}: energy is created or lost there.")
                 add("luminosity_depth", "Luminosity consistency through the model",
                     "warning" if deviation > 2 else "info",
                     f"Maximum deviation from unity {deviation:.4g}% at depth {depth} "
-                    f"across {len(values)} depths; advisory screening threshold 2%.",
+                    f"across {len(values)} depths; advisory screening threshold 2%.{jump}",
                     "Review the depth profile and energy balance; this normalized check is not the observed luminosity.",
                     "OBSFLUX")
             else:
                 add("luminosity_depth", "Luminosity consistency through the model", "unknown",
                     "The normalized luminosity vector is incomplete or contains invalid/non-finite values.",
                     "Inspect OBSFLUX before accepting the model.", "OBSFLUX")
+
+    if bulk.get("available"):
+        steps = bulk["steps"]
+        variable = [s for s in steps if s["mode"] == "variable T" and s["temperature_percent"] > 0]
+        latest = steps[-1]
+        parts = []
+        if variable:
+            step = variable[-1]
+            trend = step_trend([s["temperature_percent"] for s in variable])
+            parts.append(f"largest temperature correction {step['temperature_percent']:.3g}% at depth "
+                         f"{step['temperature_depth']} (global iteration {step['global_iteration']})"
+                         + (f", {trend} over the last three variable-T solves" if trend else ""))
+        else:
+            parts.append("no variable-temperature solve in this run")
+        parts.append(f"largest electron-density correction {latest['electron_percent']:.3g}% at depth "
+                     f"{latest['electron_depth']} (global iteration {latest['global_iteration']})")
+        level = ("warning" if not variable or variable[-1]["temperature_percent"] > 1
+                 or latest["electron_percent"] > 1 else "info")
+        add("bulk_corrections", "Temperature and electron-density corrections", level,
+            ("; ".join(parts)[:1].upper() + "; ".join(parts)[1:]) + ". Advisory screening threshold 1%.",
+            "These follow the structure itself, unlike the largest population correction, which trace "
+            "levels can dominate. Look for steadily shrinking values over several solves.", "STEQ_VALS")
+        dominant = dominant_corrections(model_dir, bulk)
+        if dominant:
+            described = "; ".join(
+                f"{d['ion']}{'' if d['level'] is None else ' level ' + str(d['level'])} "
+                f"{d['change_percent']:+.3g}% at depth {d['depth']}"
+                + ("" if d["fraction"] is None else f" (ion fraction {d['fraction']:.2g})")
+                for d in dominant)
+            trace = all(d["trace"] for d in dominant)
+            mixed = any(d["trace"] is False for d in dominant)
+            add("dominant_corrections", "Largest population corrections", "info",
+                f"Latest solution: {described}."
+                + (f" All are in trace ions (fraction below {TRACE_FRACTION:g} of their element), which "
+                   "barely affect the structure." if trace else
+                   " Some are in ions that are not negligible at that depth." if mixed else ""),
+                "When the largest corrections sit in trace ions, CMFGEN's maximum change and EPS_TERM can "
+                "stay large while the model converges; judge temperature, electron density, luminosity and "
+                "the spectrum instead.", "STEQ_VALS")
+
+    grey = [(tau, ratio) for tau, ratio in grey_ratios(model_dir, started_epoch) if tau >= 0]
+    if grey:
+        log_tau, ratio = max(grey, key=lambda item: abs(item[1] - 1))
+        add("deep_grey", "Deep temperature versus grey",
+            "warning" if 100 * abs(ratio - 1) > GREY_SCREEN_PERCENT else "info",
+            f"Largest T/T(grey) departure at τRoss ≥ 1: {ratio:.4g} at log τ = {log_tau:.3g} "
+            f"(about {ratio ** 4:.3g}× the luminosity those layers should carry); advisory screening "
+            f"threshold {GREY_SCREEN_PERCENT:g}%.",
+            "In the diffusion region a converged model has T close to the grey solution. A persistent "
+            "departure means the deep energy balance has not settled.", "GREY_SCL_FACOUT")
 
     meanopac = model_dir / "MEANOPAC"
     if file_current_for_run(meanopac, started_epoch):
