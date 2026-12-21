@@ -230,3 +230,13 @@ def test_depth_mismatch_stop_selects_the_radiation_cache_remedy():
             " ND_EXT is          70\n ND in EDDFACTOR_INFO is          50\n")
     assert recovery_action({'passes': [{'diagnostic_tail': tail}]}) == 'radiation_cache'
     assert recovery_action({'passes': [{'diagnostic_tail': ' Error with EDDFACTOR_INFO\n'}]}) is None
+
+
+def test_ion_lines_with_unmarked_trailing_text_match_the_restart_layout(tmp_path):
+    write_checkpoint(tmp_path)
+    (tmp_path / 'MODEL_SPEC').write_text('2 [ND]\n1 [NC]\n3 [NP]\n'
+                                         ' 45,45,67  [NV_ISF]   restored: N V at the core\n')
+    (tmp_path / 'MODEL').write_text('2 !Number of depth points\n3 !Total number of variables\n'
+                                    ' Species  N_F  N_S  Z  Gion  Mass\n NV  67  45  5.0  1.0  14.0\n\f')
+    errors = inspect_restart(tmp_path)['errors']
+    assert not any('layout differs' in error for error in errors)

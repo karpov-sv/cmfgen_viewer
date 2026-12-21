@@ -9,7 +9,9 @@ from __future__ import annotations
 import re
 from dataclasses import asdict, dataclass
 
-KEYWORD_ROW_RE = re.compile(r"^\s*(.*?)\s+\[([A-Za-z0-9_./+=-]+)\](?:\s*!\s*(.*))?\s*$")
+# CMFGEN (RD_OPTIONS_INTO_STORE) reads the value before [KEY] and ignores
+# everything after it, with or without a "!".
+KEYWORD_ROW_RE = re.compile(r"^\s*(.*?)\s+\[([A-Za-z0-9_./+=-]+)\](?:\s*!?\s*(.*?))?\s*$")
 # Lookup identifiers remain normalized; these native keys require mixed case.
 NATIVE_VADAT_KEY_SPELLINGS = {"INCL_DSLDT": "INCL_dSLdT", "MAX_DT": "MAX_dT"}
 
