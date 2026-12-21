@@ -320,15 +320,27 @@ maxima (any depth holding a tied maximum is accepted) either of the newest
 iterations or, while the newest array is still being written, of the ones
 before it, which then leaves the newest iteration out. If both alignments fit,
 because successive iterations printed the same maxima, or neither does, or a
-Lambda iteration would carry a temperature correction, nothing is shown rather
-than mislabelled values. **Deep temperature versus grey** plots
+solve that held the temperature fixed would carry a temperature correction at
+every depth, nothing is shown rather than mislabelled values. A Lambda
+iteration can still change the temperature: CMFGEN holds it fixed only when it
+prints "Temperature held fixed". When `OUTGEN` is a finished run's archived log
+(matched byte for byte against its journal), the steps that run recorded when it
+finished take precedence: after an automatic rollback, `OUTGEN` is the restored
+run's log while `STEQ_VALS` ends with the undone attempt's arrays, which can
+even reproduce the restored run's printed maxima. Arrays read from
+`STEQ_VALS` are then used only if they are the arrays the run recorded, which
+the runner identifies by a digest of each array's own rows; equal temperature
+and electron-density maxima are not enough. Otherwise the plot
+shows the recorded steps, says so in the structural card, and leaves out the
+ion-level corrections, which need the solution array. **Deep temperature versus grey** plots
 `GREY_SCL_FACOUT` (written by the final iteration of a run) against log τRoss
 with ±5% guides. **Temperature profile in recent checkpoints** overlays T by
 depth from the last six `SCRTEMP` records, and **Temperature change between
 checkpoints** shows the change per record by depth, which distinguishes a
 settling model from a drifting one. These four plots cover the latest run only;
 **Include earlier correction and luminosity history**, above the plots, adds
-archived runs to the correction and luminosity plots. On wide screens, the
+earlier runs of the same solution to the correction, luminosity and
+temperature/electron-density correction plots. On wide screens, the
 three iteration plots share the first row, grey temperature fills its own row,
 and checkpoint temperature profiles and changes share the last row. Available
 plots expand within their row when data is missing; narrower screens stack them.
@@ -645,27 +657,44 @@ settings are restored as described above.
 ### Earlier runs in the convergence plots
 
 Enable **Include earlier correction and luminosity history** above the convergence charts to
-include retained corrections and luminosity differences from previous automatic batches and consecutive
-main runs. The choice is remembered per model in the browser; the default view
+include retained corrections, luminosity differences and temperature/electron-density
+corrections from the earlier runs that led to the current checkpoint. The choice is remembered per model in the browser; the default view
 remains the current run. Historical data is fetched only when enabled, and
 turning the checkbox off returns to the current-run view. The control is also
 available while a new OUTGEN run has no completed solves yet.
 
-The checkbox controls both panels. Luminosity differences retain their sign,
+The checkbox controls all three panels. Luminosity differences retain their sign,
 including zero values; missing historical luminosity values are left out.
 Panels without current-run points stay hidden while history is off. The checkbox
 remains available; enabling it reveals panels with retained history.
 
-Earlier invocations are separate, lighter dotted traces. Hover details identify
-the run, status, automatic phase when recorded, and Lambda/temperature mode.
-Failed and rolled-back attempts remain visible with labels; curves are not
-joined across invocations. The horizontal axis remains the native global
-iteration counter, which can repeat or move backward after restarts. Runs may
-also have used different physical parameters or numerical controls.
+Earlier invocations are separate, lighter dotted traces. They add no legend
+entries of their own: each quantity's legend entry toggles the current trace
+together with its earlier runs, and a quantity without a current trace keeps one
+entry for its earlier runs. Hover details identify the run, status, automatic
+phase when recorded, and Lambda/temperature mode; curves are not joined across
+invocations. Only the current solution's chain is
+shown. Starting from the first iteration the current run inherited, runs are
+followed back in time: each contributes its iterations up to that point, which
+then moves to where that run itself started. Iterations later undone by a
+rewind, runs on abandoned branches and rolled-back automatic attempts are left
+out, and the chain ends at the latest fresh start, so a fresh run shows no
+history. An automatic rollback restores `OUTGEN` with the checkpoint, so the
+current run becomes the restored one, and every attempt the rollback undid
+(including earlier steps of a rejected trial that are not themselves marked
+as restored) lies beyond the chain. A run whose log was not archived (a cancelled one, say) still links
+the chain through the restart point recorded in its plan, and ends it if it was
+a fresh start. Runs may have used different physical parameters or numerical
+controls.
 
-History uses earlier appended OUTGEN segments, retained native main-run logs,
-and automatic-run evidence when logs have been compacted. The current invocation
-and duplicate copies are excluded. Missing or overwritten unarchived history
+The runner records each main run's largest temperature and electron-density
+corrections in its journal (`structural_steps` in `result.json`) when the run
+ends, pairing only the `STEQ_VALS` arrays written after the run started. Runs
+recorded before this existed have no structural history.
+
+History uses earlier appended OUTGEN segments, retained native main-run logs
+with their plans and journals, and automatic-run evidence when logs have been
+compacted. The current invocation and duplicate copies are excluded. Missing or overwritten unarchived history
 cannot be reconstructed. Reads are limited to 250 recent runner archive entries,
 64 MiB total (8 MiB per file), and 5,000 historical completed solves; the chart
 reports truncation. Archive symlinks are not followed.

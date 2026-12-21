@@ -128,7 +128,19 @@
       const data = JSON.parse(JSON.stringify(plot.data));
       const layout = JSON.parse(JSON.stringify(plot.layout));
       layout.uirevision = show ? 'earlier-runs' : 'current-run';
-      const earlier = show ? history[plot.history_key] : [];
+      const earlier = show ? (history[plot.history_key] || []) : [];
+      // Earlier runs share the current trace's legend group, so one legend entry toggles both.
+      // A quantity without a current trace keeps one entry from its earliest-listed run.
+      data.forEach(trace => { trace.legendgroup ||= trace.name; });
+      // Plotly separates legend groups by 10 px; keep the ungrouped spacing.
+      layout.legend = {...layout.legend, tracegroupgap: 0};
+      const listed = new Set(data.filter(trace => trace.showlegend !== false).map(trace => trace.legendgroup));
+      earlier.forEach(trace => {
+        if (trace.legendgroup && !listed.has(trace.legendgroup)) {
+          trace.showlegend = true;
+          listed.add(trace.legendgroup);
+        }
+      });
       const displayed = [...earlier, ...data];
       if (panel) panel.hidden = !displayed.some(trace => trace.x?.length);
       window.Plotly.react(target, displayed, window.CmfgenPlotTheme.layout(layout), plot.config);

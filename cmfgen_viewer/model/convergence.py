@@ -3,12 +3,15 @@
 from __future__ import annotations
 
 from datetime import datetime
+import filecmp
+import hashlib
+import json
 import math
 from pathlib import Path
 import re
 
 from ..formats.tokens import format_number, parse_numeric_tokens
-from .bulk_convergence import bulk_steps, checkpoint_temperatures, grey_ratios
+from .bulk_convergence import bulk_steps, checkpoint_temperatures, grey_ratios, recorded_steps
 from .quality import inspect_quality, step_trend
 from .run_files import file_current_for_run, finite_float, read_limited_tail, read_text_tail
 
@@ -504,6 +507,7 @@ def bulk_plots(bulk: dict, temperatures: list[dict], grey: list[tuple[float, flo
             })
     plots = [_plot("Temperature and electron-density corrections", data, "Global iteration",
                    "Largest requested change (%)", y_scale="log")]
+    plots[0]["history_key"] = "structural_data"
 
     grey_data = []
     if grey:
@@ -584,6 +588,8 @@ def _bulk_card(bulk: dict, records: list[dict[str, object]]) -> dict[str, object
     if spectrum is not None:
         values.append(f"spectrum {format_number(spectrum['spectrum_latest_change_percent'])}%")
         metrics.append({"label": "Spectrum change", "value": f"{format_number(spectrum['spectrum_latest_change_percent'])}%"})
+    if bulk.get("note"):
+        details.append(bulk["note"])
     return {"kind": "structural", "label": "Structural convergence", "metrics": metrics,
             "value": " · ".join(values), "detail": " ".join(details)}
 
@@ -595,6 +601,119 @@ def parse_run_started_epoch(started_at: str | None) -> float | None:
         return datetime.strptime(started_at, "%d-%b-%Y %H:%M:%S").astimezone().timestamp()
     except ValueError:
         return None
+
+
+def structural_steps_since(model_dir: Path, since_offset: int) -> dict[str, object]:
+    """Largest T/Ne corrections of the run that started when STEQ_VALS had ``since_offset`` bytes.
+
+    The runner stores these in its journal: STEQ_VALS keeps growing, so later
+    runs cannot tell which of its arrays belonged to an earlier invocation.
+    """
+    text, _ = read_limited_tail(model_dir / "OUTGEN", MAX_OUTGEN_BYTES)
+    runs = run_segments(text)
+    if not runs:
+        return {"steps": [], "reason": "OUTGEN has no readable run data."}
+    started_at, run_text = runs[-1]
+    bulk = bulk_steps(model_dir, parse_iteration_records(run_text), parse_run_started_epoch(started_at),
+                      since_offset=since_offset)
+    if not bulk.get("available"):
+        return {"steps": [], "reason": bulk.get("reason", "")}
+    return {"steps": bulk["steps"], "limited": bool(bulk.get("limited"))}
+
+
+JOURNAL_RUN_RE = re.compile(r"^\d{8}T\d{6}Z-[a-f0-9]{8}$")
+JOURNAL_SEARCH_LIMIT = 50
+JOURNAL_RESULT_BYTES = 8 * 1024 * 1024
+
+
+def _tail_digest(path: Path, size: int) -> str | None:
+    try:
+        with path.open("rb") as stream:
+            stream.seek(max(0, size - 64 * 1024))
+            return hashlib.blake2b(stream.read(), digest_size=16).hexdigest()
+    except OSError:
+        return None
+
+
+def journal_structural_steps(model_dir: Path, outgen: Path) -> tuple[str, list[dict]] | None:
+    """Steps a finished run recorded in its journal, if ``outgen`` is that run's archived log.
+
+    An automatic rollback restores OUTGEN with the checkpoint but leaves
+    STEQ_VALS holding the arrays of the undone attempt, so the restored
+    run's own steps can only come from its journal.
+    """
+    root = model_dir / ".cmfgen-runs"
+    try:
+        info = outgen.stat()
+        if root.is_symlink() or not root.is_dir():
+            return None
+        names = sorted((p.name for p in root.iterdir() if JOURNAL_RUN_RE.fullmatch(p.name)), reverse=True)
+    except OSError:
+        return None
+    digest = None
+    for name in names[:JOURNAL_SEARCH_LIMIT]:
+        folder = root / name
+        log, result = folder / "main" / "OUTGEN", folder / "result.json"
+        try:
+            if any(path.is_symlink() for path in (folder, folder / "main", log, result)):
+                continue
+            if not log.is_file() or log.stat().st_size != info.st_size:
+                continue
+            digest = digest or _tail_digest(outgen, info.st_size)
+            if digest is None or _tail_digest(log, info.st_size) != digest:
+                continue
+            # Size and tail only pre-filter: runs can end with identical output. filecmp
+            # caches the full comparison by both files' stat signatures.
+            if not filecmp.cmp(outgen, log, shallow=False):
+                continue
+            if not result.is_file() or result.stat().st_size > JOURNAL_RESULT_BYTES:
+                return None
+            report = json.loads(result.read_text(encoding="utf-8"))
+        except (OSError, ValueError, RecursionError):
+            return None
+        steps = recorded_steps(report.get("structural_steps")) if isinstance(report, dict) else []
+        return (name, steps) if steps else None
+    return None
+
+
+def _same_steps(live: list[dict], recorded: list[dict]) -> bool:
+    """Whether every live step comes from the very array the run recorded for that iteration.
+
+    Equal T and Ne maxima are not enough: an undone attempt's array can share
+    them while differing in depth or in the ions it corrects.
+    """
+    by_iteration = {step["global_iteration"]: step for step in recorded}
+    for step in live:
+        other = by_iteration.get(step["global_iteration"])
+        if other is None or not other.get("array") or step.get("array") != other["array"]:
+            return False
+    return bool(live)
+
+
+def _recorded_or_live_steps(model_dir: Path, outgen: Path, records: list[dict], live: dict) -> dict:
+    """Prefer what a finished run recorded over arrays whose provenance cannot be checked.
+
+    When ``outgen`` is a finished run's archived log (as after an automatic
+    rollback), STEQ_VALS may end with arrays of a later, undone attempt, and
+    those can even reproduce the restored run's printed maxima. The live
+    pairing is kept only if it agrees with the run's recorded steps.
+    """
+    if not records:
+        return live
+    recorded = journal_structural_steps(model_dir, outgen)
+    if recorded is None:
+        return live
+    completed = {r["global_iteration"] for r in records}
+    steps = [step for step in recorded[1] if step["global_iteration"] in completed]
+    if not steps:
+        return live
+    if live.get("available") and _same_steps(live["steps"], steps):
+        return live
+    # Without the solution array, ion-level corrections stay unavailable.
+    return {"available": True, "steps": steps, "limited": False, "pending_iteration": False,
+            "journal": recorded[0],
+            "note": f"Recorded by run {recorded[0]} when it finished; STEQ_VALS now ends with arrays "
+                    "from a later attempt."}
 
 
 def correction_summary(
@@ -774,7 +893,7 @@ def inspect_model_convergence(
     started_epoch = parse_run_started_epoch(started_at)
     requested = _requested_iterations(model_dir)
     correction = correction_summary(model_dir, started_epoch)
-    bulk = bulk_steps(model_dir, records, started_epoch)
+    bulk = _recorded_or_live_steps(model_dir, outgen, records, bulk_steps(model_dir, records, started_epoch))
     quality = inspect_quality(model_dir, records, run_text, started_epoch, requested, correction, bulk=bulk)
     cards = _summary_cards(model_dir, records, requested, started_epoch)
     card = _bulk_card(bulk, records)
@@ -792,7 +911,7 @@ def inspect_model_convergence(
         "cards": cards,
         "plots": convergence_plots(records) + bulk_plots(
             bulk, checkpoint_temperatures(model_dir), grey_ratios(model_dir, started_epoch)),
-        "bulk": {key: bulk[key] for key in ("available", "reason", "limited") if key in bulk},
+        "bulk": {key: bulk[key] for key in ("available", "reason", "limited", "journal", "note") if key in bulk},
         "correction_summary": correction,
         "quality": quality,
         "warnings": _warning_summary(model_dir, run_text, started_epoch),

@@ -1062,3 +1062,24 @@ def test_fresh_start_retires_radiation_caches_from_another_grid(workspace, check
     # Like retired checkpoints, recomputable calculated state is not kept by the
     # default recovery policy; CMFGEN recomputes the factors on the new grid.
     assert result["status"] == "succeeded"
+
+
+def test_main_records_the_structural_steps_of_its_own_solution_arrays(workspace):
+    from test_bulk_convergence import NT, _array, _model, _outgen, _record
+    model, make_plan = workspace
+    (model.parent / "layout").mkdir()
+    layout = (_model(model.parent / "layout") / "MODEL").read_text()
+    earlier, current = {NT: [0.5, -2.0]}, {NT: [0.25, 0.1]}
+    (model / "STEQ_VALS").write_text(_array(earlier))
+    code = SUCCESS + f"""
+(p/'MODEL').write_text({layout!r})
+with (p/'STEQ_VALS').open('a') as stream:
+    stream.write({_array(current)!r})
+(p/'OUTGEN').write_text({_outgen([_record(6, earlier), _record(7, current)])!r})
+"""
+    plan = make_plan(code)
+    plan["stage"] = "main"
+    plan["passes"] = [{"id": "main", "overrides": {}}]
+    result = run_plan(plan)
+    recorded = json.loads((Path(result["journal"]) / "result.json").read_text())
+    assert [(s["global_iteration"], s["temperature_percent"]) for s in recorded["structural_steps"]["steps"]] == [(7, 0.25)]

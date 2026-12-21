@@ -121,6 +121,16 @@ def _fingerprint(path: Path, end: int) -> str | None:
         return None
 
 
+def _array_identity(segment: bytes) -> str:
+    """Digest of an array's own rows, unchanged by whatever CMFGEN appends after it.
+
+    The ``#`` rows belong to the solution array; the next iteration's STEQ
+    ARRAY that follows uses other row markers.
+    """
+    rows = list(ROW.finditer(segment))
+    return hashlib.blake2b(segment[rows[0].start():rows[-1].end()] if rows else b"", digest_size=16).hexdigest()
+
+
 def solution_arrays(model: Path, nd: int, nt: int) -> dict:
     """Recent complete STEQ_VALS arrays, read incrementally from a bounded tail.
 
@@ -165,6 +175,7 @@ def solution_arrays(model: Path, nd: int, nt: int) -> dict:
         parsed["offsets"] = (start + position, start + end)
         # Identifies the array's content for caches that outlive a rewrite.
         parsed["digest"] = hashlib.blake2b(data[position:end], digest_size=16).hexdigest()
+        parsed["identity"] = _array_identity(data[position:end])
         arrays.append(parsed)
     arrays = arrays[-MAX_ARRAYS:]
     with _LOCK:
@@ -248,8 +259,13 @@ def _largest(values):
     return abs(value), depth + 1
 
 
-def bulk_steps(model: Path, records: list[dict], started_epoch: float | None) -> dict:
-    """Pair the latest run's completed iterations with their solution arrays."""
+def bulk_steps(model: Path, records: list[dict], started_epoch: float | None, *,
+               since_offset: int | None = None) -> dict:
+    """Pair the latest run's completed iterations with their solution arrays.
+
+    ``since_offset`` is the STEQ_VALS size when the run started (CMFGEN only
+    appends to it); arrays written before it are then never paired.
+    """
     model = Path(model)
     layout = model_layout(model)
     if layout is None:
@@ -259,6 +275,13 @@ def bulk_steps(model: Path, records: list[dict], started_epoch: float | None) ->
     completed = [r for r in records if "maximum_increase_percent" in r or "maximum_decrease_percent" in r]
     found = solution_arrays(model, layout["nd"], layout["nt"])
     arrays = found["arrays"]
+    if since_offset is not None:
+        try:
+            if (model / "STEQ_VALS").stat().st_size < since_offset:
+                return {"available": False, "reason": "STEQ_VALS was replaced during the run."}
+        except OSError:
+            return {"available": False, "reason": "STEQ_VALS is missing."}
+        arrays = [array for array in arrays if array["offsets"][0] >= since_offset]
     if not completed or not arrays:
         return {"available": False, "reason": "No completed iteration with a readable solution array yet."}
     # CMFGEN prints an iteration's correction summary before writing its
@@ -281,15 +304,42 @@ def bulk_steps(model: Path, records: list[dict], started_epoch: float | None) ->
         electrons, electron_depth = _largest(array["electrons"])
         mode = ("Lambda" if record.get("lambda_iteration") else
                 "fixed T" if record.get("temperature_fixed") else "variable T")
-        # Lambda and fixed-T solves cannot change T at every depth; a nonzero
-        # T correction there means the pairing is wrong, so show nothing.
-        if record.get("lambda_iteration") and temperature > 1e-9:
+        # A solve that held T fixed (at all depths or at some) leaves a zero
+        # T correction there; T corrections at every depth mean the pairing
+        # is wrong, so show nothing. A Lambda iteration alone may change T.
+        if record.get("temperature_fixed") and min(abs(v) for v in array["temperature"]) > 1e-9:
             return {"available": False, "reason": "Solution arrays do not line up with the recorded iterations."}
         steps.append({"global_iteration": record["global_iteration"], "mode": mode,
                       "temperature_percent": temperature, "temperature_depth": temperature_depth,
-                      "electron_percent": electrons, "electron_depth": electron_depth})
+                      "electron_percent": electrons, "electron_depth": electron_depth,
+                      "array": array["identity"]})
     return {"available": True, "steps": steps, "layout": layout, "last_array": paired[-1][1],
             "limited": found["limited"] or len(paired) < len(completed), "pending_iteration": withheld}
+
+
+def recorded_steps(value, limit: int = 5000) -> list[dict]:
+    """Validated steps from a runner journal's ``structural_steps`` entry."""
+    steps = value.get("steps") if isinstance(value, dict) else None
+    result = []
+    for step in steps[:limit] if isinstance(steps, list) else []:
+        if not isinstance(step, dict) or type(step.get("global_iteration")) is not int:
+            continue
+        row = {"global_iteration": step["global_iteration"], "mode": str(step.get("mode", ""))[:20]}
+        for key, depth in (("temperature_percent", "temperature_depth"), ("electron_percent", "electron_depth")):
+            number = step.get(key)
+            try:
+                valid = type(number) in (int, float) and math.isfinite(number) and number >= 0
+            except OverflowError:  # JSON integers can exceed any float.
+                valid = False
+            if not (valid and type(step.get(depth)) is int):
+                break
+            row[key], row[depth] = number, step[depth]
+        else:
+            identity = step.get("array")
+            if isinstance(identity, str) and re.fullmatch(r"[0-9a-f]{32}", identity):
+                row["array"] = identity
+            result.append(row)
+    return result
 
 
 def _checkpoint_populations(model: Path, layout: dict, limit: int) -> dict | None:

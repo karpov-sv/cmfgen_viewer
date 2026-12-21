@@ -34,6 +34,7 @@ from ..core.file_snapshot import snapshot
 from .recipe import build_run_plan
 from ..model.validation import validate_rosseland_table, validate_rvsig_structure, validate_rvtj_core
 from ..model.checkpoint_state import RESTART_FILES, inspect_restart, observe_startup
+from ..model.convergence import structural_steps_since
 from .output import TerminalOutput
 from .status import inspect_model_status
 
@@ -402,6 +403,7 @@ class _NativeRun:
     process: object = None
     main_before: dict | None = None
     solution_offset: int = 0
+    structural_offset: int | None = None
     history_refresh_before: dict | None = None
     prior_main_history: object = None
 
@@ -656,6 +658,8 @@ def _prepare_pass_outputs(run, step, previous):
         from .auto.entry import capture_main_evidence
         run.main_before = capture_main_evidence(model, cwd, plan)
         run.solution_offset = (cwd / "STEQ_VALS").stat().st_size if (cwd / "STEQ_VALS").is_file() else 0
+    if stage == "main" and run.structural_offset is None:
+        run.structural_offset = (cwd / "STEQ_VALS").stat().st_size if (cwd / "STEQ_VALS").is_file() else 0
     retired = (*logs, *plan.get("cache_files", []))
     native_names = tuple(dict.fromkeys((*retired, *products, "TIMING", "OUT_PARAMS")))
     for name in native_names:
@@ -918,6 +922,13 @@ def _finish_run(run):
                 "summary": "End-of-run recommendations unavailable; review native diagnostics.",
                 "evidence_error": f"{type(exc).__name__}: {exc}"}
         event("main_diagnostics", report=result["main_diagnostics"])
+    if run.structural_offset is not None and any("returncode" in record for record in result["passes"]):
+        # Kept for the earlier-run history: STEQ_VALS keeps growing, so its
+        # arrays cannot be assigned to this invocation later.
+        try:
+            result["structural_steps"] = structural_steps_since(run.cwd, run.structural_offset)
+        except Exception as exc:  # A history aid must never change native execution status.
+            result["structural_steps"] = {"steps": [], "reason": f"{type(exc).__name__}: {exc}"}
     result["recovery"] = compact_recovery(journal)
     result["finished_at"] = datetime.now(timezone.utc).isoformat()
     write_json_report(journal / "result.json", result)

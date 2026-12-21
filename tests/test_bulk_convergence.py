@@ -126,8 +126,18 @@ def test_incomplete_model_directories_make_checkpoint_evidence_unavailable(tmp_p
 def test_bulk_steps_refuse_misaligned_or_stale_arrays(tmp_path):
     model = _model(tmp_path)
     (model / 'STEQ_VALS').write_text(_array({NT: [1.0, 0.5]}))
-    misaligned = bc.bulk_steps(model, [_record(1, {NT: [1.0, 0.5]}, lam=True)], time.time() - 5)
+    misaligned = bc.bulk_steps(model, [_record(1, {NT: [1.0, 0.5]}, fixed=True)], time.time() - 5)
     assert not misaligned['available'] and 'line up' in misaligned['reason']
+    # T held fixed at some depths only, or a Lambda iteration with variable T (CMFGEN only
+    # fixes T when it prints "Temperature held fixed"), pairs normally.
+    (model / 'STEQ_VALS').write_text(_array({NT: [1.0, 0.0]}))
+    assert bc.bulk_steps(model, [_record(1, {NT: [1.0, 0.0]}, fixed=True)], time.time() - 5)['available']
+    lam = _record(1, {NT: [1.0, 0.0]}, lam=True)
+    lam['temperature_fixed'] = False
+    (model / 'STEQ_VALS').write_text(_array({NT: [1.0, 0.5]}))
+    lam = {**lam, **_record(1, {NT: [1.0, 0.5]}), 'lambda_iteration': True}
+    paired = bc.bulk_steps(model, [lam], time.time() - 5)
+    assert paired['available'] and paired['steps'][0]['mode'] == 'Lambda'
     old = time.time() - 3600
     os.utime(model / 'STEQ_VALS', (old, old))
     stale = bc.bulk_steps(model, [_record(1, {NT: [1.0, 0.5]})], time.time() - 5)
@@ -182,7 +192,8 @@ def test_card_and_plots_summarise_structural_convergence(tmp_path):
     assert titles[0] == 'Temperature and electron-density corrections'
     assert [len(p['data']) for p in plots] == [2, 4, 2, 1]
     assert plots[3]['data'][0]['y'] == pytest.approx([-2.0, 0.0])
-    assert not any('history_key' in p for p in plots)  # Earlier-run history covers only OUTGEN plots.
+    # Runner journals keep per-run T/Ne steps; checkpoint and grey plots have no earlier-run history.
+    assert [p.get('history_key') for p in plots] == ['structural_data', None, None, None]
     assert bulk_plots({'available': False}, [], [])[0]['data'] == []
 
 
@@ -245,3 +256,167 @@ def test_tied_maxima_accept_the_depth_native_solveba_prints(tmp_path):
     bulk = bc.bulk_steps(model, [record], time.time() - 5)
     assert bulk['available'] and bulk['steps'][0]['temperature_percent'] == 0.5
     assert not bc.bulk_steps(model, [{**record, 'maximum_increase_depth': 3}], time.time() - 5)['available']
+
+
+def _outgen(records):
+    text = 'Model started on: 01-Jan-2026 00:00:00\n'
+    for r in records:
+        text += f"Current great iteration count is {r['global_iteration']}\n"
+        for direction in ('increase', 'decrease'):
+            text += (f"Maximum % {direction} at depth {r[f'maximum_{direction}_depth']} is "
+                     f"{r[f'maximum_{direction}_percent']:.2E} (BA computed) --- iteration {r['global_iteration']}\n")
+        text += 'Maximm changes as returned by SOLVEBA_V13 is 1.0\n'
+    return text
+
+
+def test_run_steps_ignore_arrays_written_before_the_run_started(tmp_path):
+    from cmfgen_viewer.model.convergence import structural_steps_since
+    model = _model(tmp_path)
+    earlier, current = {NT: [0.5, -2.0]}, {NT: [0.25, 0.1]}
+    (model / 'STEQ_VALS').write_text(_array(earlier))
+    offset = (model / 'STEQ_VALS').stat().st_size
+    with (model / 'STEQ_VALS').open('a') as stream:
+        stream.write(_array(current))
+    # Iteration 6 prints what the earlier run's array holds, but its own array was never written.
+    (model / 'OUTGEN').write_text(_outgen([_record(6, earlier), _record(7, current)]))
+    assert [s['global_iteration'] for s in structural_steps_since(model, 0)['steps']] == [6, 7]
+    steps = structural_steps_since(model, offset)['steps']
+    assert [(s['global_iteration'], s['temperature_percent']) for s in steps] == [(7, 0.25)]
+    assert structural_steps_since(model, offset + 10**6) == {'steps': [], 'reason': 'STEQ_VALS was replaced during the run.'}
+
+
+def test_restored_run_uses_the_steps_its_journal_recorded(tmp_path):
+    import json
+    from cmfgen_viewer.model.convergence import inspect_model_convergence
+    model = _model(tmp_path)
+    kept, undone = {NT: [0.5, -2.0]}, {NT: [40.0, 0.1]}
+    log = _outgen([_record(6, kept)])
+    # The rolled-back attempt appended its array; rollback restored OUTGEN only.
+    (model / 'STEQ_VALS').write_text(_array(kept) + _array(undone))
+    (model / 'OUTGEN').write_text(log)
+    assert not inspect_model_convergence(model)['bulk']['available']
+    journal = model / '.cmfgen-runs/20260101T000000Z-aaaaaaaa'
+    (journal / 'main').mkdir(parents=True)
+    (journal / 'main/OUTGEN').write_text(log)
+    steps = [{'global_iteration': 6, 'mode': 'variable T', 'temperature_percent': 2.0, 'temperature_depth': 2,
+              'electron_percent': 0.5, 'electron_depth': 1},
+             {'global_iteration': 7, 'mode': 'variable T', 'temperature_percent': 40.0, 'temperature_depth': 1,
+              'electron_percent': 0.1, 'electron_depth': 1}]
+    (journal / 'result.json').write_text(json.dumps({'structural_steps': {'steps': steps}}))
+    state = inspect_model_convergence(model)
+    assert state['bulk']['available'] and state['bulk']['journal'] == journal.name
+    plot = next(p for p in state['plots'] if p['title'] == 'Temperature and electron-density corrections')
+    assert plot['data'][0]['x'] == [6]  # Only iterations the restored log completed.
+    card = next(c for c in state['cards'] if c.get('kind') == 'structural')
+    assert 'ΔT 2%' in card['value'] and 'later attempt' in card['detail']
+    codes = [check['code'] for check in state['quality']['checks']]
+    assert 'bulk_corrections' in codes and 'dominant_corrections' not in codes
+    # A different log of the same size, or a symlinked journal, is never used.
+    (journal / 'main/OUTGEN').write_text(log.replace('00:00:00', '00:00:01'))
+    assert not inspect_model_convergence(model)['bulk']['available']
+    (journal / 'main/OUTGEN').write_text(log)
+    linked = model / '.cmfgen-runs/20260102T000000Z-bbbbbbbb'
+    journal.rename(tmp_path / 'outside')
+    linked.symlink_to(tmp_path / 'outside')
+    assert not inspect_model_convergence(model)['bulk']['available']
+
+
+def _journal(model, name, log, steps):
+    import json
+    journal = model / '.cmfgen-runs' / name
+    (journal / 'main').mkdir(parents=True)
+    (journal / 'main/OUTGEN').write_text(log)
+    (journal / 'result.json').write_text(json.dumps({'structural_steps': {'steps': steps}}))
+
+
+def _step(iteration, temperature, depth=1):
+    return {'global_iteration': iteration, 'mode': 'variable T', 'temperature_percent': temperature,
+            'temperature_depth': depth, 'electron_percent': 0.0, 'electron_depth': 1}
+
+
+def test_recorded_steps_win_over_an_undone_array_with_the_same_printed_maxima(tmp_path):
+    from cmfgen_viewer.model.convergence import inspect_model_convergence
+    model = _model(tmp_path)
+    kept, undone = {2: [80.0, -50.0], NT: [1.0, 0.1]}, {2: [80.0, -50.0], NT: [40.0, 0.1]}
+    log = _outgen([_record(6, kept)])
+    (model / 'STEQ_VALS').write_text(_array(kept) + _array(undone))
+    (model / 'OUTGEN').write_text(log)
+    # Live pairing alone accepts the undone attempt's array.
+    assert bc.bulk_steps(model, [_record(6, kept)], time.time() - 5)['steps'][0]['temperature_percent'] == 40.0
+    _journal(model, '20260101T000000Z-aaaaaaaa', log, [_step(6, 1.0)])
+    state = inspect_model_convergence(model)
+    assert state['bulk']['journal'] == '20260101T000000Z-aaaaaaaa'
+    card = next(c for c in state['cards'] if c.get('kind') == 'structural')
+    assert 'ΔT 1%' in card['value']
+    assert bc.recorded_steps({'steps': [{**_step(6, 1.0), 'array': 'not-a-digest'}]}) == [_step(6, 1.0)]
+
+
+def test_live_pairing_that_agrees_with_the_journal_keeps_ion_detail(tmp_path):
+    from cmfgen_viewer.model.convergence import inspect_model_convergence
+    model = _model(tmp_path)
+    kept = {2: [80.0, -50.0], NT: [1.0, 0.1]}
+    log = _outgen([_record(6, kept)])
+    (model / 'STEQ_VALS').write_text(_array(kept))
+    (model / 'OUTGEN').write_text(log)
+    recorded = bc.bulk_steps(model, [_record(6, kept)], time.time() - 5)['steps']
+    _journal(model, '20260101T000000Z-aaaaaaaa', log, recorded)
+    state = inspect_model_convergence(model)
+    assert state['bulk']['available'] and 'journal' not in state['bulk']
+    assert 'dominant_corrections' in [check['code'] for check in state['quality']['checks']]
+
+
+def test_equal_structural_maxima_from_another_array_do_not_keep_live_detail(tmp_path):
+    from cmfgen_viewer.model.convergence import inspect_model_convergence
+    model = _model(tmp_path)
+    # Same printed maxima and the same largest T and Ne changes, at other depths and in another level.
+    kept, undone = {2: [80.0, -50.0], NT: [1.0, 0.1]}, {1: [80.0, -50.0], NT: [0.1, 1.0]}
+    log = _outgen([_record(6, kept)])
+    (model / 'STEQ_VALS').write_text(_array(kept))
+    recorded = bc.bulk_steps(model, [_record(6, kept)], time.time() - 5)['steps']
+    (model / 'STEQ_VALS').write_text(_array(kept) + _array(undone))
+    (model / 'OUTGEN').write_text(log)
+    bc._SOLUTIONS.clear()
+    live = bc.bulk_steps(model, [_record(6, kept)], time.time() - 5)['steps']
+    assert live[0]['temperature_percent'] == recorded[0]['temperature_percent']
+    assert live[0]['temperature_depth'] != recorded[0]['temperature_depth']
+    _journal(model, '20260101T000000Z-aaaaaaaa', log, recorded)
+    state = inspect_model_convergence(model)
+    assert state['bulk']['journal'] == '20260101T000000Z-aaaaaaaa'
+    plot = next(p for p in state['plots'] if p['title'] == 'Temperature and electron-density corrections')
+    assert plot['data'][0]['customdata'][0][0] == recorded[0]['temperature_depth']
+    assert 'dominant_corrections' not in [check['code'] for check in state['quality']['checks']]
+
+
+def test_array_identity_ignores_what_cmfgen_appends_after_it(tmp_path):
+    model = _model(tmp_path)
+    first = {NT: [0.5, -2.0]}
+    (model / 'STEQ_VALS').write_text(_array(first))
+    before = bc.bulk_steps(model, [_record(1, first)], time.time() - 5)['steps'][0]['array']
+    with (model / 'STEQ_VALS').open('a') as stream:
+        stream.write(' STEQ ARRAY\n\n    1**  -3.1774E-09  2.2211E-08\n    5 *   5.2E-09  3.8E-09\n')
+        stream.write(_array({NT: [0.25, 0.1]}))
+    steps = bc.bulk_steps(model, [_record(1, first), _record(2, {NT: [0.25, 0.1]})], time.time() - 5)['steps']
+    assert steps[0]['array'] == before != steps[1]['array']
+
+
+def test_overflowing_journal_numbers_are_rejected():
+    big = {'global_iteration': 1, 'mode': 'variable T', 'temperature_percent': 10**500, 'temperature_depth': 1,
+           'electron_percent': 1.0, 'electron_depth': 1}
+    assert bc.recorded_steps({'steps': [big, _step(2, 1.0)]}) == [_step(2, 1.0)]
+
+
+def test_journal_match_needs_the_whole_log_not_just_its_tail(tmp_path):
+    from cmfgen_viewer.model.convergence import inspect_model_convergence
+    model = _model(tmp_path)
+    kept = {NT: [1.0, 0.1]}
+    (model / 'STEQ_VALS').write_text(_array({NT: [40.0, 0.1]}))  # Matches neither log's printed maxima.
+    filler = ''.join(f'Identical trailing output line {n:05d}\n' for n in range(2600))  # ~90 KiB
+    earlier = _outgen([_record(6, kept)]) + filler
+    later = earlier.replace('01-Jan-2026', '02-Jan-2026')
+    assert len(earlier) == len(later) and earlier[-65536:] == later[-65536:]
+    _journal(model, '20260101T000000Z-aaaaaaaa', earlier, [_step(6, 1.0)])
+    _journal(model, '20260102T000000Z-bbbbbbbb', later, [_step(6, 40.0)])  # Newer: searched first.
+    (model / 'OUTGEN').write_text(earlier)
+    state = inspect_model_convergence(model)
+    assert state['bulk']['journal'] == '20260101T000000Z-aaaaaaaa'
+    assert 'ΔT 1%' in next(c for c in state['cards'] if c.get('kind') == 'structural')['value']
