@@ -28,6 +28,7 @@ def test_preview_and_confirmed_execution(solution):
     assert b'HeIOUT' in preview.data and b'HeI_IN' in preview.data
     assert b'aria-current="page" href="/model-actions/out2in/' in preview.data
     assert b'Prepare inputs (out2in)' in preview.data
+    assert b'data-checkpoint-warning' in preview.data and b'will be deleted, not archived' in preview.data
     assert (solution / 'SCRTEMP').exists()
     assert not (solution / '.cmfgen-viewer-backups').exists()
     post = {'review_token': token(preview)}

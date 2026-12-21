@@ -57,11 +57,17 @@ def build_reseed_plan(model):
     activity = inspect_model_activity(model)
     if not activity['safe_to_modify']:
         errors.append(activity['reason'] or 'Model activity is uncertain.')
+    # Recovery compaction discards binary checkpoints (recovery_files.CHECKPOINT_FILES).
+    checkpoint_warning = (
+        f"{', '.join(entry['name'] for entry in checkpoints)} will be deleted, not archived: the out2in "
+        "recovery keeps only the previous *_IN files, so this binary checkpoint cannot be restored or "
+        "continued afterwards. Copy it elsewhere first if you may need it.") if checkpoints else ''
     return {'command': 'out2in', 'model': str(model), 'entries': entries,
-            'checkpoints': checkpoints,
+            'checkpoints': checkpoints, 'checkpoint_warning': checkpoint_warning,
             'activity': activity, 'errors': errors, 'ready': not errors,
             'warnings': ['The next main run starts from refreshed text inputs, not the binary checkpoint. '
-                         'Outputs are preserved. Review population/grid and atomic-data compatibility before running.']}
+                         'Outputs are preserved. Review population/grid and atomic-data compatibility before running.',
+                         *([checkpoint_warning] if checkpoint_warning else [])]}
 
 
 def run_reseed_plan(plan):

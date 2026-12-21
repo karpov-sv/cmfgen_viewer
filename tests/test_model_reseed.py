@@ -22,6 +22,9 @@ def test_cli_plan_is_read_only_and_execution_seeds_then_retires_checkpoints(solu
     plan = result(capsys)
     assert plan['ready']
     assert {e['name'] for e in plan['checkpoints']} == {'POINT1', 'POINT2', 'SCRTEMP'}
+    # Recovery compaction discards binary checkpoints, so the plan says so before anything is deleted.
+    assert 'will be deleted, not archived' in plan['checkpoint_warning']
+    assert plan['checkpoint_warning'] in plan['warnings']
     assert not (solution / '.cmfgen-viewer-backups').exists()
     assert not (solution / model_activity.LOCK_NAME).exists()
     assert (solution / 'HeI_IN').read_text() == 'old input\n'
@@ -121,6 +124,7 @@ def test_reseed_without_binary_checkpoints_is_supported(solution, capsys):
     assert main(['out2in', str(solution)]) == 0
     output = capsys.readouterr().out
     assert 'HeIOUT -> HeI_IN' in output and 'Status: succeeded' in output
+    assert 'not archived' not in output
 
 
 def test_conflicting_gamma_outputs_do_not_replace_inputs(solution, capsys):
