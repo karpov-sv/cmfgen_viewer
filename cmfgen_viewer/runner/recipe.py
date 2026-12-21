@@ -21,6 +21,7 @@ from ..model.activity import inspect_model_activity
 from ..model.preflight import inspect_model_preflight
 from ..formats.tokens import parse_float_token
 from .hydro_lte_alignment import preview_lte_hydro_alignment
+from .flux_stdin import preview_flux_stdin
 from ..model.validation import validate_rosseland_table, validate_rvtj_core
 from ..model.checkpoint_state import EDDFACTOR_FILES, RESTART_FILES, eddfactor_depth_mismatch, inspect_restart
 from ..model.templates import resolve_model_template
@@ -252,7 +253,17 @@ def build_run_plan(model: Path, *, stage: str, cmfgen_root: Path, atomic_root: P
         truth = lambda key: len(vadat_rows.get(key, [])) == 1 and vadat_rows[key][0]['value'].upper().strip('.') in {'T','TRUE'}
         if truth('LTE_EST') and not truth('LIN_INT'):
             required.append('FIN_CAL_GRID')
+    flux_stdin = None
+    if stage == 'flux':
+        try:
+            flux_stdin = preview_flux_stdin(model)
+            if flux_stdin['create']:
+                warnings.append('Missing obs/IN_FILE will be generated at launch using MODEL [MASS], parent RVTJ, and ONLY_OBS_LINES=F.')
+        except (OSError, ValueError, UnicodeError) as exc:
+            errors.append(f'Invalid flux IN_FILE: {exc}')
     for name in required:
+        if stage == 'flux' and name == 'IN_FILE':
+            continue  # Validated above, or planned for creation under the run lock.
         path = cwd / name
         if not path.is_file() or not path.stat().st_size:
             errors.append(f"Required nonempty input missing: {path}")
@@ -472,6 +483,7 @@ def build_run_plan(model: Path, *, stage: str, cmfgen_root: Path, atomic_root: P
             "inputs": [snapshot(path) for path in sorted(paths)], "threads": threads, "timeout": timeout,
             "memory_mib": memory_mib, "no_core_dumps": no_core_dumps, "errors": errors, "warnings": warnings,
             "fresh_start": fresh_start, "initialization": initialization,
+            "flux_stdin": flux_stdin,
             "restart": restart,
             "permitted_links": sorted(permitted_links),
             "cache_files": list(FLUX_CACHE_FILES) if stage == "flux" else retired_caches,

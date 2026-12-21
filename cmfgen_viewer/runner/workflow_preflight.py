@@ -16,6 +16,7 @@ from ..model.activity import inspect_model_activity
 from ..formats.tokens import parse_float_token
 from .hydro_lte_alignment import preview_lte_hydro_alignment
 from .recipe import resolve_atomic_links
+from .flux_stdin import preview_flux_stdin
 
 STAGE_INPUTS = {
     "main": ("VADAT", "MODEL_SPEC", "IN_ITS"),
@@ -138,6 +139,14 @@ def inspect_stage_preflight(model_dir: Path, stage: str, *, config: dict | None 
     if not activity["safe_to_modify"]:
         issue("error", "model-not-idle", activity["reason"])
     for name in STAGE_INPUTS[stage]:
+        if stage == 'flux' and name == 'IN_FILE':
+            try:
+                stdin = preview_flux_stdin(model_dir)
+                if stdin['create']:
+                    issue('info', 'flux-stdin-create', 'obs/IN_FILE will be generated at launch using MODEL [MASS], parent RVTJ, and ONLY_OBS_LINES=F.', 'obs/IN_FILE')
+            except (OSError, ValueError, UnicodeError) as exc:
+                issue('error', 'flux-stdin-invalid', f'Invalid flux IN_FILE: {exc}', 'obs/IN_FILE')
+            continue
         path = cwd / name
         try:
             readable = path.is_file() and path.stat().st_size > 0 and os.access(path, os.R_OK)

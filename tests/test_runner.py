@@ -759,7 +759,8 @@ def test_hydro_rejects_unrelated_or_output_symlinks(workspace, tmp_path):
 
 @pytest.mark.parametrize("fail_first", [False, True])
 @pytest.mark.parametrize("ew_controls", ["present", "absent", "duplicate", "missing_required"])
-def test_flux_passes_and_fail_fast(workspace, monkeypatch, fail_first, ew_controls):
+@pytest.mark.parametrize('stdin_mode', ['existing', 'missing'])
+def test_flux_passes_and_fail_fast(workspace, monkeypatch, fail_first, ew_controls, stdin_mode):
     model, make_plan = workspace
     make_plan()
     obs = model / "obs"
@@ -774,14 +775,16 @@ def test_flux_passes_and_fail_fast(workspace, monkeypatch, fail_first, ew_contro
     (obs / "CMF_FLUX_PARAM_INIT").write_text(template)
     for name in ("EDDFACTOR", "EDDFACTOR_INFO", "ES_J_CONV", "ES_J_CONV_INFO"):
         (obs / name).write_text("incompatible old cache")
-    (obs / "IN_FILE").write_text("../RVTJ [RVTJ]\n1 [MASS]\nF [ONLY_OBS_LINES]\n")
+    stdin_text = "../RVTJ [RVTJ]\n1 [MASS]\nF [ONLY_OBS_LINES]\n"
+    if stdin_mode == 'existing':
+        (obs / "IN_FILE").write_text(stdin_text)
     for name in ("batobs.sh", "bat_ins.sh"):
         text = "# reviewed test script\n"
         if name == "batobs.sh":
             text += 'ln -sf $atomic/test.dat OBS_ATOMIC\nsed -e "s/old/new/" \\\n    -e "s/other/value/" TEMPLATE > OUTPUT\n'
         (obs / name).write_text(text)
     (model / "RVTJ").write_text(RVTJ_CORE)
-    (model / "MODEL").write_text("input")
+    (model / "MODEL").write_text("50 [MASS]\n")
     exe = model.parent / "cmf/exe/cmf_flux.exe"
     code = "raise SystemExit(9)" if fail_first else """
 from pathlib import Path
@@ -792,8 +795,12 @@ Path('OUT_FLUX').write_text('CMF_FLUX has finished')
 Path('OBSFRAME').write_text('Continuum Frequencies (2)\\n1 2\\nObserved intensity (Janskys)\\n3 4\\n')
 """
     exe.write_text(f"#!{sys.executable}\n" + code)
+    if not fail_first:
+        expected_stdin = stdin_text if stdin_mode == 'existing' else stdin_text.replace('1 [MASS]', '50 [MASS]')
+        exe.write_text(f"#!{sys.executable}\nimport sys\nassert sys.stdin.read() == {expected_stdin!r}\n" + code)
     exe.chmod(0o755)
     plan = build_run_plan(model, stage="flux", cmfgen_root=model.parent / "cmf", atomic_root=model.parent / "atomic")
+    assert (obs / 'IN_FILE').exists() == (stdin_mode == 'existing')
     if ew_controls in {"duplicate", "missing_required"}:
         assert not plan["ready"]
         key = "SOB_EW_LAM_BEG" if ew_controls == "duplicate" else "DO_SOB_LINES"
@@ -804,8 +811,20 @@ Path('OBSFRAME').write_text('Continuum Frequencies (2)\\n1 2\\nObserved intensit
     assert ("SOB_EW_LAM_BEG" in plan["passes"][-1]["overrides"]) == (ew_controls == "present")
     if ew_controls == "absent":
         assert any("Optional [SOB_EW_LAM_BEG] absent" in warning for warning in plan["warnings"])
+    if stdin_mode == 'missing':
+        # A file supplied after review must be preserved and require a new plan.
+        (obs / 'IN_FILE').write_text(stdin_text)
+        with pytest.raises(RunnerError, match='changed since preflight'):
+            run_plan(plan)
+        assert (obs / 'IN_FILE').read_text() == stdin_text
+        assert not (model / '.cmfgen-runs').exists()
+        (obs / 'IN_FILE').unlink()
     events = []
     result = run_plan(plan, events.append)
+    assert (obs / 'IN_FILE').read_text() == (stdin_text if stdin_mode == 'existing' else stdin_text.replace('1 [MASS]', '50 [MASS]'))
+    if stdin_mode == 'missing':
+        assert (Path(result['journal']) / 'inputs' / 'obs' / 'IN_FILE').read_text() == (obs / 'IN_FILE').read_text()
+        assert any(item['event'] == 'flux_stdin_created' for item in events)
     assert result["status"] == ("failed" if fail_first else "succeeded"), result
     assert len(result["passes"]) == (1 if fail_first else 4)
     assert result["planned_passes"] == 4

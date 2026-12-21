@@ -455,9 +455,23 @@ def _archive_inputs(run):
 
 
 def _prepare_workspace(run):
-    """Apply a reviewed LTE composition alignment and check (or retire) restart files."""
+    """Create planned stdin, align LTE composition, and check/retire restart files."""
     plan, model, cwd, stage, journal, result = run.plan, run.model, run.cwd, run.stage, run.journal, run.result
     event = run.event
+    if stage == 'flux' and (plan.get('flux_stdin') or {}).get('create'):
+        from .flux_stdin import preview_flux_stdin
+        proposed = plan['flux_stdin']
+        if preview_flux_stdin(model) != proposed:
+            raise RunnerError('Flux IN_FILE preparation changed since preflight')
+        # Exclusive creation also rejects dangling symlinks or files appearing
+        # after the snapshot check. Never overwrite an existing user input.
+        with open_readable(cwd / 'IN_FILE', 'x') as stream:
+            stream.write(proposed['text'])
+        archived = journal / 'inputs' / 'obs'
+        mkdir_readable(archived, exist_ok=True)
+        copy_readable(cwd / 'IN_FILE', archived / 'IN_FILE')
+        result['flux_stdin'] = proposed
+        event('flux_stdin_created', **proposed)
     if stage == "hydro" and plan.get("lte_composition_alignment"):
         from .hydro_lte_alignment import apply_lte_hydro_alignment
         alignment = apply_lte_hydro_alignment(model, plan["lte_composition_alignment"]["digest"])
