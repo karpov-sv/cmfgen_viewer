@@ -11,6 +11,7 @@ import time
 from ..model.process_monitor import scan_model_processes, snapshot_native_processes
 from ..formats.tokens import parse_float_token
 from .run_diagnostics import diagnose_flux_run, diagnose_main_run
+from .journal_evidence import matching_runner_run, runner_flux_outputs
 
 
 PROCESS_TOKENS = {
@@ -252,6 +253,14 @@ def _main_progress(target_dir: Path) -> dict[str, object] | None:
     global_iteration = int(iterations[-1].group(1))
     current = len(iterations) if run_boundary_found else global_iteration
     requested = _control_integer(target_dir / "IN_ITS", "NUM_ITS")
+    evidence = matching_runner_run(target_dir, 'main')
+    if evidence:
+        journal = evidence['journal']
+        for control in (journal / 'main' / 'IN_ITS', journal / 'inputs' / 'IN_ITS'):
+            effective = _control_integer(control, 'NUM_ITS')
+            if effective is not None:
+                requested = effective
+                break
     # A great-iteration marker announces the start, not completion. Starting the
     # next iteration confirms the previous one; the solver return marks the last
     # recorded step complete even before another iteration starts.
@@ -356,7 +365,17 @@ def _cmf_flux_invocation_count(target_dir: Path) -> int | None:
     return count or None
 
 
-def _fresh_flux_outputs(target_dir: Path, anchor: float | None) -> list[str]:
+def _fresh_flux_outputs(target_dir: Path, anchor: float | None, names=None) -> list[str]:
+    if names is not None:
+        current = []
+        for name in names:
+            path = target_dir / name
+            try:
+                if path.is_file() and (anchor is None or path.stat().st_mtime + 2.0 >= anchor):
+                    current.append(name)
+            except OSError:
+                continue
+        return current
     scripts = [
         _read_tail(target_dir / name, limit=512 * 1024)
         for name in ("bat_ins.sh", "batobs.sh")
@@ -432,10 +451,19 @@ def _flux_progress(target_dir: Path, *, active: bool = False) -> dict[str, objec
     started = len(starts)
     log_completed = min(len(finishes), started)
     total = _cmf_flux_invocation_count(target_dir)
+    evidence = matching_runner_run(target_dir.parent, 'flux')
+    runner_outputs = runner_flux_outputs(evidence) if evidence else None
+    if runner_outputs:
+        total = len(runner_outputs)
+        log = ''
+        started = log_completed = 0
+        starts = finishes = []
     anchor_paths = [
         target_dir / name
-        for name in ("batobs.sh", "bat_ins.sh", "CMF_FLUX_PARAM_INIT", "IN_FILE", "RVTJ", "MODEL")
+        for name in ("CMF_FLUX_PARAM_INIT", "IN_FILE", "RVTJ", "MODEL")
     ]
+    if not runner_outputs:
+        anchor_paths.extend(target_dir / name for name in ('batobs.sh', 'bat_ins.sh'))
     anchor_paths.extend(target_dir.parent / name for name in ("RVTJ", "MODEL", "MOD_SUM"))
     anchor_times: list[float] = []
     for path in anchor_paths:
@@ -443,7 +471,7 @@ def _flux_progress(target_dir: Path, *, active: bool = False) -> dict[str, objec
             anchor_times.append(path.stat().st_mtime)
         except OSError:
             pass
-    current_outputs = _fresh_flux_outputs(target_dir, max(anchor_times) if anchor_times else None)
+    current_outputs = _fresh_flux_outputs(target_dir, max(anchor_times) if anchor_times else None, runner_outputs)
 
     output = _read_tail(output_path, limit=512 * 1024)
     native_finished = bool(re.search(r"CMF_FLUX has finished", output, flags=re.IGNORECASE))
@@ -452,6 +480,10 @@ def _flux_progress(target_dir: Path, *, active: bool = False) -> dict[str, objec
 
     has_log_history = bool(starts or finishes)
     completed = log_completed if has_log_history else len(current_outputs)
+    if runner_outputs:
+        succeeded = {step.get('id') for step in evidence['result']['passes'] if step.get('status') == 'succeeded'}
+        completed = sum(step.get('id') in succeeded and step['output'] in current_outputs
+                        for step in evidence['plan']['passes'])
     if total is not None:
         completed = min(completed, total)
     running_pass = started if started > log_completed else None
@@ -463,7 +495,7 @@ def _flux_progress(target_dir: Path, *, active: bool = False) -> dict[str, objec
             if total is not None
             else f"CMF_FLUX pass {running_pass} running"
         )
-    elif has_log_history:
+    elif has_log_history or runner_outputs:
         detail = (
             f"Completed {completed} of {total} CMF_FLUX passes"
             if total is not None
@@ -478,7 +510,7 @@ def _flux_progress(target_dir: Path, *, active: bool = False) -> dict[str, objec
     percent = 100.0 * completed / total if total and total > 0 else None
     metrics: list[dict[str, str]] = [
         {
-            "label": "Completed passes" if has_log_history else "Current spectra",
+            "label": "Completed passes" if has_log_history or runner_outputs else "Current spectra",
             "value": f"{completed} of {total}" if total is not None else str(completed),
         }
     ]

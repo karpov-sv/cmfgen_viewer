@@ -1,6 +1,9 @@
 from __future__ import annotations
 
 import os
+import json
+import shutil
+from datetime import datetime, timezone
 from pathlib import Path
 
 import pytest
@@ -64,6 +67,171 @@ def _write_flux_spectrum(path: Path) -> None:
         "4.0 5.0 6.0\n",
         encoding="utf-8",
     )
+
+
+def _runner_journal(model, stage, steps, *, name='20261221T150000Z-run', status='succeeded'):
+    journal = model / '.cmfgen-runs' / name
+    journal.mkdir(parents=True)
+    result_steps = [dict(step, status='succeeded', returncode=0) for step in steps]
+    for step in result_steps:
+        if 'output' in step:
+            step['output'] = str(model / 'obs' / step['output'])
+    (journal / 'result.json').write_text(json.dumps({'stage': stage, 'status': status, 'passes': result_steps}))
+    (journal / 'plan.json').write_text(json.dumps({'stage': stage, 'passes': steps}))
+    native_name = 'OUTGEN' if stage == 'main' else 'OUT_FLUX'
+    archived = journal / steps[-1]['id']
+    archived.mkdir()
+    source = model / native_name if stage == 'main' else model / 'obs' / native_name
+    shutil.copy2(source, archived / native_name)
+    return journal
+
+
+def test_main_progress_uses_matching_effective_iteration_request_after_restoration(tmp_path):
+    model = tmp_path / 'model'
+    model.mkdir()
+    (model / 'IN_ITS').write_text('30 [NUM_ITS]\n')
+    output = 'Model started on: today\n' + ''.join(
+        f'Current great iteration count is {i}\nMaximm changes as returned by SOLVEBA_V13 is 0.1\n'
+        for i in range(77, 97))
+    (model / 'OUTGEN').write_text(output)
+    journal = _runner_journal(model, 'main', [{'id': 'main', 'overrides': {'NUM_ITS': '20'}}])
+    (journal / 'main' / 'IN_ITS').write_text('20 [NUM_ITS]\n')
+    runtime = inspect_workflow_runtime(model, 'main', proc_root=_empty_proc(tmp_path))
+    assert runtime['progress']['maximum'] == 20
+    assert runtime['progress']['completed'] == 20
+    assert runtime['progress']['percent'] == 100
+    # A subsequent external run must not inherit the old journal's request.
+    (model / 'OUTGEN').write_text(output + 'external run\n')
+    progress = inspect_workflow_runtime(model, 'main', proc_root=tmp_path / 'proc')['progress']
+    assert progress['maximum'] == 30
+
+
+def test_main_journal_matches_compacted_logs_only_within_original_run(tmp_path):
+    from cmfgen_viewer.model.recovery_files import copy_recovery, RECOVERY_FILE_LIMIT
+    from cmfgen_viewer.runner.journal_evidence import matching_runner_run
+
+    model = tmp_path / 'model'
+    model.mkdir()
+    live = model / 'OUTGEN'
+    live.write_text('Model started on: today\n' + 'x' * (RECOVERY_FILE_LIMIT + 100)
+                    + '\nCurrent great iteration count is 20\n')
+    journal = _runner_journal(model, 'main', [{'id': 'main', 'overrides': {}}])
+    report_path = journal / 'result.json'
+    report = json.loads(report_path.read_text())
+    epoch = live.stat().st_mtime
+    report.update(started_at=datetime.fromtimestamp(epoch - 10, timezone.utc).isoformat(),
+                  finished_at=datetime.fromtimestamp(epoch + 10, timezone.utc).isoformat())
+    report_path.write_text(json.dumps(report))
+    copy_recovery(live, journal / 'main' / 'OUTGEN')
+    assert matching_runner_run(model, 'main') is not None
+    # Reusing an identical tail later is insufficient evidence of this run.
+    os.utime(live, (epoch + 100, epoch + 100))
+    assert matching_runner_run(model, 'main') is None
+
+
+def test_main_progress_survives_a_rollback_to_an_older_accepted_output(tmp_path):
+    model = tmp_path / 'model'
+    model.mkdir()
+    (model / 'IN_ITS').write_text('30 [NUM_ITS]\n')
+    accepted = 'Model started on: today\n' + ''.join(
+        f'Current great iteration count is {i}\nMaximm changes as returned by SOLVEBA_V13 is 0.1\n'
+        for i in range(77, 97))
+    (model / 'OUTGEN').write_text(accepted)
+    older = _runner_journal(model, 'main', [{'id': 'main', 'overrides': {'NUM_ITS': '20'}}])
+    (older / 'main' / 'IN_ITS').write_text('20 [NUM_ITS]\n')
+    restored = model / 'restored-OUTGEN'
+    shutil.copy2(model / 'OUTGEN', restored)
+    # A newer, failed attempt wrote its own log; rollback then restores the accepted one (copy2).
+    (model / 'OUTGEN').write_text(accepted + 'Current great iteration count is 97\nfailed attempt\n')
+    newer = _runner_journal(model, 'main', [{'id': 'main', 'overrides': {'NUM_ITS': '5'}}],
+                            name='20261221T160000Z-run', status='failed')
+    (newer / 'main' / 'IN_ITS').write_text('5 [NUM_ITS]\n')
+    shutil.copy2(restored, model / 'OUTGEN')
+    progress = inspect_workflow_runtime(model, 'main', proc_root=_empty_proc(tmp_path))['progress']
+    assert progress['maximum'] == 20 and progress['completed'] == 20
+
+
+@pytest.fixture
+def completed_runner_flux(tmp_path):
+    model = tmp_path / 'model'
+    obs = model / 'obs'
+    obs.mkdir(parents=True)
+    (model / 'IN_ITS').write_text('30 [NUM_ITS]\n')
+    (model / 'OUTGEN').write_text('Model started on: today\nCurrent great iteration count is 20\n')
+    (model / 'MODEL').write_text('current atmosphere\n')
+    # This legacy contract and failed log must not describe the native runner.
+    (obs / 'batobs.sh').write_text('mv -f OBSFRAME obs_fin\n')
+    _write_flux_spectrum(obs / 'obs_fin')
+    (obs / 'batobs.log').write_text('Fortran runtime error: old failure\n')
+    for path in obs.iterdir():
+        os.utime(path, (100, 100))
+    (obs / 'OUT_FLUX').write_text('LS loop 84 is finished\nCMF_FLUX has finished\n')
+    steps = []
+    for id, name in [('flux-15', 'obs_fin_15'), ('flux-10', 'obs_fin_10'),
+                     ('flux-20', 'obs_fin_20'), ('continuum', 'obs_cont')]:
+        _write_flux_spectrum(obs / name)
+        steps.append({'id': id, 'overrides': {}, 'output': name})
+    journal = _runner_journal(model, 'flux', steps)
+    return model, obs, journal, _empty_proc(tmp_path)
+
+
+def test_runner_flux_status_uses_current_journal_products(completed_runner_flux):
+    model, obs, journal, proc = completed_runner_flux
+    runtime = inspect_workflow_runtime(model, 'main', proc_root=proc)
+    diagnostic = next(item for item in runtime['diagnostics'] if item['phase'] == 'flux')
+    assert diagnostic['status'] == 'succeeded', diagnostic
+    flux = next(item['progress'] for item in runtime['recorded_progress'] if item['phase'] == 'flux')
+    assert flux['current'] == flux['maximum'] == 4
+    assert flux['percent'] == 100
+    # Script edits are not input changes for a runner that never executes them.
+    path = obs / 'batobs.sh'
+    future = (obs / 'OUT_FLUX').stat().st_mtime + 100
+    os.utime(path, (future, future))
+    runtime = inspect_workflow_runtime(model, 'main', proc_root=proc)
+    assert runtime['diagnostics'][-1]['status'] == 'succeeded'
+    assert runtime['recorded_progress'][-1]['progress']['current'] == 4
+
+
+@pytest.mark.parametrize('problem', ['missing', 'invalid', 'new-main', 'failed-pass', 'new-input'])
+def test_runner_journal_does_not_hide_incomplete_or_stale_flux(completed_runner_flux, problem):
+    model, obs, journal, proc = completed_runner_flux
+    if problem == 'missing':
+        (obs / 'obs_fin_10').unlink()
+    elif problem == 'invalid':
+        (obs / 'obs_fin_20').write_text('broken spectrum\n')
+    elif problem == 'new-main':
+        path = model / 'OUTGEN'
+        epoch = max(p.stat().st_mtime for p in obs.iterdir()) + 10
+        os.utime(path, (epoch, epoch))
+    elif problem == 'new-input':
+        path = obs / 'CMF_FLUX_PARAM_INIT'
+        path.write_text('edited input\n')
+        epoch = max(p.stat().st_mtime for p in obs.iterdir()) + 10
+        os.utime(path, (epoch, epoch))
+    else:
+        path = journal / 'result.json'
+        report = json.loads(path.read_text())
+        report['status'] = 'failed'
+        report['passes'][-1]['status'] = 'failed'
+        path.write_text(json.dumps(report))
+    runtime = inspect_workflow_runtime(model, 'main', proc_root=proc)
+    assert runtime['diagnostics'][-1]['status'] == 'incomplete'
+
+
+def test_new_external_flux_run_falls_back_to_native_detection(completed_runner_flux):
+    model, obs, journal, proc = completed_runner_flux
+    # Even a successful new native invocation cannot use an old runner's plan.
+    (obs / 'OUT_FLUX').write_text('Another external invocation\nCMF_FLUX has finished\n')
+    runtime = inspect_workflow_runtime(model, 'main', proc_root=proc)
+    assert runtime['diagnostics'][-1]['status'] == 'incomplete'
+    assert 'obs_fin' in str(runtime['diagnostics'][-1]['details'])
+
+
+def test_corrupt_runner_report_falls_back_without_breaking_runtime(completed_runner_flux):
+    model, obs, journal, proc = completed_runner_flux
+    (journal / 'result.json').write_text('{truncated')
+    runtime = inspect_workflow_runtime(model, 'main', proc_root=proc)
+    assert runtime['diagnostics'][-1]['status'] == 'incomplete'
 
 
 def test_process_detection_requires_expected_name_and_exact_working_directory(

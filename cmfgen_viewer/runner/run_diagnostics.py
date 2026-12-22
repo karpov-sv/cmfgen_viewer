@@ -16,6 +16,7 @@ from ..model.editor import model_inputs_modified_since_solution
 from .native_diagnostics import analyze_main_diagnostics, latest_main_log
 from .native_crash import runner_crash_sources
 from ..spectra.io import load_obs_spectrum
+from .journal_evidence import matching_runner_run, runner_flux_outputs
 
 
 STATUS_LABELS = {
@@ -331,11 +332,13 @@ def _expected_flux_passes(scripts: list[tuple[str, str]]) -> int | None:
     return count or None
 
 
-def _flux_input_anchor(obs_dir: Path, log: str) -> float | None:
+def _flux_input_anchor(obs_dir: Path, log: str, *, runner: bool = False) -> float | None:
     paths = [
         obs_dir / name
-        for name in ("batobs.sh", "bat_ins.sh", "CMF_FLUX_PARAM_INIT", "IN_FILE", "RVTJ", "MODEL")
+        for name in ("CMF_FLUX_PARAM_INIT", "IN_FILE", "RVTJ", "MODEL")
     ]
+    if not runner:
+        paths.extend(obs_dir / name for name in ('batobs.sh', 'bat_ins.sh'))
     paths.extend(obs_dir.parent / name for name in ("RVTJ", "MODEL", "MOD_SUM"))
     values = [value for value in (_latest_mtime(paths), _latest_shell_date(log, "Program started at:")) if value is not None]
     return max(values) if values else None
@@ -374,6 +377,11 @@ def diagnose_flux_run(
         pass
     scripts = _flux_scripts(obs_dir)
     expected_outputs = _expected_flux_outputs(scripts)
+    evidence = matching_runner_run(obs_dir.parent, 'flux')
+    runner_outputs = runner_flux_outputs(evidence) if evidence else None
+    if runner_outputs:
+        expected_outputs = runner_outputs
+        log = ''  # Legacy launcher logs describe a different invocation.
     if active:
         return _record("flux", "running", "A CMF_FLUX process is currently active.")
     if main_active:
@@ -412,6 +420,15 @@ def diagnose_flux_run(
         len(re.findall(r"Program finished on:", log, flags=re.IGNORECASE)),
     )
     details: list[dict[str, object]] = []
+    if runner_outputs:
+        expected_passes = len(runner_outputs)
+        completed = sum(step.get('status') == 'succeeded' for step in evidence['result']['passes'])
+        if completed < expected_passes or evidence['result'].get('status') != 'succeeded':
+            details.append(_detail(
+                f'Only {completed} of {expected_passes} runner CMF_FLUX passes completed successfully '
+                f"(run status: {evidence['result'].get('status', 'unknown')}).",
+                path='OUT_FLUX',
+            ))
     if expected_passes is None and log:
         details.append(
             _detail(
@@ -428,7 +445,7 @@ def diagnose_flux_run(
             )
         )
 
-    anchor = _flux_input_anchor(obs_dir, log)
+    anchor = _flux_input_anchor(obs_dir, log, runner=bool(runner_outputs))
     if not expected_outputs and log:
         details.append(
             _detail(
@@ -489,7 +506,9 @@ def diagnose_flux_run(
             "The latest CMF_FLUX run did not produce every expected current result.",
             details,
         )
-    if log:
+    if runner_outputs:
+        summary = f'All {completed} runner CMF_FLUX passes and their spectrum outputs completed successfully.'
+    elif log:
         summary = f"All {completed} CMF_FLUX passes and their spectrum outputs completed successfully."
     elif expected_outputs:
         summary = (

@@ -22,6 +22,10 @@ To deliberately start from the latest text population outputs instead, use `pyth
 
 Without `--iterations`, the runner uses `IN_ITS [NUM_ITS]`. This is the number of iterations requested **for this invocation**, including when continuing a model. For example, `NUM_ITS=20` requests **20 additional iterations** from the saved checkpoint, regardless of how many iterations the model has already completed. CMFGEN may stop earlier if its native stopping conditions are met.
 
+Recorded web progress uses the matching runner journal's effective `IN_ITS`, so a completed temporary request of 20 iterations remains `20/20` after the saved setting is restored to 30. Spectra status and pass counts likewise use that run's planned products (`obs_fin_15`, `obs_fin_10`, `obs_fin_20`, and `obs_cont`) instead of output names from a legacy launcher. Journal evidence must match the current native output; subsequent external runs use native/script detection. Spectra still require current, valid files and become outdated after a newer main run.
+
+This journal matching applies to recorded progress once the current native output has been archived. While a runner flux pass is active, the workflow monitor falls back to native output and legacy-script detection. Its live pass total can therefore differ from the runner's four-pass plan (for example, two passes inferred from an older `batobs.sh`). The completed run's recorded progress uses the runner journal.
+
 To request five additional iterations while preserving the saved IN_ITS settings, use a temporary runner override:
 
 ```bash
