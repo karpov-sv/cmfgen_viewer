@@ -7,6 +7,7 @@ numerical check; MODEL provides a consistency check, not atomic provenance.
 import math
 import os
 import re
+from pathlib import Path
 
 from .control_files import control_occurrences
 from ..formats.tokens import parse_float_token
@@ -39,6 +40,44 @@ MAIN_STATE_FILES = (
 # OPEN_RW_EDDFACTOR reuses these when COMP_F=F and stops when the depth
 # count recorded in EDDFACTOR_INFO differs from ND (ND_EXT with INC_GRID=T).
 EDDFACTOR_FILES = ("EDDFACTOR", "EDDFACTOR_INFO")
+
+
+def model_layout_against_spec(model: Path, spec: dict | None = None) -> dict | None:
+    """Compare the MODEL header of the latest run with MODEL_SPEC.
+
+    Returns None without a MODEL file; otherwise ``depths_match`` and
+    ``ions_match`` (True, False, or None when the header lacks that metadata)
+    and the header's total number of variables, if recorded.
+    """
+    model = Path(model)
+    metadata = model / "MODEL"
+    if not metadata.is_file():
+        return None
+    if spec is None:
+        spec = control_occurrences((model / "MODEL_SPEC").read_text())
+    with metadata.open(errors="replace") as handle:
+        header = handle.read(65536).split("\f", 1)[0]
+    try:
+        nd = int(spec["ND"][0]["value"])
+    except (KeyError, IndexError, ValueError):
+        nd = None
+    old_nd = re.search(r"^\s*(\d+)\s+!Number of depth points", header, re.M)
+    variables = re.search(r"^\s*(\d+)\s+!Total number of variables", header, re.M)
+    old_ions = {m[1].upper(): (int(m[2]), int(m[3])) for m in re.finditer(
+        r"^\s*([A-Za-z][A-Za-z0-9]*)\s+(\d+)\s+(\d+)\s+[0-9]+\.[0-9]+", header, re.M)}
+    current = {}
+    for key, rows in spec.items():
+        if key.endswith(("_ISF", "_NSF")):
+            try:
+                numbers = [int(v.strip()) for v in rows[0]["value"].split(",")]
+                ns, nf = numbers[-2:]
+                if ns > 0:
+                    current[key[:-4]] = (nf, ns)
+            except ValueError:
+                continue  # General ion preflight reports this.
+    return {"depths_match": None if not old_nd or nd is None else int(old_nd[1]) == nd,
+            "ions_match": None if not old_ions else current == old_ions,
+            "variables": int(variables[1]) if variables else None}
 
 
 def eddfactor_depth_mismatch(model):
@@ -153,31 +192,16 @@ def inspect_restart(model, *, fresh_start=False):
                 errors.append("SCRTEMP is too short even for the radius/velocity/gradient vectors; use a valid checkpoint or --fresh-start.")
         except (KeyError, IndexError, ValueError):
             pass  # General control preflight reports malformed dimensions.
-        metadata = model / "MODEL"
-        if metadata.is_file():
-            with metadata.open(errors="replace") as handle:
-                header = handle.read(65536).split("\f", 1)[0]
-            old_nd = re.search(r"^\s*(\d+)\s+!Number of depth points", header, re.M)
-            if old_nd and nd is not None and int(old_nd[1]) != nd:
-                errors.append("Restart MODEL depth count differs from MODEL_SPEC; review checkpoint compatibility or use --fresh-start.")
-            old_ions = {m[1].upper(): (int(m[2]), int(m[3])) for m in re.finditer(
-                r"^\s*([A-Za-z][A-Za-z0-9]*)\s+(\d+)\s+(\d+)\s+[0-9]+\.[0-9]+", header, re.M)}
-            current = {}
-            for key, rows in spec.items():
-                if key.endswith(("_ISF", "_NSF")):
-                    try:
-                        numbers = [int(v.strip()) for v in rows[0]["value"].split(",")]
-                        ns, nf = numbers[-2:]
-                        if ns > 0:
-                            current[key[:-4]] = (nf, ns)
-                    except ValueError:
-                        continue  # General ion preflight reports this.
-            if old_ions and current != old_ions:
-                errors.append("Restart MODEL ion/level layout differs from MODEL_SPEC; review checkpoint compatibility or use --fresh-start.")
-            if not old_nd or not old_ions:
-                warnings.append("MODEL does not provide complete recognizable checkpoint dimension/ion metadata.")
-        else:
+        layout = model_layout_against_spec(model, spec)
+        if layout is None:
             warnings.append("MODEL is absent; checkpoint dimension/ion compatibility cannot be cross-checked.")
+        else:
+            if layout["depths_match"] is False:
+                errors.append("Restart MODEL depth count differs from MODEL_SPEC; review checkpoint compatibility or use --fresh-start.")
+            if layout["ions_match"] is False:
+                errors.append("Restart MODEL ion/level layout differs from MODEL_SPEC; review checkpoint compatibility or use --fresh-start.")
+            if layout["depths_match"] is None or layout["ions_match"] is None:
+                warnings.append("MODEL does not provide complete recognizable checkpoint dimension/ion metadata.")
         vadat = control_occurrences((model / "VADAT").read_text())
         if not result["pointer"]["writes_rvsig"] and any(
             vadat.get(key) and vadat[key][0]["value"].upper() == "T" for key in ("DO_HYDRO", "REV_RGRID")

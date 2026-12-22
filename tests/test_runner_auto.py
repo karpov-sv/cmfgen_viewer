@@ -555,3 +555,26 @@ def test_real_edits_after_runner_link_setup_still_stop_auto(auto_workspace, edit
     if edit == 'source': assert (model/'He2_IN').read_text() == 'external source edit'
     if edit == 'remove_link': assert not (model/'T_IN').exists()
     if edit == 'retarget_same_contents': assert (model/'T_IN').resolve() == model/'other-input'
+
+
+def test_auto_preparation_fixes_diagonal_fallback_and_inherited_grey_scaling(auto_workspace):
+    model, plan = auto_workspace
+    (model/'VADAT').write_text((model/'VADAT').read_text() + 'TRIDIAG [SOL_METH]\nT [IT_ON_T]\n')
+    (model/'MODEL_SPEC').write_text('2 [ND]\n1 [NC]\n3 [NP]\n1 [NUM_BNDS]\n1,1,1 [HI_ISF]\n')
+    # NT is trusted only from a MODEL whose depths and ion/level layout match MODEL_SPEC.
+    (model/'MODEL').write_text('2 !Number of depth points\n3 !Total number of variables\n'
+                               ' Species  N_F  N_S  Z  Gion  Mass\n HI  1  1  1.0  1.0  1.0\n\f')
+    (model/'BAMAT').write_bytes(b'one band')
+    (model/'BAMATPNT').write_text('pointer')
+    grey = '!\n 2\n -1.0 1.4 0.4 1\n 0.5 1.17 2.0 2\n'
+    (model/'GREY_SCL_FAC_IN').write_text(grey)
+    result = run_plan(plan(fresh_start=True))
+    assert result['status'] == 'succeeded', result
+    applied = [a['policy_id'] for a in result['actions']]
+    assert applied[:2] == ['diagonal_solution', 'inherited_grey_scaling']
+    assert [p['decision']['kind'] for p in result['preparations']] == ['action', 'action', 'continue']
+    assert '3 [NUM_BNDS]' in (model/'MODEL_SPEC').read_text()
+    assert not (model/'BAMAT').exists() and not (model/'BAMATPNT').exists()
+    assert not (model/'GREY_SCL_FAC_IN').exists()
+    kept = Path(result['actions'][1]['directory'])/'GREY_SCL_FAC_IN'
+    assert kept.read_text() == grey  # Recoverable in full.

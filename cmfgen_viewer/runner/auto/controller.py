@@ -118,6 +118,11 @@ def _action(model, journal, actions, kind, reason, changes=None, caches=(), *, p
                     done < 0 or done != int(done) or (not fresh_seed and done != 0) or
                     number(model, name, 'STRT_ITS') != 2):
                 raise RunnerError('Unsupported automatic hydro-schedule change')
+        elif name == 'MODEL_SPEC':
+            # Only the diagnosed diagonal fallback may change the BA band count.
+            if (kind != 'diagonal_solution' or values != {'NUM_BNDS': '3'} or
+                    number(model, name, 'NUM_BNDS') != 1):
+                raise RunnerError('Unsupported automatic MODEL_SPEC change')
         elif name not in {'VADAT', 'ADJUST_CORRECTIONS'}:
             raise RunnerError('Unsupported automatic control target')
         path = model/name
@@ -134,7 +139,8 @@ def _action(model, journal, actions, kind, reason, changes=None, caches=(), *, p
         spellings = NATIVE_VADAT_KEY_SPELLINGS if name == 'VADAT' else None
         rendered[name] = patch_control_text(text, values, key_spellings=spellings).encode()
     for name in caches:
-        if name not in {'BAMAT', 'BAMATPNT', 'EDDFACTOR', 'EDDFACTOR_INFO'}:
+        if (name not in {'BAMAT', 'BAMATPNT', 'EDDFACTOR', 'EDDFACTOR_INFO'} and
+                not (name == 'GREY_SCL_FAC_IN' and kind == 'inherited_grey_scaling')):
             raise RunnerError('Unsupported automatic cache retirement')
         path = model/name
         check_safe_file(path)
@@ -359,19 +365,28 @@ class _AutoRun:
             self.options['max_attempts']-a.attempt, self.prior_actions)
 
     def prepare(self):
-        """Apply the preparation decision before the first native attempt."""
-        with model_mutation_guard(self.model, RunnerError):
-            self.check_inputs()
-            preparation, trail = policies.choose(decisions.Context(
-                self.model, 'prepare', self.plan, {}, {}, {}, [], 'iterate', self.result['actions'], ''))
-            self.result['preparation'] = {'decision': preparation.summary(), 'policy_evaluations': trail}
-        self.event('auto_preparation', **self.result['preparation'])
-        if preparation.kind == 'stop':
-            raise RunnerError(preparation.reason)
-        if preparation.kind == 'action':
+        """Apply every applicable preparation decision before the first native attempt.
+
+        Preparation policies are single-use and stop matching once applied, so
+        this repeats at most once per policy until none acts.
+        """
+        for _ in range(sum(p.when == 'prepare' for p in policies.POLICIES) + 1):
+            with model_mutation_guard(self.model, RunnerError):
+                self.check_inputs()
+                preparation, trail = policies.choose(decisions.Context(
+                    self.model, 'prepare', self.plan, {}, {}, {}, [], 'iterate', self.result['actions'], ''))
+                record = {'decision': preparation.summary(), 'policy_evaluations': trail}
+                self.result['preparation'] = record
+                self.result.setdefault('preparations', []).append(record)
+            self.event('auto_preparation', **record)
+            if preparation.kind == 'stop':
+                raise RunnerError(preparation.reason)
+            if preparation.kind == 'continue':
+                return
+            if preparation.kind != 'action':
+                raise RunnerError('Unsupported automatic preparation decision')
             self.action(preparation)
-        elif preparation.kind != 'continue':
-            raise RunnerError('Unsupported automatic preparation decision')
+        raise RunnerError('Automatic preparation did not settle')
 
     def resume_trial(self):
         """Resume completed pairs of an interrupted global Ng trial, if one is offered."""

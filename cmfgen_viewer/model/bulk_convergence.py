@@ -449,6 +449,17 @@ def significant_correction(model: Path, bulk: dict, share: float = SIGNIFICANT_S
     at that depth, from the selected checkpoint. Electron density and
     temperature are reported separately.
     """
+    extremes = significant_extremes(model, bulk, share)
+    found = [entry for entry in (extremes or {}).values() if entry]
+    return max(found, key=lambda entry: abs(entry["change_percent"])) if found else None
+
+
+def significant_extremes(model: Path, bulk: dict, share: float = SIGNIFICANT_SHARE) -> dict | None:
+    """The largest increase and the largest decrease among non-trace levels, over all depths.
+
+    Returns ``{"increase": entry or None, "decrease": entry or None}``, or None
+    without a paired solution array and checkpoint populations.
+    """
     model = Path(model)
     layout, array = bulk.get("layout"), bulk.get("last_array")
     if not layout or not array:
@@ -478,7 +489,7 @@ def significant_correction(model: Path, bulk: dict, share: float = SIGNIFICANT_S
     for index, species in owners.items():
         members.setdefault(species, []).append(index)
     totals = {}
-    best = None
+    best = {"increase": None, "decrease": None}
     for match in ROW.finditer(segment):
         variable, first = int(match[1]), int(match[2]) - 1
         species = owners.get(variable - 1)
@@ -492,15 +503,18 @@ def significant_correction(model: Path, bulk: dict, share: float = SIGNIFICANT_S
                 change = -100.0 * float(token.replace(b"D", b"E"))
             except ValueError:
                 return None
-            if not math.isfinite(change) or (best and abs(change) <= abs(best["change_percent"])):
+            direction = "increase" if change > 0 else "decrease"
+            current = best[direction]
+            if not math.isfinite(change) or change == 0 or (
+                    current and abs(change) <= abs(current["change_percent"])):
                 continue
             if (species, depth) not in totals:
                 totals[species, depth] = sum(populations[depth * nt + index] for index in members[species])
             total, level = totals[species, depth], populations[depth * nt + variable - 1]
             if total > 0 and math.isfinite(level) and level / total >= share:
                 name, number = variable_name(layout, variable)
-                best = {"ion": name, "level": number, "depth": depth + 1, "change_percent": change,
-                        "share": level / total}
+                best[direction] = {"ion": name, "level": number, "depth": depth + 1, "change_percent": change,
+                                   "share": level / total}
     with _LOCK:
         _SIGNIFICANT[key] = best
         while len(_SIGNIFICANT) > 16:

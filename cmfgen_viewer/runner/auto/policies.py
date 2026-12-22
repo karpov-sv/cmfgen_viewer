@@ -32,6 +32,7 @@ from .population_projection import localized_population_projection
 from ...model.checkpoint_state import inspect_restart
 from ..radiation_cache import inspect_radiation_cache
 from .native_cycle import allows_full
+from .setup_remedies import diagonal_solution, inherited_grey_scaling, trace_temperature_freeze
 
 DEFAULT_MAX_ATTEMPTS = 100
 DEFAULT_MAX_ITERATIONS = 500
@@ -349,6 +350,8 @@ def pending_verification_check(ctx):
 
 POLICIES = (
     Policy('nonfinite_radiation_cache', 1, 'prepare', 'Preserve nonfinite EDDFACTOR and recompute radiation before execution', _nonfinite_cache, 1),
+    Policy('diagonal_solution', 1, 'prepare', 'Use the tridiagonal BA a banded SOL_METH requests instead of the NUM_BNDS=1 diagonal fallback', diagonal_solution, 1),
+    Policy('inherited_grey_scaling', 1, 'prepare', 'Set aside grey-temperature scaling inherited from an unconverged source before a fresh start', inherited_grey_scaling, 1),
     Policy('invalid_numerical_state', 1, 'failure', 'Reject nonfinite model states and invalid selected checkpoints', _invalid_state),
     Policy('missing_chk_ng', 1, 'failure', 'Add the required Ng validity-check control to legacy VADAT', _missing_chk_ng, 1),
     Policy('source_opacity', 1, 'failure', 'Replace a diagnosed nonpositive source opacity floor with the native scattering limiter', source_opacity_recovery, 1),
@@ -375,6 +378,7 @@ POLICIES = (
     Policy('stale_restart_matrix', 1, 'success', 'Recompute BA at batch restarts when the reused matrix repeatedly makes the largest correction far from convergence', stale_restart_matrix, 1),
     Policy('stalled_transfer_refinement', 5, 'success', 'Guarded formal and moment refinement for a small fresh-matrix stall', stalled_transfer_refinement, 1),
     Policy('stalled_corrections', 4, 'success', 'Fresh-matrix test for a stalled correction sequence', stall_decision, 1),
+    Policy('trace_temperature_freeze', 1, 'success', 'Let the temperature vary when FIX_T_AUTO holds it fixed only because of trace-ion corrections', trace_temperature_freeze, 1),
     Policy('fixed_temperature', 4, 'success', 'Detect absence of temperature-varying full steps', _fixed),
     Policy('no_progress', 2, 'success', 'Stop for review when neither corrections, temperature steps nor luminosity improve over eight batches', no_progress),
 )
