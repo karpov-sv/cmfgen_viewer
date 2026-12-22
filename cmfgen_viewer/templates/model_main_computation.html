@@ -80,7 +80,7 @@
       {% if state.result_status == 'current' %}<span class="badge bg-success">Current result</span>{% elif state.result_status == 'stale' %}<span class="badge bg-warning text-dark">Stale result</span>{% else %}<span class="badge bg-secondary">Waiting for result</span>{% endif %}
     </summary>
     <div class="card-body">
-      {{ main_convergence(state.main_diagnostics) }}
+      {{ main_convergence(state.main_diagnostics, structural=state.convergence.structural_verdict if state.convergence else none) }}
       {% if state.solution_patch_revision %}<p class="small text-muted">Solution produced with CMFGEN patches <code>{{ state.solution_patch_revision }}</code>.</p>{% endif %}
       {% if state.convergence.available %}
         <div class="border rounded p-3 mb-3">
@@ -102,7 +102,9 @@
             {% if state.convergence.cards %}
               {% for card in state.convergence.cards|selectattr('kind', 'equalto', 'structural') %}
                 <div class="border rounded p-3 mb-2 bg-body-tertiary" data-structural-convergence>
-                  <div class="fw-semibold mb-2">{{ card.label }}</div>
+                  <div class="fw-semibold mb-2">{{ card.label }}
+                    {% if card.verdict %}<span class="badge ms-1 {{ {'converged': 'text-bg-success', 'changing': 'text-bg-warning'}.get(card.verdict.status, 'text-bg-secondary') }}" data-structural-verdict="{{ card.verdict.status }}">{{ card.verdict.label }}</span>{% endif %}
+                  </div>
                   <div class="d-flex flex-wrap gap-3 column-gap-5">
                     {% for metric in card.metrics %}
                       <div>
@@ -111,6 +113,7 @@
                       </div>
                     {% endfor %}
                   </div>
+                  {% if card.verdict %}<div class="small mt-2">{{ card.verdict.detail }}</div>{% endif %}
                   {% if card.detail %}<div class="small text-muted mt-2">{{ card.detail }}</div>{% endif %}
                 </div>
               {% endfor %}

@@ -1,8 +1,9 @@
-{% macro main_convergence(report) -%}
+{% macro main_convergence(report, structural=none) -%}
   {% if report and report.convergence %}
       <div class="alert {{ 'alert-success' if report.convergence.status == 'converged' else 'alert-warning' }}" role="status">
         <strong>{{ report.convergence.label }}</strong>
         <p class="small mb-0 mt-1">{{ report.convergence.detail }}</p>
+        {% if structural and structural.native_note and report.convergence.status == 'not_converged' %}<p class="small mb-0 mt-1" data-structural-note>{{ structural.native_note }}</p>{% endif %}
       </div>
   {% endif %}
 {%- endmacro %}

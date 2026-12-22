@@ -10,8 +10,10 @@ import math
 from pathlib import Path
 import re
 
-from ..formats.tokens import format_number, parse_numeric_tokens
-from .bulk_convergence import bulk_steps, checkpoint_temperatures, grey_ratios, recorded_steps
+from ..formats.tokens import format_number, parse_float_token, parse_numeric_tokens
+from .bulk_convergence import (bulk_steps, checkpoint_temperatures, grey_ratios, recorded_steps,
+                               significant_correction)
+from .control_files import control_occurrences
 from .quality import inspect_quality, step_trend
 from .run_files import file_current_for_run, finite_float, read_limited_tail, read_text_tail
 
@@ -556,8 +558,126 @@ def bulk_plots(bulk: dict, temperatures: list[dict], grey: list[tuple[float, flo
     return plots
 
 
-def _bulk_card(bulk: dict, records: list[dict[str, object]]) -> dict[str, object] | None:
-    """One line of the structural quantities, with their recent trend."""
+# Native messages after which populations or the grid changed outside a solve.
+TRANSITION_MESSAGES = (
+    (re.compile(r"^\s*NG Acceleration performed using NG_BAND=\s*\d+\s*$"), "Ng acceleration"),
+    (re.compile(r"Revised hydrostatic structure and output new RVSIG_COL file"), "hydrostatic revision"),
+    (re.compile(r"Adjusted R grid in ADJUST_R_GRID"), "R-grid revision"),
+)
+STRUCTURAL_WINDOW = 3
+STRUCTURAL_LUMINOSITY_TOLERANCE = 0.01
+STRUCTURAL_LUMINOSITY_DRIFT = 0.002
+
+
+def solution_transitions(run_text: str) -> dict[int, str]:
+    """Iteration counters followed by an Ng step or a structure revision, read-only."""
+    result, current = {}, None
+    for line in run_text.splitlines():
+        match = ITERATION_RE.search(line)
+        if match:
+            current = int(match.group(1))
+            continue
+        for pattern, label in TRANSITION_MESSAGES:
+            if current is not None and pattern.search(line):
+                result[current] = label
+    return result
+
+
+def _eps_term(model_dir: Path) -> float | None:
+    try:
+        rows = control_occurrences((model_dir / "VADAT").read_text(errors="replace")).get("EPS_TERM", [])
+        value = parse_float_token(rows[0]["value"]) if len(rows) == 1 else None
+    except (OSError, ValueError, TypeError):
+        return None
+    return value if value is not None and math.isfinite(value) and value > 0 else None
+
+
+def structural_verdict(steps: list[dict], records: list[dict[str, object]], transitions: dict[int, str],
+                       eps: float | None, significant: dict | None = None) -> dict[str, object] | None:
+    """Whether temperature, electron density and luminosity have settled.
+
+    The last three solves must all be full variable-T solves with T and Ne
+    corrections below EPS_TERM, with no Ng step or structure revision since
+    the solve before them, and L/L* within 1% without drifting. Population
+    corrections, which trace levels dominate, are judged by the native
+    criterion; the largest non-trace one is reported alongside.
+    """
+    if eps is None or len(steps) < STRUCTURAL_WINDOW:
+        return None
+    window = steps[-STRUCTURAL_WINDOW:]
+    first = window[0]["global_iteration"]
+    # Ng steps advance the counter without a solve, so screen from the actual
+    # preceding solve rather than first - 1.
+    solved = [r.get("global_iteration") for r in records if r.get("solver_maximum_change") is not None]
+    preceding = max((counter for counter in solved if isinstance(counter, int) and counter < first), default=first - 1)
+    reasons, missing = [], []
+    # A newer completed solve whose array is not paired yet (still being
+    # written, or beyond the read window) would make this verdict stale.
+    newest = max((counter for counter in solved if isinstance(counter, int)), default=None)
+    last = window[-1]["global_iteration"]
+    if newest is not None and newest > last:
+        missing.append(f"the solution array of iteration {newest} is not available yet")
+    if any(step["mode"] != "variable T" for step in window):
+        reasons.append("the last three solves include Lambda or fixed-T iterations")
+    recent = sorted((counter, label) for counter, label in transitions.items() if counter >= preceding)
+    if recent:
+        counter, label = recent[-1]
+        reasons.append(f"{label} after iteration {counter}; still settling")
+    temperature = max(step["temperature_percent"] for step in window)
+    electrons = max(step["electron_percent"] for step in window)
+    if temperature >= eps:
+        reasons.append(f"ΔT {temperature:.3g}% ≥ EPS_TERM")
+    if electrons >= eps:
+        reasons.append(f"ΔNe {electrons:.3g}% ≥ EPS_TERM")
+    by_iteration = {}
+    for record in records:
+        try:
+            ratio = float(record["luminosity_generated"]) / float(record["luminosity_target"])
+        except (KeyError, TypeError, ValueError, ZeroDivisionError):
+            continue
+        if math.isfinite(ratio) and ratio > 0:
+            by_iteration[record.get("global_iteration")] = ratio
+    # Drift needs a luminosity for every solve in the window.
+    ratios = [by_iteration[step["global_iteration"]] for step in window if step["global_iteration"] in by_iteration]
+    if len(ratios) < len(window):
+        missing.append("L/L* is not recorded for all of these iterations")
+    else:
+        if abs(ratios[-1] - 1) > STRUCTURAL_LUMINOSITY_TOLERANCE:
+            reasons.append(f"L/L* {ratios[-1]:.3f} is more than 1% from 1")
+        if max(ratios) - min(ratios) > STRUCTURAL_LUMINOSITY_DRIFT:
+            reasons.append(f"L/L* drifts by {max(ratios) - min(ratios):.3f}")
+    converged = not reasons and not missing
+    detail = (f"Iterations {first}–{last}: largest ΔT {temperature:.3g}%, ΔNe {electrons:.3g}% "
+              f"(EPS_TERM {eps:g}%)" + (f"; L/L* {ratios[-1]:.4f}" if len(ratios) == len(window) else "") + ".")
+    if converged:
+        status, label = "converged", "Structurally converged"
+    elif reasons:
+        status, label = "changing", "Structure still changing"
+        detail += " Not yet: " + "; ".join(reasons + missing) + "."
+    else:
+        # Missing evidence is not a measured change.
+        status, label = "incomplete", "Structural evidence incomplete"
+        detail += " Cannot assess: " + "; ".join(missing) + "."
+    verdict = {"status": status, "label": label, "detail": detail, "reasons": reasons, "missing": missing}
+    if converged:
+        note = "Structure is converged (see Structural convergence); the native EPS_TERM criterion is held up by "
+        if significant is None:
+            note += "population corrections."
+        elif abs(significant["change_percent"]) < eps:
+            note += (f"trace-level population corrections. The largest correction among non-trace levels is "
+                     f"{abs(significant['change_percent']):.3g}%, below EPS_TERM.")
+        else:
+            level = "" if significant["level"] is None else f" level {significant['level']}"
+            note += (f"population corrections that include non-trace levels (largest "
+                     f"{abs(significant['change_percent']):.3g}%, {significant['ion']}{level} at depth "
+                     f"{significant['depth']}), so populations are still settling.")
+        verdict["native_note"] = note
+    return verdict
+
+
+def _bulk_card(bulk: dict, records: list[dict[str, object]], *, eps: float | None = None,
+               transitions: dict[int, str] | None = None, significant: dict | None = None) -> dict[str, object] | None:
+    """One line of the structural quantities, with their recent trend and verdict."""
     if not bulk.get("available"):
         return None
     steps = bulk["steps"]
@@ -588,10 +708,21 @@ def _bulk_card(bulk: dict, records: list[dict[str, object]]) -> dict[str, object
     if spectrum is not None:
         values.append(f"spectrum {format_number(spectrum['spectrum_latest_change_percent'])}%")
         metrics.append({"label": "Spectrum change", "value": f"{format_number(spectrum['spectrum_latest_change_percent'])}%"})
+    if significant is not None:
+        level = "" if significant["level"] is None else f" level {significant['level']}"
+        metrics.append({"label": "Largest non-trace correction",
+                        "value": f"{abs(significant['change_percent']):.3g}%"})
+        details.append(f"Largest population correction among levels holding at least 10⁻⁴ of their element: "
+                       f"{significant['change_percent']:+.3g}% ({significant['ion']}{level}, depth "
+                       f"{significant['depth']}).")
     if bulk.get("note"):
         details.append(bulk["note"])
-    return {"kind": "structural", "label": "Structural convergence", "metrics": metrics,
+    card = {"kind": "structural", "label": "Structural convergence", "metrics": metrics,
             "value": " · ".join(values), "detail": " ".join(details)}
+    verdict = structural_verdict(steps, records, transitions or {}, eps, significant)
+    if verdict:
+        card["verdict"] = verdict
+    return card
 
 
 def parse_run_started_epoch(started_at: str | None) -> float | None:
@@ -896,7 +1027,8 @@ def inspect_model_convergence(
     bulk = _recorded_or_live_steps(model_dir, outgen, records, bulk_steps(model_dir, records, started_epoch))
     quality = inspect_quality(model_dir, records, run_text, started_epoch, requested, correction, bulk=bulk)
     cards = _summary_cards(model_dir, records, requested, started_epoch)
-    card = _bulk_card(bulk, records)
+    card = _bulk_card(bulk, records, eps=_eps_term(model_dir), transitions=solution_transitions(run_text),
+                      significant=significant_correction(model_dir, bulk) if bulk.get("available") else None)
     if card:
         cards.append(card)
     return {
@@ -912,6 +1044,7 @@ def inspect_model_convergence(
         "plots": convergence_plots(records) + bulk_plots(
             bulk, checkpoint_temperatures(model_dir), grey_ratios(model_dir, started_epoch)),
         "bulk": {key: bulk[key] for key in ("available", "reason", "limited", "journal", "note") if key in bulk},
+        "structural_verdict": (card or {}).get("verdict"),
         "correction_summary": correction,
         "quality": quality,
         "warnings": _warning_summary(model_dir, run_text, started_epoch),

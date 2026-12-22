@@ -45,6 +45,7 @@ def _record(iteration, changes=None, *, lam=False, fixed=False):
 def fresh_cache():
     bc._SOLUTIONS.clear()
     bc._CHECKPOINTS.clear()
+    bc._SIGNIFICANT.clear()
 
 
 def test_model_layout_names_levels_next_ions_and_structure(tmp_path):
@@ -420,3 +421,144 @@ def test_journal_match_needs_the_whole_log_not_just_its_tail(tmp_path):
     state = inspect_model_convergence(model)
     assert state['bulk']['journal'] == '20260101T000000Z-aaaaaaaa'
     assert 'ΔT 1%' in next(c for c in state['cards'] if c.get('kind') == 'structural')['value']
+
+
+def test_significant_correction_ignores_levels_below_the_share_threshold(tmp_path):
+    model = _model(tmp_path)
+    (model / 'POINT1').write_text('28-Feb-2004 !Format date\n2 2 1 -1000 T\n')
+    (model / 'SCRTEMP').write_bytes(checkpoint_bytes(nd=ND, nt=NT))
+    changes = {1: [40.0, 3.0], 2: [-60.0, 1.0], 3: [5.0, 1.0], NT: [0.2, 0.1], NT - 1: [90.0, 0.0]}
+    (model / 'STEQ_VALS').write_text(_array(changes))
+    bulk = bc.bulk_steps(model, [_record(2, changes)], time.time() - 5)
+    # Every population is 1e7, so each HI level and the next ion hold a third of hydrogen;
+    # Ne and T are reported separately and never count.
+    found = bc.significant_correction(model, bulk)
+    assert (found['ion'], found['level'], found['depth'], found['change_percent']) == ('HI', 2, 1, -60.0)
+    assert found['share'] == pytest.approx(1 / 3)
+    assert bc.significant_correction(model, bulk, share=0.5) is None
+    # A checkpoint rewritten in place, same record and endpoint values, is recomputed:
+    # hydrogen level 2 at depth 1 becomes a trace level.
+    import struct
+    data = bytearray(checkpoint_bytes(nd=ND, nt=NT))
+    row = struct.pack('<5d', 1e7, 1e7, 1e7, 1e10, 1.0)
+    at = data.rfind(row)
+    data[at + 8:at + 16] = struct.pack('<d', 1e-20)
+    (model / 'SCRTEMP').write_bytes(bytes(data))
+    rewritten = bc.significant_correction(model, bulk)
+    assert (rewritten['level'], rewritten['change_percent']) == (1, 40.0)
+    # Repeated requests come from the cache, not a rescan of the solution array.
+    (model / 'STEQ_VALS').write_text('')
+    assert bc.significant_correction(model, bulk) == rewritten
+    assert bc.significant_correction(model, {'available': True, 'steps': []}) is None
+
+
+def _verdict_inputs():
+    steps = [{'global_iteration': n, 'mode': 'variable T', 'temperature_percent': 0.001, 'temperature_depth': 1,
+              'electron_percent': 0.002, 'electron_depth': 1} for n in (10, 11, 12)]
+    records = [{'global_iteration': n, 'luminosity_generated': 0.9994, 'luminosity_target': 1.0} for n in (10, 11, 12)]
+    return steps, records
+
+
+def test_structural_verdict_requires_settled_t_ne_and_luminosity():
+    from cmfgen_viewer.model.convergence import structural_verdict
+    steps, records = _verdict_inputs()
+    verdict = structural_verdict(steps, records, {}, 0.01)
+    assert verdict['status'] == 'converged' and verdict['label'] == 'Structurally converged'
+    assert 'held up by population corrections.' in verdict['native_note']
+    assert structural_verdict(steps, records, {}, None) is None
+    assert structural_verdict(steps[:2], records, {}, 0.01) is None
+    cases = [
+        (lambda s, r: s[1].update(mode='Lambda'), 'Lambda or fixed-T'),
+        (lambda s, r: s[2].update(electron_percent=0.08), 'ΔNe 0.08% ≥ EPS_TERM'),
+        (lambda s, r: r[2].update(luminosity_generated=1.03), 'more than 1% from 1'),
+        (lambda s, r: r[0].update(luminosity_generated=0.996), 'drifts'),
+    ]
+    for change, reason in cases:
+        steps, records = _verdict_inputs()
+        change(steps, records)
+        verdict = structural_verdict(steps, records, {}, 0.01)
+        assert verdict['status'] == 'changing' and reason in verdict['detail'], reason
+        assert 'native_note' not in verdict
+    # Missing evidence is reported as such, not as a measured change.
+    for missing in (3, 2):
+        steps, records = _verdict_inputs()
+        for record in records[:missing]:
+            record.pop('luminosity_generated')
+        verdict = structural_verdict(steps, records, {}, 0.01)
+        assert verdict['status'] == 'incomplete' and verdict['label'] == 'Structural evidence incomplete'
+        assert 'Cannot assess: L/L* is not recorded for all' in verdict['detail'] and 'native_note' not in verdict
+    steps, records = _verdict_inputs()
+    steps[2]['electron_percent'] = 0.08
+    records[0].pop('luminosity_generated')
+    assert structural_verdict(steps, records, {}, 0.01)['status'] == 'changing'
+    # A newer completed solve whose array is not paired yet withholds the verdict.
+    steps, records = _verdict_inputs()
+    records.append({'global_iteration': 13, 'solver_maximum_change': 0.1,
+                    'luminosity_generated': 1.03, 'luminosity_target': 1.0})
+    pending = structural_verdict(steps, records, {}, 0.01)
+    assert pending['status'] == 'incomplete' and 'iteration 13 is not available yet' in pending['detail']
+    assert pending['detail'].startswith('Iterations 10–12:')
+    steps, records = _verdict_inputs()
+    settling = structural_verdict(steps, records, {9: 'Ng acceleration'}, 0.01)
+    assert 'Ng acceleration after iteration 9' in settling['detail']
+    assert structural_verdict(steps, records, {8: 'Ng acceleration'}, 0.01)['status'] == 'converged'
+    # An Ng step advances the counter: solves 8, 10, 11, 12 with Ng after 8 are still settling.
+    for record in records:
+        record['solver_maximum_change'] = 0.1
+    records.insert(0, {'global_iteration': 8, 'solver_maximum_change': 0.1})
+    skipped = structural_verdict(steps, records, {8: 'Ng acceleration'}, 0.01)
+    assert skipped['status'] == 'changing' and 'Ng acceleration after iteration 8' in skipped['detail']
+
+
+def test_native_note_says_whether_trace_or_significant_levels_hold_up_eps_term():
+    from cmfgen_viewer.model.convergence import structural_verdict
+    steps, records = _verdict_inputs()
+    trace = structural_verdict(steps, records, {}, 0.01, {'ion': 'ArIV', 'level': 2, 'depth': 54,
+                                                           'change_percent': -0.004, 'share': 1e-3})
+    assert 'trace-level population corrections' in trace['native_note'] and '0.004%' in trace['native_note']
+    significant = structural_verdict(steps, records, {}, 0.01, {'ion': 'ArIV', 'level': 2, 'depth': 54,
+                                                                 'change_percent': -0.0288, 'share': 1e-3})
+    assert 'include non-trace levels (largest 0.0288%, ArIV level 2 at depth 54)' in significant['native_note']
+
+
+def test_solution_transitions_mark_ng_steps_and_revisions():
+    from cmfgen_viewer.model.convergence import solution_transitions
+    text = ('Current great iteration count is 5\n NG Acceleration performed using NG_BAND=   1\n'
+            'Current great iteration count is 7\n Too many bad NG accelerations - NG acceleration cancelled\n'
+            'Current great iteration count is 8\n Adjusted R grid in ADJUST_R_GRID_V4\n'
+            'Current great iteration count is 9\n Revised hydrostatic structure and output new RVSIG_COL file\n')
+    assert solution_transitions(text) == {5: 'Ng acceleration', 8: 'R-grid revision', 9: 'hydrostatic revision'}
+
+
+def test_page_shows_structural_verdict_and_note_in_the_native_alert(tmp_path):
+    from cmfgen_viewer.web.app import create_app
+    model = tmp_path / 'model'
+    model.mkdir()
+    _model(model)
+    (model / 'VADAT').write_text('F [DO_HYDRO]\n0.01D0 [EPS_TERM]\n')
+    # Distinct arrays: repeated maxima would leave the pairing ambiguous and withhold the steps.
+    changes = [{NT: [0.001 * k, 0.0005], NT - 1: [0.002, 0.001 * k]} for k in (3, 2, 1)]
+    text = _outgen([_record(n, c) for n, c in zip((10, 11, 12), changes)])
+    for n in (10, 11, 12):
+        text += f'Luminosity of star (d=1,ND)(iteration {n}) is: 9.994E+05 1.0E+06\n'
+    (model / 'OUTGEN').write_text(text)
+    (model / 'STEQ_VALS').write_text(''.join(_array(c) for c in changes))
+    app = create_app(basepath=str(tmp_path), read_write_enabled=True, secret_key='test')
+    page = app.test_client().get('/model-actions/main-computation/model')
+    assert page.status_code == 200
+    assert b'data-structural-verdict="converged"' in page.data and b'Structurally converged' in page.data
+    # Iteration 13 completes (L/L* 1.03) before its solution array is written: no stale green badge.
+    extra = {NT: [0.0004, 0.0002], NT - 1: [0.0007, 0.0003]}
+    iteration_13 = _outgen([_record(13, extra)]).split('\n', 1)[1]  # Without a second run header.
+    (model / 'OUTGEN').write_text(text + iteration_13
+                                  + 'Luminosity of star (d=1,ND)(iteration 13) is: 1.03E+06 1.0E+06\n')
+    page = app.test_client().get('/model-actions/main-computation/model')
+    assert b'data-structural-verdict="incomplete"' in page.data and b'iteration 13 is not available yet' in page.data
+    macro = app.jinja_env.get_template('_main_recommendations.html').module.main_convergence
+    report = {'convergence': {'status': 'not_converged', 'label': 'Numerical convergence not reached', 'detail': 'd'}}
+    note = {'status': 'converged', 'native_note': 'Structure is converged (see Structural convergence); x'}
+    assert 'data-structural-note' in str(macro(report, structural=note))
+    assert 'data-structural-note' not in str(macro(report))
+    for status in ('converged', 'candidate'):  # A candidate's tolerance checks passed.
+        report['convergence']['status'] = status
+        assert 'data-structural-note' not in str(macro(report, structural=note))

@@ -314,6 +314,19 @@ The panel shows these directly. A full-width **Structural convergence** summary 
 latest largest temperature correction (variable-T solves), electron-density
 correction, L/L* and spectrum change, with the trend of the last three
 temperature corrections and the change of L/L* over the last five iterations.
+Its badge reads **Structurally converged** when the last three solves are full
+variable-T solves whose largest temperature and electron-density corrections
+are below `EPS_TERM`, no Ng acceleration or hydrostatic or R-grid revision
+followed the solve before them, and L/L* is within 1% of 1 and varies by less
+than 0.002 across them; otherwise it reads **Structure still changing** and
+names what is missing. The summary also gives the largest population
+correction among levels holding at least 10⁻⁴ of their element (from the
+selected checkpoint), because trace levels usually dominate the largest
+correction overall. When the structure is converged but the native criterion
+is not met, the native convergence alert adds a line saying whether trace-level
+corrections hold it up or non-trace levels are still settling. The badge is
+advisory: native convergence, recommendations and automatic acceptance are
+unchanged.
 **Temperature and electron-density corrections** plots both per iteration from
 the solution arrays in `STEQ_VALS` (the raw requested corrections, before any
 scaling; Lambda iterations are diamonds). Only the bounded tail of `STEQ_VALS`

@@ -25,6 +25,8 @@ STEQ_TAIL_BYTES = 64 * 1024 * 1024
 MAX_ARRAYS = 200
 MAX_CHECKPOINT_RECORDS = 6
 TRACE_FRACTION = 1.0e-6
+# Levels holding less of their element do not count as significant populations.
+SIGNIFICANT_SHARE = 1.0e-4
 FINGERPRINT_BYTES = 64 * 1024
 PAIRING_CHECKS = 3
 MARKER = re.compile(rb"^\s*STEQ SOLUTION ARRAY\s*$", re.M)
@@ -34,6 +36,7 @@ _LOCK = threading.Lock()
 _SOLUTIONS: dict[str, dict] = {}
 _CHECKPOINTS: dict[str, tuple] = {}
 _EXTREMES: dict[tuple, tuple] = {}
+_SIGNIFICANT: dict = {}
 
 
 def model_layout(model: Path) -> dict | None:
@@ -378,7 +381,8 @@ def _checkpoint_populations(model: Path, layout: dict, limit: int) -> dict | Non
                 latest = values
     except (OSError, ValueError):
         return None
-    result = {"record": pointer["record"], "temperatures": temperatures, "populations": latest, "nt": nt}
+    result = {"record": pointer["record"], "temperatures": temperatures, "populations": latest, "nt": nt,
+              "signature": signature}
     with _LOCK:
         _CHECKPOINTS[key] = (signature, result)
         while len(_CHECKPOINTS) > 8:
@@ -436,6 +440,72 @@ def dominant_corrections(model: Path, bulk: dict, count: int = 5) -> list[dict]:
         if len(entries) == count:
             break
     return entries
+
+
+def significant_correction(model: Path, bulk: dict, share: float = SIGNIFICANT_SHARE) -> dict | None:
+    """The largest correction of the latest solution array among non-trace levels.
+
+    A level counts when its population is at least ``share`` of its element's
+    at that depth, from the selected checkpoint. Electron density and
+    temperature are reported separately.
+    """
+    model = Path(model)
+    layout, array = bulk.get("layout"), bulk.get("last_array")
+    if not layout or not array:
+        return None
+    state = _checkpoint_populations(model, layout, MAX_CHECKPOINT_RECORDS)
+    if not state or not state["populations"]:
+        return None
+    populations, nt, nd = state["populations"], layout["nt"], layout["nd"]
+    # The checkpoint's file identity (inode, size, times, record) covers in-place rewrites.
+    key = (str(model.resolve()), array["digest"], array["offsets"], state["signature"], share)
+    with _LOCK:
+        if key in _SIGNIFICANT:
+            return _SIGNIFICANT[key]
+    try:
+        with (model / "STEQ_VALS").open("rb") as stream:
+            stream.seek(array["offsets"][0])
+            segment = stream.read(array["offsets"][1] - array["offsets"][0])
+    except OSError:
+        return None
+    owners = {}
+    for ion in layout["ions"]:
+        for index in range(ion["first"], ion["first"] + ion["count"]):
+            owners[index] = ion["species"]
+        if ion["top"] is not None:
+            owners[ion["top"]] = ion["species"]
+    members = {}
+    for index, species in owners.items():
+        members.setdefault(species, []).append(index)
+    totals = {}
+    best = None
+    for match in ROW.finditer(segment):
+        variable, first = int(match[1]), int(match[2]) - 1
+        species = owners.get(variable - 1)
+        if variable >= nt - 1 or species is None:
+            continue
+        for offset, token in enumerate(match[3].split()):
+            depth = first + offset
+            if depth >= nd:
+                continue
+            try:
+                change = -100.0 * float(token.replace(b"D", b"E"))
+            except ValueError:
+                return None
+            if not math.isfinite(change) or (best and abs(change) <= abs(best["change_percent"])):
+                continue
+            if (species, depth) not in totals:
+                totals[species, depth] = sum(populations[depth * nt + index] for index in members[species])
+            total, level = totals[species, depth], populations[depth * nt + variable - 1]
+            if total > 0 and math.isfinite(level) and level / total >= share:
+                name, number = variable_name(layout, variable)
+                best = {"ion": name, "level": number, "depth": depth + 1, "change_percent": change,
+                        "share": level / total}
+    with _LOCK:
+        _SIGNIFICANT[key] = best
+        while len(_SIGNIFICANT) > 16:
+            _SIGNIFICANT.pop(next(iter(_SIGNIFICANT)))
+    return best
 
 
 def _ion_fraction(layout: dict, populations: list[float], variable: int, depth: int) -> float | None:
