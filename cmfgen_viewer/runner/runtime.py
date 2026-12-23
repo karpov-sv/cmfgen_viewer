@@ -11,7 +11,7 @@ import time
 from ..model.process_monitor import scan_model_processes, snapshot_native_processes
 from ..formats.tokens import parse_float_token
 from .run_diagnostics import diagnose_flux_run, diagnose_main_run
-from .journal_evidence import matching_runner_run, runner_flux_outputs
+from .journal_evidence import active_runner_run, matching_runner_run, runner_flux_outputs
 
 
 PROCESS_TOKENS = {
@@ -429,7 +429,7 @@ def _flux_is_superseded_by_main(target_dir: Path) -> bool:
     return not flux_times or max(main_times) > max(flux_times)
 
 
-def _flux_progress(target_dir: Path, *, active: bool = False) -> dict[str, object] | None:
+def _flux_progress(target_dir: Path, *, active: bool = False, processes=None) -> dict[str, object] | None:
     if not active and _flux_is_superseded_by_main(target_dir):
         return None
     log_path = target_dir / "batobs.log"
@@ -452,6 +452,11 @@ def _flux_progress(target_dir: Path, *, active: bool = False) -> dict[str, objec
     log_completed = min(len(finishes), started)
     total = _cmf_flux_invocation_count(target_dir)
     evidence = matching_runner_run(target_dir.parent, 'flux')
+    bound = False
+    if evidence is None and active and processes:
+        # A running pass is not archived yet; its detected process identifies the run.
+        evidence = active_runner_run(target_dir.parent, 'flux', processes, target_dir)
+        bound = evidence is not None
     runner_outputs = runner_flux_outputs(evidence) if evidence else None
     if runner_outputs:
         total = len(runner_outputs)
@@ -475,7 +480,7 @@ def _flux_progress(target_dir: Path, *, active: bool = False) -> dict[str, objec
 
     output = _read_tail(output_path, limit=512 * 1024)
     native_finished = bool(re.search(r"CMF_FLUX has finished", output, flags=re.IGNORECASE))
-    if not starts and not finishes and not output and not current_outputs:
+    if not starts and not finishes and not output and not current_outputs and not runner_outputs:
         return None
 
     has_log_history = bool(starts or finishes)
@@ -539,6 +544,10 @@ def _flux_progress(target_dir: Path, *, active: bool = False) -> dict[str, objec
         "detail": detail,
         "estimated": True,
         "metrics": metrics,
+        # Bound to the running process itself, so an OUT_FLUX not yet
+        # rewritten by a just-started pass does not void it. Completed
+        # journals keep the freshness screening.
+        "bound_to_active_run": bound,
     }
 
 
@@ -591,7 +600,7 @@ def inspect_workflow_runtime(
         "hydro": _hydro_progress,
     }.get(phase)
     progress = (
-        progress_reader(progress_target, active=bool(processes))
+        progress_reader(progress_target, active=bool(processes), processes=processes)
         if phase == "flux" and progress_reader is not None
         else progress_reader(progress_target)
         if progress_reader is not None
@@ -603,7 +612,7 @@ def inspect_workflow_runtime(
         "lte": target_dir / "ML_COUNTER",
         "hydro": target_dir / "RVSIG_COL_NEW",
     }.get(phase)
-    if processes and progress is not None and progress_source is not None:
+    if processes and progress is not None and progress_source is not None and not progress.get("bound_to_active_run"):
         try:
             source_mtime = progress_source.stat().st_mtime
         except OSError:

@@ -965,3 +965,60 @@ def test_main_progress_counts_completed_steps(tmp_path, started, solver_finished
     assert progress["percent"] == expected
     assert progress["completed"] == started - 1 + int(solver_finished)
     assert progress["current"] == started
+
+
+def _running_flux_journal(model, pid, *, executable='/opt/cmfgen/exe/cmf_flux.exe', cwd=None):
+    journal = model / '.cmfgen-runs' / '20261223T120000Z-flux'
+    journal.mkdir(parents=True)
+    passes = [{'id': name, 'output': f'obs_fin_{name[5:]}' if name != 'continuum' else 'obs_cont'}
+              for name in ('flux-15', 'flux-10', 'flux-20', 'continuum')]
+    (journal / 'plan.json').write_text(json.dumps({'stage': 'flux', 'executable': executable,
+                                                   'cwd': str(cwd or model / 'obs'), 'passes': passes}))
+    (journal / 'result.json').write_text(json.dumps({
+        'stage': 'flux', 'status': 'running', 'started_at': datetime.fromtimestamp(0, timezone.utc).isoformat(),
+        'passes': [{'id': 'flux-15', 'status': 'succeeded', 'pid': 1, 'returncode': 0},
+                   {'id': 'flux-10', 'status': 'running', 'pid': pid}]}))
+    return journal
+
+
+def _active_flux(tmp_path):
+    model = tmp_path / 'model'
+    obs = model / 'obs'
+    obs.mkdir(parents=True)
+    proc_root = _empty_proc(tmp_path)
+    # Started at 1500 (now 2000, uptime 1000, started 500 s after boot).
+    _write_fake_process(proc_root, 123, cwd=obs, command='/opt/cmfgen/exe/cmf_flux.exe', comm='cmf_flux.exe')
+    (obs / 'obs_fin_15').write_text('first pass spectrum')
+    return model, obs, proc_root
+
+
+def test_active_runner_flux_run_reports_its_passes_before_any_output(tmp_path):
+    model, obs, proc_root = _active_flux(tmp_path)
+    # No legacy launcher and no OUT_FLUX yet: only the running journal knows the plan.
+    _running_flux_journal(model, 123)
+    progress = inspect_workflow_runtime(model, 'main', proc_root=proc_root, now_epoch=2000)['progress']
+    assert (progress['current'], progress['maximum'], progress['percent']) == (1, 4, 25.0)
+    assert progress['detail'] == 'CMF_FLUX pass 2 of 4 running'
+
+
+@pytest.mark.parametrize('mismatch', ['pid', 'executable', 'cwd', 'started_later'])
+def test_running_journal_must_belong_to_the_detected_process(tmp_path, mismatch):
+    model, obs, proc_root = _active_flux(tmp_path)
+    journal = _running_flux_journal(model, 999 if mismatch == 'pid' else 123,
+                                    executable='/other/exe/cmf_flux.exe' if mismatch == 'executable' else
+                                    '/opt/cmfgen/exe/cmf_flux.exe',
+                                    cwd=tmp_path / 'other' / 'obs' if mismatch == 'cwd' else None)
+    if mismatch == 'started_later':
+        # The journal recorded its PID at 1000; process 123 started at 1500, so it reused the PID.
+        os.utime(journal / 'result.json', (1000, 1000))
+    progress = inspect_workflow_runtime(model, 'main', proc_root=proc_root, now_epoch=2000)['progress']
+    assert progress is None or progress['maximum'] is None
+
+
+def test_new_external_flux_process_does_not_inherit_a_finished_journal(completed_runner_flux):
+    import time
+    model, obs, journal, proc_root = completed_runner_flux
+    # An external CMF_FLUX started after the finished run, before writing any output of its own.
+    _write_fake_process(proc_root, 456, cwd=obs, command='/opt/cmfgen/exe/cmf_flux.exe', comm='cmf_flux.exe')
+    progress = inspect_workflow_runtime(model, 'main', proc_root=proc_root, now_epoch=time.time() + 10000)['progress']
+    assert progress is None or progress['percent'] != 100.0

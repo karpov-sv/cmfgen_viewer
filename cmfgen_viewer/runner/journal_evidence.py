@@ -103,6 +103,76 @@ def matching_runner_run(model: Path, stage: str):
     return None
 
 
+def _same_path(first, second):
+    try:
+        return Path(str(first)).resolve() == Path(str(second)).resolve()
+    except (OSError, RuntimeError):
+        return False
+
+
+def _bound_process(processes, pid, plan, result, report_mtime):
+    """The detected process that is this journal's running pass, or None.
+
+    It must be one of the native processes detected in this model's
+    workspace, run the planned executable from the planned directory, and
+    have started within the run: after it began and no later than the
+    journal recorded its PID. A reused PID started later does not match.
+    """
+    if type(pid) is not int or pid <= 0:
+        return None
+    try:
+        started = datetime.fromisoformat(result['started_at']).timestamp()
+    except (KeyError, ValueError, TypeError):
+        return None
+    for process in processes or ():
+        if process.get('pid') != pid:
+            continue
+        command = (process.get('arguments') or [process.get('command') or ''])[0]
+        start = process.get('start_epoch')
+        # Detection already required the process to work in this model's workspace;
+        # a recorded working directory must still be the planned one.
+        cwd_ok = not process.get('cwd') or _same_path(process['cwd'], plan.get('cwd', ''))
+        if (_same_path(command, plan.get('executable', '')) and cwd_ok
+                and isinstance(start, (int, float)) and started - 2 <= start <= report_mtime + 2):
+            return process
+    return None
+
+
+def active_runner_run(model: Path, stage: str, processes, workspace: Path):
+    """The stage's newest journal whose running pass is one of the ``processes`` detected in ``workspace``.
+
+    Until a pass finishes, its output is not archived, so matching_runner_run
+    cannot identify the run; the detected native process can.
+    """
+    try:
+        journals = sorted((model / '.cmfgen-runs').iterdir(), reverse=True)[:MAX_JOURNALS]
+    except OSError:
+        return None
+    for journal in journals:
+        try:
+            if journal.is_symlink() or not journal.is_dir() or not (journal / 'plan.json').is_file():
+                continue
+            result = _read_report(journal / 'result.json')
+            if result.get('stage') != stage:
+                continue
+            steps = result.get('passes', [])
+            if (result.get('status') != 'running' or not isinstance(steps, list) or not steps or
+                    not all(isinstance(step, dict) for step in steps) or steps[-1].get('status') != 'running'):
+                return None
+            plan = _read_report(journal / 'plan.json')
+            if (plan.get('stage') != stage or not isinstance(plan.get('passes'), list)
+                    or not all(isinstance(step, dict) for step in plan['passes'])
+                    or not _same_path(plan.get('cwd', ''), workspace)):
+                return None
+            mtime = (journal / 'result.json').stat().st_mtime
+            if _bound_process(processes, steps[-1].get('pid'), plan, result, mtime) is None:
+                return None
+            return {'journal': journal, 'plan': plan, 'result': result}
+        except (OSError, ValueError, TypeError):
+            return None
+    return None
+
+
 def runner_flux_outputs(evidence):
     """Accept only literal, model-local product names from a runner plan."""
     outputs = []
