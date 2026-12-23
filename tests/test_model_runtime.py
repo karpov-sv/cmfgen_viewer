@@ -108,7 +108,7 @@ def test_main_progress_uses_matching_effective_iteration_request_after_restorati
 
 def test_main_journal_matches_compacted_logs_only_within_original_run(tmp_path):
     from cmfgen_viewer.model.recovery_files import copy_recovery, RECOVERY_FILE_LIMIT
-    from cmfgen_viewer.runner.journal_evidence import matching_runner_run
+    from cmfgen_viewer.model.journal_evidence import matching_runner_run
 
     model = tmp_path / 'model'
     model.mkdir()
@@ -1022,3 +1022,27 @@ def test_new_external_flux_process_does_not_inherit_a_finished_journal(completed
     _write_fake_process(proc_root, 456, cwd=obs, command='/opt/cmfgen/exe/cmf_flux.exe', comm='cmf_flux.exe')
     progress = inspect_workflow_runtime(model, 'main', proc_root=proc_root, now_epoch=time.time() + 10000)['progress']
     assert progress is None or progress['percent'] != 100.0
+
+
+def test_convergence_overview_uses_the_runs_requested_iterations(tmp_path):
+    from cmfgen_viewer.model.convergence import inspect_model_convergence
+    model = tmp_path / 'model'
+    model.mkdir()
+    (model / 'IN_ITS').write_text('10 [NUM_ITS]\n')  # Restored after a 40-iteration --iterations run.
+    output = 'Model started on: 01-Jan-2026 00:00:00\n' + ''.join(
+        f'Current great iteration count is {i}\nMaximm changes as returned by SOLVEBA_V13 is 0.1\n'
+        for i in range(121, 161))
+    (model / 'OUTGEN').write_text(output)
+    journal = _runner_journal(model, 'main', [{'id': 'main', 'overrides': {'NUM_ITS': '40'}}])
+    (journal / 'main' / 'IN_ITS').write_text('40 [NUM_ITS]\n')
+
+    def overview():
+        state = inspect_model_convergence(model)
+        card = next(c for c in state['cards'] if c['label'] == 'Iterations recorded')
+        budget = next((c for c in state['quality']['checks'] if c['code'] == 'iteration_budget'), None)
+        return card['value'], budget['detail'] if budget else None
+
+    assert overview() == ('40 / 40', '40 iterations recorded; the run requested 40.')
+    # A later run outside the runner falls back to the saved setting.
+    (model / 'OUTGEN').write_text(output + 'external run\n')
+    assert overview() == ('40 / 10', '40 iterations recorded; current IN_ITS requests 10.')

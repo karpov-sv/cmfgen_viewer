@@ -14,6 +14,7 @@ from ..formats.tokens import format_number, parse_float_token, parse_numeric_tok
 from .bulk_convergence import (bulk_steps, checkpoint_temperatures, grey_ratios, recorded_steps,
                                significant_correction)
 from .control_files import control_occurrences
+from .journal_evidence import effective_iterations, matching_runner_run
 from .quality import inspect_quality, step_trend
 from .run_files import file_current_for_run, finite_float, read_limited_tail, read_text_tail
 
@@ -1023,9 +1024,15 @@ def inspect_model_convergence(
     records = parse_iteration_records(run_text)
     started_epoch = parse_run_started_epoch(started_at)
     requested = _requested_iterations(model_dir)
+    # A runner --iterations override is restored after the run; use what that run requested.
+    evidence = matching_runner_run(model_dir, "main") if outgen == model_dir / "OUTGEN" else None
+    run_requested = effective_iterations(evidence) if evidence else None
+    if run_requested is not None:
+        requested = run_requested
     correction = correction_summary(model_dir, started_epoch)
     bulk = _recorded_or_live_steps(model_dir, outgen, records, bulk_steps(model_dir, records, started_epoch))
-    quality = inspect_quality(model_dir, records, run_text, started_epoch, requested, correction, bulk=bulk)
+    quality = inspect_quality(model_dir, records, run_text, started_epoch, requested, correction, bulk=bulk,
+                              requested_by_run=run_requested is not None)
     cards = _summary_cards(model_dir, records, requested, started_epoch)
     card = _bulk_card(bulk, records, eps=_eps_term(model_dir), transitions=solution_transitions(run_text),
                       significant=significant_correction(model_dir, bulk) if bulk.get("available") else None)

@@ -16,7 +16,7 @@ from ..model.editor import model_inputs_modified_since_solution
 from .native_diagnostics import analyze_main_diagnostics, latest_main_log
 from .native_crash import runner_crash_sources
 from ..spectra.io import load_obs_spectrum
-from .journal_evidence import matching_runner_run, runner_flux_outputs
+from ..model.journal_evidence import matching_runner_run, runner_flux_outputs
 
 
 STATUS_LABELS = {

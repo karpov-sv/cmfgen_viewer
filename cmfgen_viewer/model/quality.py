@@ -64,7 +64,8 @@ def _boundary_bands(path: str, mtime_ns: int, size: int) -> dict[str, tuple[floa
     return result
 
 
-def inspect_quality(model_dir, records, run_text, started_epoch, requested, correction, *, bulk=None):
+def inspect_quality(model_dir, records, run_text, started_epoch, requested, correction, *, bulk=None,
+                    requested_by_run=False):
     checks = []
     if bulk is None:
         bulk = bulk_steps(model_dir, records, started_epoch)
@@ -114,8 +115,10 @@ def inspect_quality(model_dir, records, run_text, started_epoch, requested, corr
             "Review temperature iteration controls and energy balance before accepting a self-consistent atmosphere.")
     if requested is not None and len(records) >= requested:
         add("iteration_budget", "Requested iteration count reached", "info",
-            f"{len(records)} iterations recorded; current IN_ITS requests {requested}.",
-            "Reaching the iteration count is not a convergence criterion. Inputs may have changed since the run.")
+            f"{len(records)} iterations recorded; "
+            + (f"the run requested {requested}." if requested_by_run else f"current IN_ITS requests {requested}."),
+            "Reaching the iteration count is not a convergence criterion."
+            + ("" if requested_by_run else " Inputs may have changed since the run."))
     scaled = [r for r in records[-5:] if float(r.get("major_species_minimum_scale", 1)) < 1]
     if scaled:
         add("scaled_corrections", "Recent corrections were limited", "warning",

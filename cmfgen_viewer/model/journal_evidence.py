@@ -1,6 +1,7 @@
 """Match runner metadata to the native output currently displayed by the UI."""
 
 import json
+import re
 from datetime import datetime
 from pathlib import Path
 
@@ -170,6 +171,26 @@ def active_runner_run(model: Path, stage: str, processes, workspace: Path):
             return {'journal': journal, 'plan': plan, 'result': result}
         except (OSError, ValueError, TypeError):
             return None
+    return None
+
+
+NUM_ITS_PATTERN = re.compile(r"^\s*(\d+)\s+\[NUM_ITS\]", re.MULTILINE)
+
+
+def effective_iterations(evidence) -> int | None:
+    """NUM_ITS the matched main run actually used: its pass control, else its archived IN_ITS.
+
+    The runner applies --iterations as a temporary IN_ITS override and then
+    restores the saved file, so the model's own IN_ITS may say otherwise.
+    """
+    journal = evidence['journal']
+    for control in (journal / 'main' / 'IN_ITS', journal / 'inputs' / 'IN_ITS'):
+        try:
+            match = NUM_ITS_PATTERN.search(control.read_text(errors='replace')[:256 * 1024])
+        except OSError:
+            continue
+        if match:
+            return int(match.group(1))
     return None
 
 

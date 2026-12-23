@@ -11,7 +11,7 @@ import time
 from ..model.process_monitor import scan_model_processes, snapshot_native_processes
 from ..formats.tokens import parse_float_token
 from .run_diagnostics import diagnose_flux_run, diagnose_main_run
-from .journal_evidence import active_runner_run, matching_runner_run, runner_flux_outputs
+from ..model.journal_evidence import active_runner_run, effective_iterations, matching_runner_run, runner_flux_outputs
 
 
 PROCESS_TOKENS = {
@@ -254,13 +254,9 @@ def _main_progress(target_dir: Path) -> dict[str, object] | None:
     current = len(iterations) if run_boundary_found else global_iteration
     requested = _control_integer(target_dir / "IN_ITS", "NUM_ITS")
     evidence = matching_runner_run(target_dir, 'main')
-    if evidence:
-        journal = evidence['journal']
-        for control in (journal / 'main' / 'IN_ITS', journal / 'inputs' / 'IN_ITS'):
-            effective = _control_integer(control, 'NUM_ITS')
-            if effective is not None:
-                requested = effective
-                break
+    effective = effective_iterations(evidence) if evidence else None
+    if effective is not None:
+        requested = effective
     # A great-iteration marker announces the start, not completion. Starting the
     # next iteration confirms the previous one; the solver return marks the last
     # recorded step complete even before another iteration starts.
