@@ -25,6 +25,7 @@
     data-model-runtime-url="{{ runtime_url }}"
   {% endif %}
   data-runtime-view-prefix="{{ url_for('viewer.view', path=runtime_source_path) }}"
+  {% if source_path is defined %}data-deepen-url="{{ url_for('viewer.model_deepen', source_path=source_path) }}"{% endif %}
   {% if runtime_compact | default(false) %}data-runtime-compact="true"{% endif %}
   aria-live="polite"
 >
@@ -101,6 +102,7 @@
                   <strong>Suggested next steps</strong>
                   <ul class="mb-2 ps-3">{% for suggestion in finding.suggestions %}<li>{{ suggestion }}</li>{% endfor %}</ul>
                   <div class="d-flex flex-wrap gap-2">{% for path in finding.links %}<a href="{{ url_for('viewer.view', path=runtime_source_path ~ '/' ~ path) }}">Open <code>{{ path }}</code></a>{% endfor %}</div>
+                  {% if finding.code == 'inner_optical_depth' and source_path is defined %}<a class="btn btn-sm btn-outline-primary mt-2" data-deepen-link href="{{ url_for('viewer.model_deepen', source_path=source_path) }}">Review a proposal to deepen the structure</a>{% endif %}
                   <p class="small text-muted mt-2 mb-0">Settings shown are from current inputs and may differ from the failed invocation. Suggestions require model review.</p>
                 </div>
               {% endfor %}

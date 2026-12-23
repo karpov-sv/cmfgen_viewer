@@ -511,7 +511,8 @@ def _write_backup(model_dir: Path, file_relpath: str, payload: bytes, digest: st
     return backup_path.relative_to(model_dir).as_posix()
 
 
-def atomic_replace(target: Path, payload: bytes, *, mode: int) -> None:
+def stage_replacement(target: Path, payload: bytes, *, mode: int) -> Path:
+    """Write ``payload`` to a synced temporary file beside ``target``; the caller renames it into place."""
     temporary_path: Path | None = None
     try:
         descriptor, temporary_name = tempfile.mkstemp(prefix=".cmfgen-edit-", dir=str(target.parent))
@@ -521,8 +522,8 @@ def atomic_replace(target: Path, payload: bytes, *, mode: int) -> None:
             handle.flush()
             os.fsync(handle.fileno())
         temporary_path.chmod(mode)
-        os.replace(temporary_path, target)
-        temporary_path = None
+        staged, temporary_path = temporary_path, None
+        return staged
     except OSError as exc:
         raise ModelEditorError(f"Could not save control file: {exc}") from exc
     finally:
@@ -531,6 +532,19 @@ def atomic_replace(target: Path, payload: bytes, *, mode: int) -> None:
                 temporary_path.unlink(missing_ok=True)
             except OSError:
                 pass
+
+
+def atomic_replace(target: Path, payload: bytes, *, mode: int) -> None:
+    staged = stage_replacement(target, payload, mode=mode)
+    try:
+        os.replace(staged, target)
+    except OSError as exc:
+        raise ModelEditorError(f"Could not save control file: {exc}") from exc
+    finally:
+        try:
+            staged.unlink(missing_ok=True)
+        except OSError:
+            pass
 
 
 def write_modified_marker(model_dir: Path, *, file_relpath: str, backup_relpath: str) -> str:
@@ -634,6 +648,100 @@ def save_model_parameter_edit(
         "marker_error": marker_error,
         "timestamp_error": timestamp_error,
     }
+
+
+def save_model_parameter_edits(
+    basepath: str,
+    *,
+    model_relpath: str,
+    edits: list[dict[str, str]],
+) -> list[dict[str, object]]:
+    """Save several control files together: all of them, or none.
+
+    Each edit gives ``file_relpath``, ``expected_digest`` and ``contents``.
+    Every file is checked before any is written, all under one model lock;
+    if a write fails, the files already replaced are restored.
+    """
+    model_dir = resolve_model(basepath, model_relpath)[1]
+    from .structure_update import finish_structure_edit, track_before_edit
+    with MODEL_WRITE_LOCK, model_mutation_guard(model_dir, ModelEditorError):
+        prepared = []
+        for edit in edits:
+            record, proposed = _verified_edit_payload(
+                basepath, model_relpath=model_relpath, file_relpath=edit["file_relpath"],
+                expected_digest=edit["expected_digest"], contents=edit["contents"])
+            target = Path(str(record["path"]))
+            current = target.read_bytes()
+            if _digest(current) != str(edit["expected_digest"]):
+                raise ConcurrentModelEditError(
+                    f"{record['file_relpath']} changed while it was being saved. Reload before trying again.")
+            if proposed == current:
+                raise ModelEditorError(f"No changes were made to {record['file_relpath']}.")
+            try:
+                mode = stat.S_IMODE(target.stat().st_mode)
+            except OSError as exc:
+                raise ModelEditorError(f"Could not inspect control-file permissions: {exc}") from exc
+            prepared.append((record, target, current, proposed, mode))
+        # Every byte is written (backups and staged replacements) before any
+        # target changes; installing and undoing then need only renames, which
+        # still work when the disk is full.
+        staged, saved, installed = [], [], []
+        try:
+            for record, target, current, proposed, mode in prepared:
+                backup_relpath = _write_backup(Path(str(record["model_path"])), str(record["file_relpath"]),
+                                               current, str(record["digest"]))
+                track_before_edit(Path(str(record["model_path"])), str(record["file_relpath"]),
+                                  decode_editable_text(current), decode_editable_text(proposed))
+                staged.append(stage_replacement(target, proposed, mode=mode))
+                saved.append((record, proposed, backup_relpath))
+            for (record, target, *_), replacement in zip(prepared, staged):
+                original = replacement.with_name(replacement.name + ".original")
+                os.replace(target, original)
+                installed.append((target, original))
+                os.replace(replacement, target)
+        except BaseException as exc:
+            # Try every restoration; an original that cannot be put back is kept, never deleted.
+            stranded = []
+            for target, original in reversed(installed):
+                try:
+                    os.replace(original, target)
+                except OSError:
+                    stranded.append((target, original))
+            installed = []
+            try:
+                finish_structure_edit(model_dir)
+            except (OSError, ValueError):
+                pass
+            if stranded:
+                kept = "; ".join(f"{target.name} is kept at {original}" for target, original in reversed(stranded))
+                raise ModelEditorError(f"Could not save the changes, and restoring failed too: {kept}. "
+                                       f"Move these back by hand before editing further ({exc}).") from exc
+            if isinstance(exc, (OSError, ValueError)):
+                raise ModelEditorError(f"Could not save the changes; every file was left unchanged: {exc}") from exc
+            raise
+        finally:
+            for path in [*staged, *(original for _, original in installed)]:
+                try:
+                    path.unlink(missing_ok=True)
+                except OSError:
+                    pass
+        marker_error = ""
+        try:
+            finish_structure_edit(model_dir)
+        except (OSError, ValueError) as exc:
+            marker_error = f"Could not update structure tracking: {exc}"
+        results = []
+        for record, proposed, backup_relpath in saved:
+            marker, error = "", marker_error
+            if bool(record.get("affects_solution", False)):
+                try:
+                    marker = write_modified_marker(Path(str(record["model_path"])),
+                                                   file_relpath=str(record["file_relpath"]), backup_relpath=backup_relpath)
+                except ModelEditorError as exc:
+                    error = "; ".join(filter(None, (error, str(exc))))
+            results.append({**record, "new_digest": _digest(proposed), "backup_relpath": backup_relpath,
+                            "modified_marker": marker, "marker_error": error, "timestamp_error": ""})
+    return results
 
 
 def model_inputs_modified_since_solution(model_dir: Path) -> bool:

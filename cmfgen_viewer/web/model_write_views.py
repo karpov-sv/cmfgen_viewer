@@ -11,6 +11,8 @@ from itsdangerous import BadSignature, URLSafeTimedSerializer
 
 from ..runner.full_cleanup import FullCleanupError, build_full_cleanup_plan, run_full_cleanup
 from ..model.reseed import build_reseed_plan, run_reseed_plan
+from ..model.deepening import apply_deepening, review_deepening
+from ..model.editor import ModelEditorError
 
 from .browser import make_breadcrumb
 from ..core.paths import resolve_path
@@ -101,6 +103,51 @@ def model_out2in(source_path: str):
     return render_template("model_out2in.html", source_path=source_path, plan=plan,
         error=error, review_token=token,
         breadcrumb=_model_action_breadcrumb(source_path, "Outputs to inputs (out2in)"))
+
+
+@bp.route("/model-actions/deepen/<path:source_path>", methods=["GET", "POST"])
+def model_deepen(source_path: str):
+    config = viewer_config()
+    if not config.get("read_write_enabled", False):
+        abort(403)
+    basepath = str(config.get("basepath", "."))
+    try:
+        source = resolve_path(basepath, source_path)
+    except FileNotFoundError:
+        abort(404)
+    if not is_model_directory(source):
+        abort(404)
+    signer = URLSafeTimedSerializer(current_app.secret_key, salt="model-deepen")
+
+    def reviewed_digests(review):
+        return {str(item["file"]["file_relpath"]): [str(item["file"]["digest"]), str(item["proposed_digest"])]
+                for item in review["reviews"]}
+
+    error = ""
+    if request.method == "POST":
+        try:
+            if request.form.get("confirm_deepen") != "1":
+                raise ValueError("Confirm applying the reviewed control-file changes.")
+            try:
+                reviewed = signer.loads(request.form.get("review_token", ""), max_age=1800)
+            except BadSignature as exc:
+                raise ValueError("The review expired or is invalid; review the changes again.") from exc
+            if reviewed.get("model") != str(source):
+                raise ValueError("The review belongs to another model; review the changes again.")
+            saved = apply_deepening(basepath, source_path, source, reviewed["files"])
+            return redirect(notification_url("viewer.model_main_computation", source_path=source_path,
+                message=f"Deepening applied to {', '.join(str(item['file_relpath']) for item in saved)} "
+                        "(backups kept). Run main with a fresh start.",
+                warning=" ".join(filter(None, (str(item.get("marker_error") or "") for item in saved)))))
+        except (ValueError, OSError, ModelEditorError) as exc:
+            error = str(exc)
+    try:
+        review = review_deepening(basepath, source_path, source)
+    except (OSError, ModelEditorError) as exc:
+        review, error = {"applicable": False, "reason": str(exc), "reviews": [], "notes": []}, error or str(exc)
+    token = signer.dumps({"model": str(source), "files": reviewed_digests(review)}) if review["applicable"] else ""
+    return render_template("model_deepen.html", source_path=source_path, review=review, error=error,
+                           review_token=token, breadcrumb=_model_action_breadcrumb(source_path, "Deepen the structure"))
 
 
 @bp.route("/model-actions/create/<path:source_path>", methods=["GET", "POST"])

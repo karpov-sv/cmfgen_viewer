@@ -152,21 +152,23 @@ def deep_fresh_start_issue(model: Path) -> str | None:
 GREY_SCALE_TOLERANCE = 0.05
 
 
-def inherited_grey_scaling_issue(model: Path) -> str | None:
+def inherited_grey_scaling_issue(model: Path, *, assume_it_on_t: bool = False) -> str | None:
     """Warn when a fresh start would scale its grey temperatures from an unconverged model.
 
     With IT_ON_T=T, SET_NEW_MODEL_ESTIMATES multiplies the grey temperature by
     the T/T(grey) ratio read from GREY_SCL_FAC_IN (or the older GREY_SCL_FAC)
-    and uses it wherever tau(Ross) > 0.1.
+    and uses it wherever tau(Ross) > 0.1. ``assume_it_on_t`` checks a
+    proposal that is about to set IT_ON_T=T.
     """
     model = Path(model)
-    try:
-        controls = control_occurrences((model / "VADAT").read_text())
-    except (OSError, UnicodeError):
-        return None
-    rows = controls.get("IT_ON_T", [])
-    if len(rows) != 1 or rows[0]["value"].upper().strip(".") not in {"T", "TRUE"}:
-        return None
+    if not assume_it_on_t:
+        try:
+            controls = control_occurrences((model / "VADAT").read_text())
+        except (OSError, UnicodeError):
+            return None
+        rows = controls.get("IT_ON_T", [])
+        if len(rows) != 1 or rows[0]["value"].upper().strip(".") not in {"T", "TRUE"}:
+            return None
     path = next((model / name for name in ("GREY_SCL_FAC_IN", "GREY_SCL_FAC") if (model / name).is_file()), None)
     if path is None:
         return None

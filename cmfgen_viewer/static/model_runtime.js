@@ -139,6 +139,11 @@
           const link = append(links, "a", "", `Open ${path}`);
           link.href = diagnosticHref(monitor, path);
         });
+        if (finding.code === "inner_optical_depth" && monitor.dataset.deepenUrl) {
+          const deepen = append(alert, "a", "btn btn-sm btn-outline-primary mt-2", "Review a proposal to deepen the structure");
+          deepen.href = monitor.dataset.deepenUrl;
+          deepen.dataset.deepenLink = "";
+        }
         append(alert, "p", "small text-muted mt-2 mb-0", "Settings shown are from current inputs and may differ from the failed invocation. Suggestions require model review.");
       });
       if (diagnostic.details && diagnostic.details.length) {

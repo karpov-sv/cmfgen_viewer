@@ -1,0 +1,53 @@
+{% extends "base.html" %}
+{% block title %}Deepen the structure - CMFGEN Viewer{% endblock %}
+{% block body %}
+  {% include "_breadcrumb.html" %}
+  {% include "_model_toolbar.html" %}
+  <section class="mb-4">
+    <h2 class="h4 mb-2">Deepen the structure</h2>
+    <p class="text-muted mb-3">CMFGEN's inner boundary needs a Rosseland optical depth of at least 50, preferably 100.
+      For analytic velocity laws the core velocity <code>VCORE</code> sets how deep the structure reaches.
+      Review the proposed control changes for <code>{{ source_path }}</code>; nothing is written until you confirm.</p>
+    {% if error %}<div class="alert alert-danger py-2">{{ error }}</div>{% endif %}
+    {% if not review.applicable %}
+      <div class="alert alert-secondary py-2" data-deepen-unavailable>{{ review.reason }}</div>
+      <a class="btn btn-outline-secondary" href="{{ url_for('viewer.model_main_computation', source_path=source_path) }}">Back to main computation</a>
+    {% else %}
+      <div class="card mb-3">
+        <div class="card-header fw-semibold">Proposed changes
+          <span class="badge text-bg-secondary ms-1">inner τRoss {{ '%.3g'|format(review.tau) }} → about {{ '%g'|format(review.evidence.target_tau) }}</span>
+        </div>
+        <div class="table-responsive">
+          <table class="table table-sm mb-0" data-deepen-changes>
+            <thead><tr><th class="ps-3">File</th><th>Control</th><th>Current</th><th>Proposed</th></tr></thead>
+            <tbody>{% for row in review.rows %}
+              <tr><td class="ps-3"><code>{{ row.file }}</code></td><td><code>{{ row.key }}</code></td>
+                <td>{{ row.current if row.current is not none else '(absent)' }}</td><td><strong>{{ row.proposed }}</strong></td></tr>
+            {% endfor %}</tbody>
+          </table>
+        </div>
+        <div class="card-body small">
+          <ul class="mb-0 ps-3">{% for note in review.notes %}<li>{{ note }}</li>{% endfor %}</ul>
+        </div>
+      </div>
+      {% for item in review.reviews %}
+        <div class="mb-3">
+          <div class="fw-semibold mb-1"><code>{{ item.file.file_relpath }}</code></div>
+          {% for warning in item.warnings %}<div class="alert alert-warning py-1 small mb-1">{{ warning }}</div>{% endfor %}
+          <pre class="model-parameter-diff border rounded p-2 mb-0">{% for line in item.diff_lines %}<span class="diff-{{ line.kind }}">{{ line.text }}</span>{% endfor %}</pre>
+        </div>
+      {% endfor %}
+      <form method="post" class="border rounded p-3">
+        <input type="hidden" name="review_token" value="{{ review_token }}">
+        <div class="form-check mb-3">
+          <input class="form-check-input" type="checkbox" id="confirm-deepen" name="confirm_deepen" value="1" required>
+          <label class="form-check-label" for="confirm-deepen">Apply these changes (each file is backed up). The next main run must be a fresh start.</label>
+        </div>
+        <div class="d-flex flex-wrap gap-2">
+          <button class="btn btn-primary" type="submit">Apply changes</button>
+          <a class="btn btn-outline-secondary" href="{{ url_for('viewer.model_main_computation', source_path=source_path) }}">Cancel</a>
+        </div>
+      </form>
+    {% endif %}
+  </section>
+{% endblock %}

@@ -44,6 +44,33 @@ Remedy availability describes the diagnosed invocation, not a guarantee that sta
 
 The workflow shows saved recommendations only while their controls and output evidence remain current, and hides them during an active run. For older or shell-script models without a current saved report, both the workflow and CLI recompute an explicitly marked historical assessment from existing outputs. `cmfgen_run.py MODEL --diagnose` forces this recheck even when saved recommendations exist; add `--json` for structured results. No model run or file write occurs. Native failure and quality screening remain useful, but automatic recovery eligibility, original startup context, multi-batch history, and alignment of old STEQ_VALS vectors are unverified. A numerical candidate requires trustworthy timestamps, current finite outputs, and checkpoint/counter agreement, and still needs a new independent verification run.
 
+### Deepening a structure that is too optically thin
+
+When CMFGEN stops with **Inner boundary optical depth is too small** (its inner
+boundary needs a Rosseland optical depth of at least 50, preferably 100), the
+finding links to a proposal page for models whose analytic velocity law (3 or 6)
+sets the inner structure through `VCORE`. From the innermost optical depth in
+`MEANOPAC` it proposes:
+
+- a lower `VCORE` for an inner optical depth of about 80, from τRoss ∝ VCORE^-1.2
+  as measured on two legacy WR-grid models (a tenfold lower `VCORE` took them from
+  4.0 to 65 and from 5.0 to 78); a very thin core is deepened by at most a factor
+  of 20 per step;
+- more depth points (`ND`, with `NP = ND + NC`), keeping the spacing of the
+  innermost decade over the added optical-depth range (10 to 40 more points);
+- `IT_ON_T=T`, so the new deep layers start from grey temperatures for the model's
+  luminosity, and `3 [NUM_BNDS]` when a banded `SOL_METH` would otherwise fall back
+  to a diagonal solution.
+
+The page shows the current and proposed values and the diff of `VADAT` and
+`MODEL_SPEC`, plus a note if an inherited `GREY_SCL_FAC_IN` would scale those grey
+temperatures. Nothing is written until you confirm; both files are then saved together under one
+model lock, each with a backup, or neither if a write fails, and a change to either
+file after review requires a new review. Because the depth count changes, the next main run must be a fresh
+start. Confirm the new inner optical depth in `MEANOPAC` after its first iteration.
+Models whose structure comes from `RVSIG_COL` (velocity law 7) are not covered:
+regenerate their structure through the LTE/hydro stages.
+
 ## Automatic convergence and recovery rules
 
 Use the standalone runner's optional automatic mode for an unattended main-stage loop:

@@ -191,3 +191,19 @@ counter.update(false, true, 0, 'LTE', [{status: 'ready'}], {
 });
 const heading = counter.monitors[0].parts['[data-runtime-progress]'].children[0].children[0].children[0];
 assert.equal(heading.textContent, 'Last logged LTE frequency counter: ');
+
+const deepening = setup();
+deepening.monitors[0].dataset.deepenUrl = '/model-actions/deepen/grid/model';
+const innerFinding = code => ({status: 'failed', phase_label: 'CMFGEN', status_label: 'Failed', summary: 'x',
+  findings: [{code, severity: 'error', title: 't', message: 'm', path: 'OUTGEN', evidence: 'e', suggestions: [], links: []}]});
+const deepenLinks = monitor => {
+  const found = [];
+  const walk = element => { if (element.dataset && 'deepenLink' in element.dataset) found.push(element); (element.children || []).forEach(walk); };
+  walk(monitor.parts['[data-runtime-diagnostics]']);
+  return found;
+};
+deepening.update(false, true, 0, 'CMFGEN', [innerFinding('inner_optical_depth')]);
+assert.equal(deepenLinks(deepening.monitors[0]).length, 1, 'Live updates keep the deepening proposal link');
+assert.equal(deepenLinks(deepening.monitors[0])[0].href, '/model-actions/deepen/grid/model');
+deepening.update(false, true, 0, 'CMFGEN', [innerFinding('inner_flux_accuracy')]);
+assert.equal(deepenLinks(deepening.monitors[0]).length, 0, 'Only the inner optical-depth finding links to it');
