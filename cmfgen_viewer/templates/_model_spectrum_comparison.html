@@ -14,6 +14,7 @@
     {% with default_x_scale='log', default_y_scale='linear' %}
       {% include "_spectrum_view_toolbar.html" %}
     {% endwith %}
+    <a class="btn btn-sm btn-outline-primary" id="compare-atmospheres" href="{{ url_for('viewer.compare_atmospheres') }}">Compare atmospheres</a>
     <button type="button" class="btn btn-sm btn-outline-secondary" id="comparison-clear" disabled>Clear selection</button>
     <button type="button" class="btn btn-sm btn-outline-secondary" id="comparison-refresh" disabled>Reload spectra</button>
   </div>

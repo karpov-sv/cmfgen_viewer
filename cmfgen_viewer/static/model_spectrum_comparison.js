@@ -23,9 +23,16 @@
   let active = 0;
   const queue = [];
 
+  const atmospheres = document.getElementById("compare-atmospheres");
+  function linkAtmospheres() {
+    const url = new URL(atmospheres.href, window.location.href);
+    url.searchParams.delete("model");
+    boxes.filter(box=>box.checked).forEach(box=>url.searchParams.append("model",box.value));
+    atmospheres.href = url;
+  }
   if (!window.Plotly) {
     status.textContent = "Plotly failed to load. Reload the page to compare spectra.";
-    boxes.forEach(box => { box.disabled = true; });
+    boxes.forEach(box => box.addEventListener("change", linkAtmospheres));
     selectVisible.disabled = true;
     return;
   }
@@ -73,6 +80,7 @@
 
   async function update() {
     const revision = ++generation;
+    linkAtmospheres();
     const selected = boxes.filter(box => box.checked);
     const spectrumMode = mode.value;
     clear.disabled = refresh.disabled = !selected.length;

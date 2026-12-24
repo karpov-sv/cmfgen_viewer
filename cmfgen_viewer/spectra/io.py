@@ -22,12 +22,12 @@ _NUMBER_PATTERN = r"[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[EeDd][+-]?\d+)?"
 _NUMERIC_LINE_RE = re.compile(rf"{_NUMBER_PATTERN}(?:\s+{_NUMBER_PATTERN})*", re.ASCII)
 
 
-def discover_final_spectrum_files(model_dir: Path) -> dict[str, object] | None:
+def discover_final_spectrum_files(model_dir: Path, *, require_continuum: bool = True) -> dict[str, object] | None:
     obs_dir = model_dir / "obs"
     if not obs_dir.is_dir():
         return None
     obs_cont = obs_dir / "obs_cont"
-    if not obs_cont.is_file():
+    if require_continuum and not obs_cont.is_file():
         return None
     fin_files = [path for path in obs_dir.glob("obs_fin*") if path.is_file()]
 

@@ -190,6 +190,16 @@ def test_wavelength_window_and_native_half_flux_radius(fine):
     assert data['radii'][1] == sample(model, 1506)['radii']
     assert data['radii'][1][1] == pytest.approx(1.625)
     assert data['radii'][2] is None
+    revision = available(model)['revision']
+    pair = '/atmospheres/spectra?model=model&model=model&centre=1506&speed=3000&mode=jy'
+    assert 'formation' not in client.get(pair + '&revision=stale&revision=stale').json
+    aligned = client.get(pair + f'&revision={revision}&revision={revision}').json
+    assert aligned['curves'][2] == [0, 0, 0]
+    first, second = aligned['formation']['maps']
+    assert first == second
+    assert first['bounds'][0] == pytest.approx([1.1, 1.5, 1.9])
+    assert first['bounds'][-1] is None
+    assert all(sum(row) == pytest.approx(100) for row in first['share'])
     assert client.get(endpoint+'3000&revision=stale').status_code == 404
     assert client.get(endpoint+'1').status_code == 404
     for invalid in ['nan', '0', '-1', '30001', 'bad']:

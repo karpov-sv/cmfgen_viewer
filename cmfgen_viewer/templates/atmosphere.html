@@ -3,6 +3,7 @@
 {% block body %}
 {% include '_breadcrumb.html' %}
 {% include '_model_toolbar.html' %}
+<a class="btn btn-sm btn-outline-primary mb-3" href="{{ url_for('viewer.compare_atmospheres', model=path) }}">Compare atmospheres</a>
 {% if not profiles %}
 <div class="alert alert-warning">The portrait needs a complete RVTJ radius grid and positive temperatures. Check the file or reload after the model finishes writing.</div>
 {% else %}
@@ -53,6 +54,7 @@
   </footer>
 </section>
 <script type="application/json" id="atmosphere-data">{{ profiles|tojson }}</script>
+<script src="{{ url_for('static', filename='atmosphere_render.js') }}"></script>
 <script src="{{ url_for('static', filename='atmosphere.js') }}"></script>
 {% endif %}
 {% endblock %}

@@ -26,6 +26,16 @@ This layer works independently of flux synthesis. The viewer sums explicit level
 
 For the wavelength-dependent photosphere and spectral line formation regions, open **Spectral diagnostics** in [Flux by radius](/documentation/spectrum-viewer#flux-by-radius). Keep the ionization layer selected to overlay the half-flux radius on the ion colours. Click a wavelength in the map to inspect the ion fractions at the nearest depth.
 
+### Compare atmospheres
+
+Check two rows on **Models** and choose **Compare atmospheres** in the spectrum toolbar. You can also start from one **Atmosphere** and enter another model path relative to the viewer root. Use **⇄** to swap A and B. Extra checked models appear in the profiles. All selected models need a complete radial grid and temperature in `RVTJ`.
+
+Open **Model parameters** to see changes in `MOD_SUM`, mass fractions and `VADAT`. Choose **Side by side** for matching cutaways, **Split portrait** to drag the divider across the two atmospheres, or **Difference** for a radial map. Choose **Ionization** and a shared element and stage to compare ion fractions. **Full page** gives the profiles more room and stays active when you swap or replace models. Press **Esc** to return.
+
+The same coordinate drives the slider, plots and white rings. Compare at the same multiple of the inner radius or Rosseland photospheric radius, or choose solar radii for a common physical scale. For strictly monotonic grids you can also compare profiles at equal optical depth, speed or fraction of terminal speed. In those modes the portraits keep the inner-radius scale and the two cursor rings can appear at different radii.
+
+Cyan denotes A and orange denotes B in the profiles. Shading spans the two curves. The lavender residual uses B minus A, the percentage relative to A, or the base-ten logarithm of B divided by A. Missing coverage and undefined ratios leave gaps. Optional [spectrum and formation comparisons](/documentation/spectrum-viewer#compare-atmospheres) use the same pair.
+
 ## Inspect and compare spectra
 
 Choose the available spectrum, adjust zoom and axis scales, and enable overlays as needed. Shared spectrum controls also appear in model comparisons and uploaded-data views. See [Spectrum viewer](/documentation/spectrum-viewer) for transformations, reference lines, and display detail.

@@ -15,9 +15,10 @@ class Element {
 async function main() {
   const ids = ['model-spectrum-comparison', 'model-comparison-plot', 'comparison-canvas', 'comparison-status',
     'comparison-errors', 'comparison-mode', 'model-comparison-plot-xscale', 'model-comparison-plot-yscale',
-    'comparison-clear', 'comparison-refresh', 'comparison-select-visible', 'summary-table'];
+    'compare-atmospheres', 'comparison-clear', 'comparison-refresh', 'comparison-select-visible', 'summary-table'];
   const elements = Object.fromEntries(ids.map(id => [id, new Element()]));
   const boxes = ['grid/a', 'other/a', 'missing', 'fourth'].map(value => { const box = new Element(value); box.row = { hidden: false }; return box; });
+  elements['compare-atmospheres'].href = '/atmospheres/compare';
   const target = elements['model-comparison-plot']; target.id = 'model-comparison-plot';
   elements['summary-table'].querySelectorAll = () => boxes;
   elements['summary-table'].tBodies = [{}];
@@ -51,6 +52,7 @@ async function main() {
   assert.equal(requests.length, 0); // No eager parsing on page load.
   boxes[0].checked = true; boxes[0].change();
   boxes[1].checked = true; boxes[1].change();
+  assert.deepEqual(new URL(elements['compare-atmospheres'].href).searchParams.getAll('model'), ['grid/a', 'other/a']);
   assert.equal(requests.length, 2); // Pending first request is shared.
   respond(requests[1]); await flush();
   assert.equal(plots.length, 0);

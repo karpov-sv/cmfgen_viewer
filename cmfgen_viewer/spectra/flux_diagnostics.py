@@ -191,3 +191,24 @@ def sample(model, wavelength, *, revision=None):
     return dict(wavelength=_wave(shells[i]), flux=float(row.sum(dtype=float)), radii=_radii(r, row),
                 radius=(r[::-1] / r[-1]).tolist(), contributions=row[::-1].tolist(),
                 impact=(p / r[-1]).tolist(), intensity=intensity.tolist())
+
+
+def contributions_at(model, revision, wavelengths):
+    """Interpolate native, integrated shell fluxes onto a shared vacuum grid."""
+    info = _matching(model, wavelengths[0], revision)
+    if wavelengths[-1] > info['maximum'] or not np.all(np.diff(wavelengths) > 0):
+        raise ValueError("Invalid formation wavelength grid")
+    radius, shells = _records(info['folder'], "dFR_DATA")
+    rows, bounds = [], []
+    for wave in wavelengths:
+        j = min(max(1, bisect_left(shells, wave, key=_wave)), len(shells)-1)
+        left, right = shells[j-1], shells[j]
+        t = (wave-_wave(left)) / (_wave(right)-_wave(left))
+        row = (1-t)*left[:-1].astype(float) + t*right[:-1].astype(float)
+        if not np.isfinite(row).all() or row.sum() <= 0:
+            raise ValueError("Invalid shell contributions")
+        rows.append(row[::-1])
+        bounds.append(_radii(radius, row))
+    if available(model) != info:
+        raise ValueError("Diagnostics changed during comparison")
+    return radius[::-1].astype(float), np.asarray(rows), bounds

@@ -1,0 +1,111 @@
+{% extends "base.html" %}
+{% block title %}Compare atmospheres · CMFGEN{% endblock %}
+{% block body %}
+<link rel="stylesheet" href="{{ url_for('static',filename='compare_atmospheres.css') }}">
+{% set expanded = request.args.get('expanded') == '1' %}
+<section class="pair{% if expanded %} expanded{% endif %}" id="pair">
+  <header>
+    <a href="{{ url_for('viewer.global_models_summary') }}">← Models</a>
+    <h1>Compare atmospheres</h1>
+    <button type="button" id="expand-pair">{{ 'Exit full page' if expanded else 'Full page' }}</button>
+  </header>
+  <form method="get" class="pair-form">
+    <input type="hidden" name="expanded" value="1"{% if not expanded %} disabled{% endif %}>
+    {% for i in [0,1] %}
+    <label><b class="{{ 'a' if not i else 'b' }}">{{ 'AB'[i] }}</b>
+      <input id="model-{{ i }}" name="model" list="models" value="{{ names[i] if names|length > i else '' }}" placeholder="Model path" autocomplete="off" required>
+    </label>
+    {% if not i %}<button type="button" id="swap" title="Swap models" aria-label="Swap models">⇄</button>{% endif %}
+    {% endfor %}
+    <button class="apply" type="submit">Compare</button>
+    <datalist id="models">{% for name in choices %}<option value="{{ name }}">{% endfor %}</datalist>
+    {% if names|length > 2 %}<div class="extra">Additional profile overlays
+    {% for name in names[2:] %}<label><input type="checkbox" name="model" checked value="{{ name }}">{{ name }}</label>{% endfor %}</div>{% endif %}
+  </form>
+  {% if error %}<p role="alert">{{ error }}</p>{% endif %}
+  {% if not profiles %}
+  <p>Choose models with RVTJ files, or enter paths relative to the viewer root. Use . for the root itself. You can also check rows on the Models page.</p>
+  {% else %}
+  <div class="pair-links">
+    {% for m in profiles[:2] %}<a class="{{ 'a' if loop.first else 'b' }}" href="{{ url_for('viewer.atmosphere',path='' if m.path=='.' else m.path) }}">{{ 'AB'[loop.index0] }} · {{ m.path }} ↗</a>{% endfor %}
+  </div>
+  <details class="params">
+    <summary>Model parameters · {{ rows|selectattr('changed')|list|length }} differences</summary>
+    {% if rows %}<div><table><thead><tr><th>Quantity</th><th class="a">A</th><th class="b">B</th><th>B − A</th></tr></thead>
+      <tbody>{% for row in rows %}<tr {% if row.changed %}class="changed"{% endif %}><th>{{ row.key }}</th><td>{{ row.a or '—' }}</td><td>{{ row.b or '—' }}</td><td>{{ row.delta }}</td></tr>{% endfor %}</tbody>
+    </table></div>{% else %}<p>No MOD_SUM or VADAT parameters available.</p>{% endif %}
+  </details>
+  <div class="pair-tools" id="structure-tools">
+    <label>View <select id="display"><option value="pair">Side by side</option><option value="split">Split portrait</option><option value="delta">Difference</option></select></label>
+    <label>Layer <select id="field"></select></label>
+    <label id="species-label" hidden>Element <select id="species"></select></label>
+    <label id="stage-label" hidden>Stage <select id="stage"></select></label>
+    <label>Coordinate <select id="coordinate"></select></label>
+    {% include '_radius_scale.html' %}
+    <label>Difference <select id="difference"><option value="absolute">B − A</option><option value="relative">100 (B − A) / A</option><option value="ratio">log₁₀(B / A)</option></select></label>
+    <label><input type="checkbox" id="slice" checked> Cutaway</label>
+    <label><input type="checkbox" id="wind"> Wind</label>
+    <label><input type="checkbox" id="shade" checked> Shade</label>
+    <label><input type="checkbox" id="residual" checked> Residuals</label>
+  </div>
+  <div class="structure">
+    <article>
+      <div id="stars"><canvas id="pair-star" aria-label="Synchronized atmosphere comparison"></canvas></div>
+      <label id="divider-label" hidden>Split <input type="range" min="0" max="100" value="50" id="divider"></label>
+      <div id="colour-key"></div>
+      <div id="radii"></div>
+      <div class="note" id="domain"></div>
+    </article>
+    <aside>
+      <div id="profile-key"></div>
+      <output id="pair-position"></output>
+      <input type="range" id="position" min="0" max="1000" value="300" aria-label="Comparison coordinate">
+      <div id="pair-plots"></div>
+    </aside>
+  </div>
+  <details class="pair-info"><summary>Reading the comparison</summary>
+    <p>Move across either star or a profile to inspect the same coordinate. Solid rings mark Rosseland τ = ⅔ and dashed rings mark the sonic point when available. Colours use a shared A/B scale. Wind motion is illustrative. Differences use matching radii in the portraits and the chosen coordinate in the profiles. Positive values mean B is greater. Gaps indicate missing coverage or undefined ratios.</p>
+    <p>Velocity and optical depth are profile coordinates only. These choices require strictly monotonic grids. The stars then use R / Rᵢₙ. The colour scale shows the selected quantity. Logarithmic quantities interpolate in log value, other quantities linearly. Profiles of additional selected models use the same horizontal axis. Residuals always compare A and B.</p>
+  </details>
+  {% if profiles[0].final and profiles[1].final %}
+  <section id="pair-spectra" data-url="{{ url_for('viewer.atmosphere_spectra') }}">
+    <h2>Spectrum comparison</h2>
+    <div class="pair-tools">
+      <label>Flux <select id="flux-unit">{% if profiles[0].continuum and profiles[1].continuum %}<option value="normalized">F / Fc</option>{% endif %}<option value="jy">Jy at 1 kpc</option></select></label>
+      <label>Line <select id="reference"><option value="">Custom</option>{% for line in reference_lines() %}<option value="{{ line.vacuum }}">{{ line.label }} · {{ "%.2f"|format(line.vacuum) }} Å</option>{% endfor %}</select></label>
+      <label>Vacuum Å <input id="centre" type="number" step="any" min="0" value="6564.614"></label>
+      <label>Span <select id="span"><option value="0">Full overlap</option>{% for speed in [300,1200,3000,10000] %}<option value="{{ speed }}" {% if speed==1200 %}selected{% endif %}>±{{ speed }} km/s</option>{% endfor %}</select></label>
+      <button id="recentre">Centre on sample</button>
+      <label><input type="checkbox" id="track" checked> Follow cursor</label>
+    </div>
+    <div class="note" id="spectrum-note" role="status"></div>
+    <div id="spectral-content" hidden>
+      <output id="spectral-value"></output>
+      <canvas id="pair-spectrum" aria-label="Overlaid spectra and B minus A"></canvas>
+      <input type="range" id="sample" min="0" aria-label="Wavelength sample">
+      <div id="formations" hidden>
+        <h2>Line formation</h2>
+        <output id="formation-value"></output>
+        <div class="radial-comparison">
+          <canvas id="formation-stars" width="840" height="360" aria-label="Selected line formation rings"></canvas>
+          <canvas id="shares" aria-label="Flux percentage in aligned radial bins"></canvas>
+        </div>
+        <div id="heatmaps">{% for label in ['A','B','B − A'] %}<div>{{ label }}<canvas aria-label="{{ label }} radial flux map"></canvas></div>{% endfor %}</div>
+        <output id="bin-value"></output>
+        <div id="map-key" class="note"></div>
+        <div id="half-label"></div>
+        <canvas id="half-light" aria-label="Half-flux radii by wavelength"></canvas>
+        <p class="note">Gold rings mark R50 on the stars. Dotted bounds enclose the middle 80% of total flux. The maps include continuum and blends. Hover to inspect, click to pin.</p>
+      </div>
+      <p class="note" id="map-status"></p>
+    </div>
+  </section>
+  {% else %}<p class="note">Spectrum comparison needs final spectra in both models. Structural comparison remains available.</p>{% endif %}
+  <script type="application/json" id="pair-data">{{ profiles|tojson }}</script>
+  <script src="{{ url_for('static',filename='atmosphere_render.js') }}"></script>
+  <script src="{{ url_for('static',filename='comparison_math.js') }}"></script>
+  <script src="{{ url_for('static',filename='compare_spectra.js') }}"></script>
+  {% endif %}
+</section>
+<script src="{{ url_for('static',filename='compare_atmospheres.js') }}"></script>
+{% endblock %}

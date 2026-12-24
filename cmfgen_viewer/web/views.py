@@ -5,6 +5,7 @@ Importing them registers every route on the shared viewer blueprint.
 """
 
 # Route modules register handlers on the shared blueprint as import side effects.
+from . import atmosphere_comparison as _atmosphere_comparison  # noqa: E402,F401
 from . import atmosphere_views as _atmosphere_views  # noqa: E402,F401
 from . import browser_views as _browser_views  # noqa: E402,F401
 from . import grid_views as _grid_views  # noqa: E402,F401

@@ -1,0 +1,88 @@
+main.container:has(.pair) {max-width:1640px}
+.pair {
+  --line:1px solid #293852; --bg:#0d1729; --muted:#a9bdd6; --a:#66ddec; --b:#ffb979;
+  border-radius:14px; border:var(--line); background:#060b17; color:#e4edfc;
+  font:14px/1.5 system-ui,sans-serif; font-variant-numeric:tabular-nums; overflow:hidden;
+}
+.pair.expanded {position:fixed; inset:0; z-index:1050; overflow:auto; border-radius:0}
+body:has(.pair.expanded) {overflow:hidden}
+.pair :is(header,.pair-tools,.pair-form,.pair-links,.extra,#profile-key,#radii,#colour-key) {
+  display:flex; align-items:center; gap:9px 16px; flex-wrap:wrap;
+}
+.pair :is(header,.pair-tools,.pair-form,.pair-links,summary,h2) {padding:10px 18px}
+.pair :is(header,.pair-tools) {background:var(--bg); border-bottom:var(--line)}
+.pair h1 {font-size:20px; margin:0 auto 0 0}
+.pair h2 {margin:0; font-size:17px}
+.pair :is(h1,h2) {color:white}
+.pair :is(a,summary) {color:#8ad9ff; cursor:pointer}
+.pair .a {color:var(--a)}
+.pair .b {color:var(--b)}
+.pair label:not([hidden]),#divider-label:not([hidden]) {display:flex; align-items:center; gap:7px; color:#cad7ec; font-size:13px; max-width:100%}
+.pair :is(select,button,input:not([type=checkbox],[type=range])) {
+  color:inherit; background:#142138; border:1px solid #3b506c; padding:6px 9px; border-radius:6px; min-width:0;
+}
+.pair button:hover {background:#294568}
+.pair button:disabled {opacity:.55}
+.pair button.apply {background:#287481; border-color:#368695; color:white}
+.pair input {accent-color:#66ddec}
+.pair input[type=range] {width:100%; cursor:pointer}
+.pair-form > label {flex:1 1 235px}
+.pair-form input[name=model]:not([type=checkbox]) {flex:1}
+.pair .extra {flex-basis:100%}
+.pair .pair-links {padding-block:0; overflow-wrap:anywhere; font-size:13px}
+.pair :is(summary,.note,p) {font-size:13px}
+.pair .note {color:var(--muted); padding:7px 18px}
+.pair p {margin:0; padding:8px 18px}
+.pair .params > div {max-height:300px; overflow:auto}
+.pair table {width:100%; font-size:13px; color:var(--muted)}
+.pair :is(td,th) {padding:5px 18px; border-bottom:var(--line)}
+.pair thead {background:#111c30; position:sticky; top:0}
+.pair .changed {background:#19243a; color:white}
+.pair .changed td:last-child {color:#ffd591}
+.structure {display:grid; grid-template-columns:minmax(0,1fr) clamp(340px,30%,470px); border-bottom:var(--line)}
+.structure article {display:grid; align-content:center; min-width:0}
+.structure aside {background:#0b1322; border-left:var(--line); padding:14px 18px; min-width:0}
+.pair canvas {display:block; width:100%; cursor:crosshair; touch-action:pan-y}
+#stars {min-width:0}
+#pair-star {aspect-ratio:14/6}
+#pair-star.single {aspect-ratio:7/6; max-height:72vh; width:auto; max-width:100%; margin:auto; touch-action:none}
+#colour-key,#radii,#divider-label {justify-content:center; padding:6px 14px; font-size:13px}
+#divider-label input {max-width:320px}
+#colour-key i {width:145px; height:8px; border-radius:8px}
+#domain {text-align:center}
+.pair output {display:block; color:#d5e5fb; font-size:13px; margin-block:6px}
+#pair-plots section {border-top:var(--line); padding-top:6px; margin-top:7px}
+#pair-plots h3 {color:#b4cbe5; font-size:13px; margin:0}
+#pair-plots canvas {height:95px}
+#pair-plots output {font-size:12px; margin:3px 0}
+#pair-spectra {border-top:var(--line); background:#0b1322}
+#spectral-content {padding:4px 18px 12px}
+#centre {width:120px}
+#pair-spectrum {height:260px}
+#formations h2 {padding-left:0}
+.radial-comparison {display:grid; grid-template-columns:min(38%,420px) minmax(0,1fr); align-items:center}
+#formation-stars {cursor:default}
+#shares,#half-light {height:155px}
+#heatmaps {display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:10px; text-align:center}
+#heatmaps canvas {height:230px}
+#heatmaps > div {position:relative}
+#heatmaps > div::after {content:""; position:absolute; left:var(--cursor); top:31px; bottom:20px; width:1px; background:#fff; pointer-events:none}
+#heatmaps > div::before {content:""; position:absolute; bottom:var(--row,100%); left:64px; right:9px; height:1px; background:#fff9; pointer-events:none}
+#heatmaps > div {overflow:hidden}
+#half-label {color:#b4cbe5; font-size:13px; font-weight:600}
+#profile-key {overflow-wrap:anywhere}
+@media(min-width:1051px) {
+  .structure aside {contain:size; contain-intrinsic-height:505px; overflow:auto}
+  #profile-key {position:sticky; top:-14px; padding-block:8px; background:#0b1322; z-index:1}
+}
+@media(max-width:1050px) {
+  .structure {display:block}
+  #pair-plots {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 20px}
+  .structure aside {border-left:0; border-top:var(--line)}
+}
+@media(max-width:730px) {
+  #heatmaps,#pair-plots,.radial-comparison {display:block}
+  .pair :is(header,.pair-tools,.pair-form) {padding:10px; gap:8px}
+  .pair .pair-form > label {flex-basis:75%}
+  .pair header a {width:100%}
+}

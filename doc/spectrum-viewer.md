@@ -65,6 +65,16 @@ window is retained when adding or removing models; the vertical scale refits to
 the selected curves. Use the individual or bulk spectrum page for
 transformations and observed-data overlays.
 
+### Compare atmospheres
+
+Choose **Compare atmospheres** with two or more models checked. The first two supply A and B. Extra models add structural profiles. The comparison works with just `RVTJ`. When each model has a final spectrum, **Spectrum comparison** uses the file matching its flux diagnostics if available, otherwise the first final spectrum in numerical order. Check the two filenames above the plot when comparing runs with different resolution. No broadening or resolution matching is applied.
+
+Select a line or enter a vacuum wavelength in Å. **Full overlap** shows the common wavelength range within the viewer limits. Click a feature and choose **Centre on sample** for a closer look. Spectra use the union of native samples inside the common interval. The viewer linearly interpolates flux in Jy at 1 kpc and each available continuum before computing F/Fc and B − A. Both continua are required for F/Fc. Wide plots retain extrema of each spectrum and the residual when reducing the point count.
+
+**Line formation** appears for a finite velocity span when both spectra have matching native diagnostics. Move across a map to inspect the two flux shares in a common radial bin and their difference in percentage points. Click to pin the wavelength. Select **Follow cursor** to resume tracking. The radial plot and gold rings follow the nearest of 201 equally spaced map wavelengths. The readouts identify both the spectrum sample and the map wavelength.
+
+The viewer interpolates integrated shell fluxes in wavelength, then distributes each shell across overlapping radial bins assuming uniform contribution per unit radius within that shell. Each model's bin shares sum to 100% of its own monochromatic flux. A and B share a colour scale. The difference map uses its own symmetric scale and leaves bins outside the common domain blank. The gold R50 and dotted R10–R90 rings use the original radial grids before rebinning. Signed shell contributions can make these cumulative radii undefined. All values include continuum and blends.
+
 ## Upload observed data
 
 Open **Uploads** to add an observed spectrum or photometry, or upload from a
