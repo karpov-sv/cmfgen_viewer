@@ -18,7 +18,7 @@ body:has(.atmos.is-expanded) {overflow:hidden}
   overflow:auto; overscroll-behavior:contain;
 }
 .atmos.is-expanded > header {position:sticky; top:0; z-index:2}
-.atmos.is-expanded .portrait {width:100%; max-width:calc((100dvh - 120px) * 7 / 6); justify-self:center}
+.atmos.is-expanded .portrait {width:100%; max-width:calc((100dvh - 146px) * 7 / 6); justify-self:center}
 @media(max-width:850px), (max-height:550px) {
   .atmos.is-expanded > header {position:static}
   .atmos.is-expanded .portrait {max-width:none}
@@ -90,7 +90,7 @@ body:has(.atmos.is-expanded) {overflow:hidden}
     container-type:size;
   }
   .is-expanded .atmos-body > :is(aside,.flux-map) {overflow:auto}
-  .is-expanded .portrait {max-width:calc((100cqh - 48px) * 7 / 6)}
+  .is-expanded .portrait {max-width:calc((100cqh - 74px) * 7 / 6)}
   .is-expanded header {padding:8px 14px}
   .is-expanded footer {padding:7px 14px; font-size:12px}
   .is-expanded footer details:not([open]) {float:right}
@@ -123,3 +123,4 @@ body:has(.atmos.is-expanded) {overflow:hidden}
   .is-expanded #details {margin-top:8px; padding-top:6px; line-height:1.65}
   .is-expanded #ion-panel {margin-top:8px}
 }
+.atmos .wind-values {text-align:center; margin-top:6px; color:#c2d4eb; font-size:13px; font-variant-numeric:tabular-nums}

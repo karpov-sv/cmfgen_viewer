@@ -1,3 +1,7 @@
+from pathlib import Path
+import shutil
+import subprocess
+
 import pytest
 
 from cmfgen_viewer.parsers.atmosphere import atmosphere_profiles
@@ -94,3 +98,23 @@ def test_rvtj_only_ionization(model):
     assert ions['H']['fractions'][1] == [.7, .8, .9]
     assert ions['He']['labels'] == ['He II', 'He III']
     assert ions['He']['fractions'][0] == [.3, .4, .5]
+
+
+def test_wind_metadata_priority_and_zero_rate(model):
+    (model / 'VADAT').write_text('2D-6 [MDOT]\n1400D0 [VINF]\n')
+    profile = atmosphere_profiles(model)
+    assert (profile['mdot'], profile['mdot_source']) == (2e-6, 'VADAT')
+    assert (profile['vinf'], profile['vinf_source']) == (1400, 'VADAT')
+    (model / 'MOD_SUM').write_text('Mdot=1.000E-08      Vinf1=2000.000\n')
+    profile = atmosphere_profiles(model)
+    assert (profile['mdot'], profile['mdot_source']) == (1e-8, 'MOD_SUM')
+    assert (profile['vinf'], profile['vinf_source']) == (2000, 'MOD_SUM')
+    path = model / 'RVTJ'
+    path.write_text('Mdot(Msun/yr): 0.0D0\n' + path.read_text())
+    profile = atmosphere_profiles(model)
+    assert (profile['mdot'], profile['mdot_source']) == (0, 'RVTJ')
+
+
+@pytest.mark.skipif(not shutil.which('node'), reason='Node required for wind rendering')
+def test_wind_stream():
+    subprocess.run(['node', str(Path(__file__).with_name('atmosphere_wind.cjs'))], check=True)

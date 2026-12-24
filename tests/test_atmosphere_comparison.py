@@ -34,6 +34,17 @@ def test_selection(client):
     assert client.get('/atmospheres/spectra?model=a&model=b&speed=0&centre=nan').status_code == 400
 
 
+def test_wind_labels_and_fallback(client, tmp_path):
+    (tmp_path / 'a' / 'VADAT').write_text('2D-8 [MDOT]\n1400 [VINF]\n')
+    url = '/atmospheres/compare?model=a&model=b'
+    html = client.get(url).get_data(as_text=True)
+    assert 'Ṁ 2e-08 M☉/yr' in html and 'v∞ 1400 km/s' in html
+    assert 'Missing Ṁ' in html
+    (tmp_path / 'b' / 'VADAT').write_text('0 [MDOT]\n')
+    html = client.get(url).get_data(as_text=True)
+    assert 'Ṁ 0 M☉/yr' in html and 'Missing Ṁ' not in html
+
+
 def test_full_page_selection(client):
     url = '/atmospheres/compare?model=b&model=a'
     expanded = client.get(url + '&expanded=1').data

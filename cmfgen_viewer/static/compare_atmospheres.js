@@ -57,7 +57,7 @@
     resetStages();
   }
   function stagesAvailable(name) {return Array.from(element.options).some(o=>o.value===name);}
-  $("wind").disabled=!pair.every(m=>m.fields.velocity);
+  const knownRates=pair.every(m=>m.mdot!=null);
   $("wind").checked=false;
   $("profile-key").replaceChildren(...models.map((m,i)=>{
     const label=document.createElement("span");
@@ -148,7 +148,8 @@
     const k=field.value,[name,units,log]=describe(k), rings=isDelta();
     cut=$("slice").checked && !rings;
     $("slice").disabled=rings;
-    $("wind").disabled=rings || !pair.every(m=>m.fields.velocity);
+    $("wind").disabled=rings || !pair.every(m=>m.fields.velocity) ||
+      !pair.some(m=>m.mdot!==0 && m.fields.velocity.some(v=>v>0));
     const points=[...pair[0].r,...pair[1].r];
     const transform=v=>log?Math.log(v):v;
     const at=(m,r)=>value(m.r,series(m,k),r,log);
@@ -176,6 +177,19 @@
     backgrounds=(rings?[pair[0]]:pair).map(m=>{
       const base=geo.pos(m.r[0]), extent=geo.pos(m.r.at(-1));
       const surface=m.markers.photosphere?geo.pos(m.markers.photosphere/m.unit):base;
+      if(!$("wind").disabled) {
+        const rate=knownRates || m.mdot===0?m.mdot:null;
+        m.drawWind=window.AtmosphereWind.stream(rate,surface,extent,p=>{
+          const r=Math.max(m.r[0],Math.min(m.r.at(-1),geo.at(p)));
+          const fraction=k==="ion"?(at(m,r)-low)/(high-low||1):
+            (value(m.r,m.fields.temperature,r)-cold)/(hot-cold||1);
+          return {
+            velocity:value(m.r,m.fields.velocity,r),
+            density:m.fields.mass_density?value(m.r,m.fields.mass_density,r,true):null,
+            colour:color(clamp(fraction))
+          };
+        });
+      }
       const shellColor=p=>{
         const r=geo.at(p);
         const temp=value(m.r,m.fields.temperature,r);
@@ -202,19 +216,7 @@
     const m=pair[i];
     const surface=m.markers.photosphere?geo.pos(m.markers.photosphere/m.unit):geo.pos(m.r[0]);
     const edge=geo.pos(m.r.at(-1));
-    if($("wind").checked && !$("wind").disabled) {
-      ctx.strokeStyle="#c6ecff99";
-      for(let j=0;j<170;j++) {
-        const angle=j*2.39996;
-        if(cut && Math.cos(angle)>.58) continue;
-        const phase=(j*.618+time*.00012)%1;
-        const p=surface+(edge-surface)*phase;
-        const speed=value(m.r,m.fields.velocity,geo.at(p))||0;
-        const tail=Math.sign(speed)*Math.sqrt(Math.abs(speed)/1000)*10;
-        ctx.beginPath();ctx.moveTo(cx+size*p*Math.cos(angle),cy+size*p*Math.sin(angle));
-        ctx.lineTo(cx+(size*p-tail)*Math.cos(angle),cy+(size*p-tail)*Math.sin(angle));ctx.stroke();
-      }
-    }
+    if($("wind").checked && !$("wind").disabled) m.drawWind(ctx,time,cut);
     ring(edge,ink(i)+"66");
     if(m.markers.photosphere) ring(surface,ink(i),[],1.6);
     if(m.markers.sonic) ring(geo.pos(m.markers.sonic/m.unit),ink(i),[5,5]);

@@ -2,6 +2,7 @@
 import numpy as np
 
 from ..formats.tokens import parse_float_token
+from ..model.metadata import read_model
 from .ionization import ionization_profiles
 from .rvtj import read_rvtj_vectors
 
@@ -41,6 +42,24 @@ def _crossing(radius, difference):
     return None
 
 
+def _wind_parameters(model, metadata):
+    """Prefer the converged output to controls edited for a future run."""
+    summary = read_model(model)
+    params, controls = summary['params'], summary['vadat']
+
+    def first(*candidates):
+        for raw, source in candidates:
+            number = parse_float_token(str(raw))
+            if number is not None and np.isfinite(number) and number >= 0:
+                return number, source
+        return None, None
+
+    mdot, mdot_source = first((metadata.get('Mdot(Msun/yr)'), 'RVTJ'),
+                              (params.get('Mdot'), 'MOD_SUM'), (controls.get('MDOT'), 'VADAT'))
+    vinf, vinf_source = first((params.get('Vinf1'), 'MOD_SUM'), (controls.get('VINF'), 'VADAT'))
+    return dict(mdot=mdot, mdot_source=mdot_source, vinf=vinf, vinf_source=vinf_source)
+
+
 def atmosphere_profiles(model):
     metadata, vectors, _ = read_rvtj_vectors(model / 'RVTJ')
     radius = np.asarray(vectors.get('radius', {}).get('values', []))
@@ -73,4 +92,4 @@ def atmosphere_profiles(model):
         markers['sonic'] = _crossing(radius, data['velocity'] - speed)
     data.pop('atom_density', None)
     ions = ionization_profiles(model, data['depth'], metadata.get('Completion of Model'), vectors)
-    return {'ions': ions, 'fields': {k: v.tolist() for k, v in data.items()}, 'markers': markers}
+    return {**_wind_parameters(model, metadata), 'ions': ions, 'fields': {k: v.tolist() for k, v in data.items()}, 'markers': markers}

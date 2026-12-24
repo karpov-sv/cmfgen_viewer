@@ -1,0 +1,4 @@
+{% macro wind_values(m) -%}
+<span title="Mass-loss rate{% if m.mdot_source %} from {{ m.mdot_source }}{% endif %}">Ṁ {{ '%.3g'|format(m.mdot) if m.mdot is not none else '—' }} M☉/yr</span>
+ · <span title="Terminal velocity{% if m.vinf_source %} from {{ m.vinf_source }}{% endif %}">v∞ {{ '%.5g'|format(m.vinf) if m.vinf is not none else '—' }} km/s</span>
+{%- endmacro %}

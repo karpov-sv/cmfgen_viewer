@@ -1,7 +1,7 @@
 (() => {
   "use strict";
   const $ = id => document.getElementById(id);
-  const {fields: f, markers, ions} = JSON.parse($("atmosphere-data").textContent);
+  const {fields: f, markers, ions, mdot} = JSON.parse($("atmosphere-data").textContent);
   const r = f.radius, inner = r[0], outer = r.at(-1), last = r.length - 1;
   const star = $("star"), ctx = star.getContext("2d");
   const atmosphere=star.closest(".atmos"), expand=$("atmos-expand");
@@ -61,7 +61,7 @@
   let spectral;
   const ionOverlay=()=>layer.value==="ions" && $("flux-window")?.open;
   const spectralLayer=()=>layer.value==="contribution" || ionOverlay();
-  let grid, selected, base, surface, background, animation, previous;
+  let grid, selected, base, surface, background, animation, drawWind, frameTime;
   const mix = (a,b,t) => a + (b-a)*t;
   function radial(x) {
     const axis=window.radiusAxis;
@@ -82,7 +82,7 @@
     return i + Math.round(t);
   }
 
-  const {color, palette, random}=window.AtmosphereRender;
+  const {color, palette}=window.AtmosphereRender;
   const element=$("element"), mode=$("ion-mode");
   const inks=["#ffb35f","#45d4e5","#ab88ff","#f57099","#8cdb84","#568bff","#fce475","#eb89ff"];
   const ink=j=>inks[j] || "hsl("+((j*137)%360)+" 80% 65%)";
@@ -162,7 +162,16 @@
     return window.AtmosphereRender.render({factor, shellColor, cut:$("cut").checked,
       portrait:layer.value==="portrait", surface, base});
   }
-  const particles = Array.from({length:580}, () => ({x:random(), angle:random()*Math.PI*2}));
+  function windSample(p) {
+    const [i,t]=bracket(p);
+    const sample=a=>mix(a[i],a[i+1],t);
+    const density=f.mass_density;
+    return {
+      velocity:sample(f.velocity),
+      density:density?Math.exp(mix(Math.log(density[i]),Math.log(density[i+1]),t)):null,
+      colour:layer.value==="ions"?ionColor(i,t):color(sample(normalized.temperature))
+    };
+  }
   function line(c,x,y,u,v) {
     c.beginPath(); c.moveTo(x,y); c.lineTo(u,v); c.stroke();
   }
@@ -180,25 +189,13 @@
     c.font="500 "+fontSize+"px system-ui";
     c.fillText(text,left?24:676,y<cy?y-7:y+23,290);
   }
-  function overlay(c,dt) {
+  function overlay(c) {
     const cut = $("cut").checked;
     if ($("grid").checked) {
       c.strokeStyle="#ffffff55"; c.lineWidth=.6;
       for (const x of grid) arc(c,x,cut ? -.92 : 0,cut ? .65 : Math.PI*2);
     }
-    if (wind?.checked) {
-      c.lineWidth=1;
-      for (const p of particles) {
-        const d = mix(surface,1,p.x), [i,t] = bracket(d);
-        const v = mix(f.velocity[i],f.velocity[i+1],t);
-        const speed = Math.sign(v)*Math.sqrt(Math.abs(v)/maxSpeed);
-        p.x = (1+p.x+dt*speed*.18)%1;
-        if ($("cut").checked && (p.angle<.65 || p.angle>2*Math.PI-.92)) continue;
-        c.strokeStyle="rgba(178,224,255,"+(.58*Math.sin(Math.PI*p.x))+")";
-        const x=Math.cos(p.angle), y=Math.sin(p.angle), tail=size*d-7*speed;
-        line(c,cx+size*d*x,cy+size*d*y,cx+tail*x,cy+tail*y);
-      }
-    }
+    if (wind?.checked) drawWind(c,frameTime,cut);
     if ($("cut").checked) {
       c.strokeStyle="#bdeaff88"; c.lineWidth=.8;
       for (const a of [-.92,.65]) line(c,cx,cy,cx+size*Math.cos(a),cy+size*Math.sin(a));
@@ -231,7 +228,6 @@
     c.strokeStyle="#ffffffa6"; c.lineWidth=1; c.setLineDash([2,4]); arc(c,grid[selected]); c.setLineDash([]);
     c.fillStyle="#fff"; c.beginPath(); c.arc(cx+size*grid[selected],cy,4,0,Math.PI*2); c.fill();
   }
-  const maxSpeed = Math.max(1,...(f.velocity || []).map(Math.abs));
   let plots;
   function drawPlots() {
     plots = keys.slice(0,3);
@@ -294,13 +290,13 @@
     }
     paint();
   }
-  function paint(time) {
+  function paint(time=performance.now()) {
     cancelAnimationFrame(animation);
     ctx.drawImage(background,0,0);
     ctx.save(); ctx.scale(2,2);
-    overlay(ctx,time && previous ? Math.min(.05,(time-previous)/1000) : 0);
+    frameTime=time;
+    overlay(ctx);
     ctx.restore();
-    if (time) previous=time;
     if (wind?.checked) animation=requestAnimationFrame(paint);
   }
   function range(k) {
@@ -310,6 +306,7 @@
     grid=r.map(radial);
     base=grid[0];
     surface=markers.photosphere ? radial(markers.photosphere) : base;
+    if(wind) drawWind=window.AtmosphereWind.stream(mdot,surface,1,windSample);
     background=render(2);
     const k=layer.value;
     if (k==="ions" && combined()) {
@@ -341,12 +338,13 @@
   for (const control of [scale,layer,$("cut")]) control.onchange=refresh;
   $("grid").onchange=$("rings").onchange=()=>paint();
   if (wind) {
-    wind.checked=!matchMedia("(prefers-reduced-motion: reduce)").matches && f.velocity.some(v=>v);
+    wind.disabled=mdot===0 || !f.velocity.some(v=>v>0);
+    wind.checked=!wind.disabled && !matchMedia("(prefers-reduced-motion: reduce)").matches;
     wind.onchange=()=>paint();
   }
   $("export").onclick=()=>{
     const canvas=render(4), pen=canvas.getContext("2d");
-    overlay(pen,0);
+    overlay(pen);
     pen.fillStyle="#d0e4ff"; pen.textAlign="center"; pen.font="14px system-ui";
     if (layer.value==="ions" && combined()) {
       ion.labels.forEach((name,j)=>{

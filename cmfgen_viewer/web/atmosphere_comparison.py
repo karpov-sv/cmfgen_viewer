@@ -95,13 +95,11 @@ def compare_atmospheres():
                 profile = atmosphere_profiles(model)
                 if not profile:
                     raise ValueError
-                meta = read_model(model)
-                speed = _number(meta['params'].get('Vinf1')) or _number(meta['vadat'].get('VINF'))
-                profile.update(path=name, vinf=speed)
+                profile['path'] = name
                 if len(profiles) < 2:
                     final, revision = products(model)
                     profile.update(final=final, revision=revision, continuum=(model/'obs/obs_cont').is_file())
-                    metadata.append(meta)
+                    metadata.append(read_model(model))
                 profiles.append(profile)
         except (OSError, ValueError):
             error = f'Cannot read a complete RVTJ atmosphere for {name}. Check the model path and output.'

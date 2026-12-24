@@ -16,7 +16,11 @@ Choose **Atmosphere** in the model toolbar when `RVTJ` is available. Move over t
 
 Radii are relative to the innermost RVTJ point. **Expanded** maps height above it as `log(1 + 1000 × (r/Rin − 1))`. **Logarithmic** uses log radius. Both reserve space for the interior. **Linear** preserves true radius ratios, which can make the photosphere very small.
 
-The portrait is illustrative. Surface texture, glow and wind tracers do not represent resolved spatial structure or synthetic intensity. The tracers use a compressed velocity scale. The photosphere marks Rosseland optical depth 2/3 using log-depth interpolation from `MEANOPAC`. Both ends of that grid must agree with RVTJ to within 0.5%. The estimated sonic radius uses the first outward crossing of the isothermal gas sound speed, calculated as `sqrt(kT × (n_atom + n_e) / ρ)`. Missing or unbracketed markers are omitted.
+The portrait is illustrative. Surface texture, glow and wind tracers do not represent resolved spatial structure or synthetic intensity. The photosphere marks Rosseland optical depth 2/3 using log-depth interpolation from `MEANOPAC`. Both ends of that grid must agree with RVTJ to within 0.5%. The estimated sonic radius uses the first outward crossing of the isothermal gas sound speed, calculated as `sqrt(kT × (n_atom + n_e) / ρ)`. Missing or unbracketed markers are omitted.
+
+**Wind** launches more tracers at higher mass-loss rates (Ṁ). The two portraits share the same scales. The launch rate scales with `log10(1 + Ṁ / 10⁻⁹)` with Ṁ in solar masses per year. Slowing playback also slows launches to preserve tracer density. Each star is limited to 2,400 tracers before visibility adjustments. Motion follows positive local velocity with a power of 0.28 to keep slow layers visible. Tracers spend longer in slower layers, and a larger fraction appears where mass density is higher. Colour follows temperature or the selected ionization layer. The radius scale changes apparent travel times. Use the printed values for quantitative comparisons.
+
+Hover over Ṁ or terminal velocity (v∞) to check its source. Ṁ comes from `RVTJ`, then `MOD_SUM`, then `VADAT` if needed. Terminal velocity uses `Vinf1` from `MOD_SUM` or `VINF` from `VADAT`. If Ṁ is missing, the viewer uses a fixed launch rate for both models. Zero Ṁ gives no tracers. Missing density leaves all tracers visible.
 
 #### Ionization structure
 
