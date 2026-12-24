@@ -16,9 +16,21 @@ Manual runs and `batobs.sh` can leave `dFR_DATA`, `IP_DATA` and their `_INFO` fi
 
 Move across the plot to follow the cursor. Click to pin a sample, choose a line from **Zoom to**, or enter a rest-frame vacuum wavelength in Å. Check **Follow spectrum cursor** to resume tracking. **View on cutaway** opens the same wavelength in **Atmosphere**, where the contribution layer is also available directly.
 
-The panel uses the nearest native frequency after accounting for display redshift and air wavelengths. It shows the original total flux density in Jy at 1 kpc, before display broadening, extinction, distance scaling or continuum normalization. Each bar gives a radial shell's share of that flux on an expanded radius axis. The amber mark estimates the half-flux radius from the cumulative contributions. These values include continuum and line blends. They cannot isolate the contribution of an individual transition.
+The panel uses the nearest native frequency after accounting for display redshift and air wavelengths. It shows the original total flux density in Jy at 1 kpc, before display broadening, extinction, distance scaling or continuum normalization. Each bar gives a radial shell's share of that flux. Hover or tap a bar to see its depth, radius and percentage. Focus the chart and use the arrow keys to step through individual shells. On **Atmosphere**, the cutaway, profiles, slider and bars share the same selection. **Radius** switches the bars and wavelength maps between expanded, logarithmic and linear scales on either page. The amber mark estimates the half-flux radius from the cumulative contributions. These values include continuum and line blends. They cannot isolate the contribution of an individual transition.
 
 The disk interpolates the emergent intensity samples versus impact parameter from `IP_DATA`. Brightness uses the square root of intensity relative to the brightest ray at this wavelength. The displayed half-width adapts to include the bright part of the wind. Read its scale in inner radii when comparing wavelengths.
+
+**Spectral diagnostics** opens on **Line formation** by default. With **Centre** set to **Selected wavelength**, both tabs follow the same native wavelength as the flux bars, including spectrum cursor movements and pinned samples. Choose a named line to keep the window centred on its rest wavelength while inspecting the wings. **Centre on sample** resumes tracking the selection. Collapse the panel to focus on the selected wavelength, shell contributions and disk. Switching tabs or reopening the panel keeps the same wavelength, centre, span and wing comparison. The links between Atmosphere and Final Spectrum also preserve these settings.
+
+### Wavelength-dependent photosphere
+
+Select the **Photosphere** tab in **Spectral diagnostics**. Select a line or enter a vacuum wavelength and adjust **Span**. The upper trace shows native flux. The gold curve below shows R50, where half of the total flux has accumulated moving inward through the shells. This uses the same radial interpolation as CMF_FLUX's `PHOTOSPHERIC_RADIUS`. The two dashed curves enclose the middle 80% of the flux. These radii are omitted for signed contributions or nonpositive total flux. The Rosseland τ = 2/3 marker on the star remains a separate reference.
+
+### Spectral line formation regions
+
+Choose **Line formation** to see how each shell's percentage changes from the blue wing through the core to the red wing. The axes show vacuum wavelength, velocity offset from the chosen centre and radius in units of the inner radius. Colours use an inverse hyperbolic sine stretch to reveal weak contributions. Hover for values. Click to inspect a wavelength on the cutaway or disk. Wide windows display a subset of native samples, keeping the nearest sample to the centre.
+
+**Difference from wings** subtracts a straight line in wavelength between each shell's flux densities at the two edges of the displayed interval. Cyan shows excess and coral shows deficit, in Jy per shell. Try changing the span to check for blends at the edges. This comparison includes continuum changes and overlapping lines. It cannot determine the contribution of an isolated transition. The contours and cutaway continue to show total flux.
 
 ## Compare models on the Models page
 

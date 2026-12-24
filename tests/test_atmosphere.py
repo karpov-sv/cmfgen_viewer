@@ -45,9 +45,52 @@ def test_read_only_atmosphere_routes(model):
     response = client.get('/atmosphere/star')
     assert response.status_code == 200
     assert b'id="atmosphere-data"' in response.data
+    assert b'id="atmos-expand"' in response.data
     assert b'No compatible MEANOPAC' in response.data
     assert client.get('/atmosphere/../star').status_code == 404
     (model / 'RVTJ').write_text('Radius\n1 1\nTemperature\n1 2')
     assert b'complete RVTJ' in client.get('/atmosphere/star').data
     (model / 'RVTJ').unlink()
     assert client.get('/atmosphere/star').status_code == 404
+
+
+def test_ion_fractions_use_depth_order_and_only_terminal_ground(model):
+    stamp = "Completion of Model: today\n"
+    rvtj = model / 'RVTJ'
+    rvtj.write_text(stamp + rvtj.read_text())
+    pop = model / 'POPHE'
+    data = (
+        "Output format date: test\n" + stamp + "ND: 3\nHE/He abundance: 0.1\n"
+        "10 10 10\nNumber of HeI levels: 2\nHeI Oscillator date: test\n"
+        "1 2 3 2 1.0-120 0\n4 3 2\n"
+        "Number of He2 levels: 1\nHe2 Oscillator date: test\n"
+        "4 3 2\n3 2 8\n"
+    )
+    pop.write_text(data)
+    ions = atmosphere_profiles(model)['ions']
+    assert ions['He']['labels'] == ['He I', 'He II', 'He III']
+    assert ions['He']['fractions'][0] == pytest.approx([1e-121, .5, .3])
+    assert ions['He']['fractions'][1:] == [[.2, .3, .4], [.8, .2, .3]]
+    client = create_app(basepath=str(model.parent), upload_root=str(model.parent/'uploads')).test_client()
+    html = client.get('/atmosphere/star').data
+    assert b'Ionization structure' in html and b'id="flux-map"' not in html
+    for bad in [data[:-3], data.replace('today', 'yesterday'), data.replace('10 10', '11 10'),
+                data.replace('4 3 2', '4 nan 2'), data.replace('ND: 3', 'ND: 2')]:
+        pop.write_text(bad)
+        assert not atmosphere_profiles(model)['ions']
+
+
+def test_rvtj_only_ionization(model):
+    rvtj = model / 'RVTJ'
+    rvtj.write_text(rvtj.read_text() + (
+        'Hydrogen Density\n10 10 10\nHelium Density\n1 1 1\n'
+        'HI populations\n Number of Hydrogen levels: 1\nHI oscillator date: test\n'
+        '1 2 3\n DHYD population\n9 8 7\n'
+        ' He2 populations\n Number of Helium II levels: 1\nHe2 oscillator date: test\n'
+        '.5 .4 .3\n DHe2 population\n.5 .6 .7\n'
+    ))
+    ions = atmosphere_profiles(model)['ions']
+    assert ions['H']['labels'] == ['H I', 'H II']
+    assert ions['H']['fractions'][1] == [.7, .8, .9]
+    assert ions['He']['labels'] == ['He II', 'He III']
+    assert ions['He']['fractions'][0] == [.3, .4, .5]

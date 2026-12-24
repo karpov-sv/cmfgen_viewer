@@ -16,7 +16,7 @@ from ..formats.tokens import format_number
 from ..spectra.fitting import fit_model_to_observed
 from ..spectra import flux_diagnostics
 from ..spectra.io import discover_final_spectrum_files, load_obs_spectrum
-from ..spectra.line_catalog import line_catalog
+from ..spectra.line_catalog import line_catalog, reference_lines
 from ..spectra.options import (
     normalize_fit_bounds,
     normalize_fit_wavelength_range,
@@ -49,7 +49,7 @@ from ..spectra.upload_loading import upload_root_path
 @bp.app_context_processor
 def inject_spectral_line_data():
     # Templates embed this before spectral_lines.js (_spectral_line_data.html).
-    return {"spectral_line_data": line_catalog}
+    return {"spectral_line_data": line_catalog, "reference_lines": reference_lines}
 
 
 @bp.route("/models/spectrum-data")

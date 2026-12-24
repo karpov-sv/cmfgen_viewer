@@ -1,6 +1,7 @@
 """Match CMF_FLUX observer-frame direct records to their native spectrum."""
 from __future__ import annotations
 
+from bisect import bisect_left, bisect_right
 from functools import lru_cache
 import hashlib
 from pathlib import Path
@@ -10,6 +11,7 @@ import numpy as np
 from ..formats.direct_access import read_direct_info
 from ..model.validation import rvtj_vector
 from .constants import LIGHT_SPEED_ANGSTROM_PER_10P15_HZ as C
+from .constants import LIGHT_SPEED_KM_PER_S
 from .io import read_obs_vectors
 
 SPECTRUM = "obs_fin_10"
@@ -79,7 +81,7 @@ def validate_diagnostics(folder: Path, spectrum: Path, rvtj: Path, *, require_su
             if data is shells and not np.allclose(block.sum(axis=1), flux[i:i+len(block)],
                                                   rtol=1e-3, atol=1e-12):
                 raise ValueError("Radial contributions do not reproduce OBSFRAME")
-    return {"minimum": float(C / shells[0, -1]), "maximum": float(C / shells[-1, -1])}
+    return {"minimum": _wave(shells[0]), "maximum": _wave(shells[-1])}
 
 
 @lru_cache(maxsize=64)
@@ -116,30 +118,76 @@ def available(model):
     return None
 
 
-def sample(model, wavelength, *, revision=None):
-    """Read one observer frequency without loading either matrix into memory."""
+def _matching(model, wavelength, revision):
     info = available(model)
     if not info or not info["minimum"] <= wavelength <= info["maximum"]:
         raise ValueError("Missing or out-of-range diagnostics")
     if revision is not None and revision != info["revision"]:
         raise ValueError("The diagnostic set has changed since this page was opened")
+    return info
+
+
+def _radii(r, row):
+    """First inward crossings, interpolated as in OBS_FRAME_SUB_V9."""
+    total = row.sum(dtype=float)
+    if total <= 0 or np.any(row < 0):
+        return None
+    cumulative = np.cumsum(row, dtype=float) / total
+    levels = np.array([.9, .5, .1])
+    i = np.searchsorted(cumulative, levels)
+    prior = np.maximum(0, i-1)
+    before = np.where(i, cumulative[prior], 0)
+    fraction = (levels-before)/(cumulative[i]-before)
+    return ((r[prior]+fraction*(r[i]-r[prior])) / r[-1]).tolist()
+
+
+def _nearest(shells, wavelength):
+    # Binary search the strided, descending frequency column without copying it.
+    hi = bisect_left(shells, wavelength, key=_wave)
+    candidates = range(max(0, hi-1), min(len(shells), hi+1))
+    return min(candidates, key=lambda j: abs(_wave(shells[j]) - wavelength))
+
+
+def _wave(record):
+    return C / float(record[-1])
+
+
+def spectral_window(model, wavelength, speed, *, revision=None):
+    """Bounded selection of native dFR records, retaining the line centre."""
+    info = _matching(model, wavelength, revision)
+    if not 0 < speed <= 30000:
+        raise ValueError("Invalid velocity span")
+    r, shells = _records(info["folder"], "dFR_DATA")
+
+    delta = wavelength * speed / LIGHT_SPEED_KM_PER_S
+    start = bisect_left(shells, wavelength-delta, key=_wave)
+    stop = bisect_right(shells, wavelength+delta, key=_wave)
+    if stop-start < 2:
+        raise ValueError("Too few wavelength samples")
+    count = min(stop-start, 480, max(2, 100000 // len(r)))
+    indices = np.linspace(start, stop-1, count).round().astype(int)
+    centre = _nearest(shells, wavelength)
+    indices = np.union1d(indices, [centre])
+    rows = shells[indices, :-1].astype(float)
+    if not np.isfinite(rows).all() or available(model) != info:
+        raise ValueError("Invalid or changing diagnostic records")
+    return dict(waves=[_wave(shells[i]) for i in indices], radius=(r[::-1]/r[-1]).tolist(),
+                flux=rows.sum(axis=1).tolist(), shells=rows[:, ::-1].tolist(),
+                radii=[_radii(r, row) for row in rows], native_count=int(stop-start))
+
+
+def sample(model, wavelength, *, revision=None):
+    """Read one observer frequency without loading either matrix into memory."""
+    info = _matching(model, wavelength, revision)
     folder = info["folder"]
     r, shells = _records(folder, "dFR_DATA")
     p, rays = _records(folder, "IP_DATA")
-    # Binary search the strided, descending frequency column without copying it.
-    lo, hi = 0, len(shells) - 1
-    while hi - lo > 1:
-        mid = (lo + hi) // 2
-        if C / shells[mid, -1] < wavelength:
-            lo = mid
-        else:
-            hi = mid
-    i = min((lo, hi), key=lambda j: abs(C / shells[j, -1] - wavelength))
+    i = _nearest(shells, wavelength)
     if len(rays) != len(shells) or not np.isclose(rays[i, -1], shells[i, -1], rtol=1e-7, atol=0):
         raise ValueError("Inconsistent diagnostic records")
     row, intensity = shells[i, :-1], rays[i, :-1]
     if not np.isfinite(row).all() or not np.isfinite(intensity).all() or available(model) != info:
         raise ValueError("Invalid or changing diagnostic records")
-    return dict(wavelength=float(C / shells[i, -1]), flux=float(row.sum()),
+    return dict(wavelength=_wave(shells[i]), flux=float(row.sum(dtype=float)), radii=_radii(r, row),
                 radius=(r[::-1] / r[-1]).tolist(), contributions=row[::-1].tolist(),
                 impact=(p / r[-1]).tolist(), intensity=intensity.tolist())

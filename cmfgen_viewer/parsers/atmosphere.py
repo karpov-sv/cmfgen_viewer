@@ -2,6 +2,7 @@
 import numpy as np
 
 from ..formats.tokens import parse_float_token
+from .ionization import ionization_profiles
 from .rvtj import read_rvtj_vectors
 
 
@@ -71,4 +72,5 @@ def atmosphere_profiles(model):
         speed = np.sqrt(1.380649e-16 * data['temperature'] * particles / data['mass_density']) / 1e5
         markers['sonic'] = _crossing(radius, data['velocity'] - speed)
     data.pop('atom_density', None)
-    return {'fields': {k: v.tolist() for k, v in data.items()}, 'markers': markers}
+    ions = ionization_profiles(model, data['depth'], metadata.get('Completion of Model'), vectors)
+    return {'ions': ions, 'fields': {k: v.tolist() for k, v in data.items()}, 'markers': markers}

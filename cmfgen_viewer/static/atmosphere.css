@@ -1,16 +1,30 @@
+main.container:has(.atmos) {max-width:1584px}
 .atmos {
+  container-type:inline-size;
   background:#060b17; color:#e4edfc; border:1px solid #293750; border-radius:14px;
   overflow:hidden; font:14px/1.5 system-ui,sans-serif; margin-bottom:2rem;
   --line:1px solid #253149; --muted:#a3b5ce;
 }
 .atmos header,.atmos footer {background:#0e1728; padding:14px 20px}
-.atmos header {display:flex; align-items:center; gap:12px 20px; flex-wrap:wrap; border-bottom:var(--line)}
+.atmos header {display:flex; align-items:center; gap:8px 14px; flex-wrap:wrap; border-bottom:var(--line)}
 .atmos h1 {font-size:20px; margin:0 auto 0 0; color:#fff}
 .atmos label {display:flex; gap:7px; align-items:center; color:#cad7ec}
 .atmos input {accent-color:#68dcff}
 .atmos select,.atmos button {background:#16233a; color:#eef6ff; border:1px solid #354764; border-radius:6px; padding:6px 9px}
 .atmos button:hover {background:#25405d}
-.atmos-body {display:grid; grid-template-columns: minmax(0,1.9fr) minmax(310px,1fr)}
+body:has(.atmos.is-expanded) {overflow:hidden}
+.atmos.is-expanded {
+  position:fixed; inset:0; z-index:1050; margin:0; border:0; border-radius:0;
+  overflow:auto; overscroll-behavior:contain;
+}
+.atmos.is-expanded > header {position:sticky; top:0; z-index:2}
+.atmos.is-expanded .portrait {width:100%; max-width:calc((100dvh - 120px) * 7 / 6); justify-self:center}
+@media(max-width:850px), (max-height:550px) {
+  .atmos.is-expanded > header {position:static}
+  .atmos.is-expanded .portrait {max-width:none}
+}
+.atmos-body {display:grid; grid-template-columns:minmax(0,1fr) clamp(310px,34cqw,475px)}
+.atmos-body > .flux-map {grid-column:1/-1}
 .portrait {align-self:center; padding-bottom:14px}
 #star {display:block; width:100%; cursor:crosshair; touch-action:pan-y}
 #legend {display:flex; gap:10px; align-items:center; justify-content:center; flex-wrap:wrap; color:#c2d4eb; font-size:13px}
@@ -22,15 +36,90 @@
 #radius small {font-size:13px; color:var(--muted)}
 #shell {width:100%; cursor:pointer}
 #plots section {margin:14px 0 4px; font-size:13px}
-#plots svg {width:100%; display:block; height:76px; cursor:crosshair; overflow:visible}
+.profile-curve {position:relative; height:56px; cursor:crosshair}
+#plots svg {width:100%; display:block; height:100%}
+.atmos aside svg :is(path,polyline) {vector-effect:non-scaling-stroke}
+.profile-pointer {position:absolute; inset-block:0; width:1px; background:#fff9; pointer-events:none}
+.profile-pointer::after {content:""; position:absolute; top:var(--point-y); width:7px; height:7px; border-radius:50%; transform:translate(-50%,-50%); background:currentColor}
+.profile-axis {display:grid; grid-template-columns:1fr 1fr 1fr; color:var(--muted); font-size:11px; text-align:center}
+.profile-axis span:first-child {text-align:left}
+.profile-axis span:last-child {text-align:right}
 #plots + div {text-align:center; font-size:10px}
 #details {border-top:var(--line); margin-top:14px; padding-top:10px; line-height:1.9; color:var(--muted)}
 .atmos footer {border-top:var(--line); color:var(--muted); font-size:13px}
 .atmos summary {color:#81d9ff; margin-top:4px}
 .atmos p {margin:8px 0}
-@media(max-width:850px) {
+@container (max-width:820px) {
   .atmos-body {display:block}
   .atmos aside {border-left:0; border-top:var(--line)}
   .atmos header {gap:10px}
   .atmos h1 {width:100%}
+}
+#ion-panel {margin-top:12px; font-size:13px}
+#ion-tools {display:grid; grid-template-columns:1fr 2fr; gap:10px; margin-bottom:10px}
+#ion-tools label {display:grid; gap:3px; min-width:0; font-size:12px}
+#ion-tools select {width:100%; min-width:0; padding:5px 6px; font-size:13px}
+#ion-profile svg {display:block; width:100%; height:80px; margin:6px 0; cursor:crosshair}
+#ion-profile output {float:right}
+
+/* Keep linked charts in sight together when the viewer has room for three columns. */
+@media (min-width:1080px) {
+  .atmos.is-expanded {display:flex; flex-direction:column}
+  .atmos.is-expanded > :is(header,footer) {flex-shrink:0}
+}
+@container (min-width:821px) {
+  /* Switching layers only changes the contents of the profile column. */
+  .atmos-body > aside {contain:size; contain-intrinsic-height:610px; overflow:auto}
+  .atmos #flux-disk {max-width:100%}
+  .atmos .window-tools {gap:6px 10px}
+}
+@container (min-width:1080px) {
+  .atmos-body:has(.flux-map) {
+    grid-template-columns:clamp(355px,31cqw,630px) minmax(0,1fr) clamp(300px,24cqw,460px);
+  }
+  .atmos-body > .flux-map {
+    grid-column:1; grid-template-columns:minmax(0,1fr) 120px;
+    align-content:start; gap:8px; padding:12px; border:0; border-right:var(--line);
+  }
+  .atmos .flux-distribution {grid-column:1/-1; grid-row:2}
+  .atmos .flux-options {gap:4px}
+  .atmos .window-tools :is(select,button) {padding:4px 6px}
+  .atmos aside {padding:16px}
+  .is-expanded .atmos-body {
+    flex:1 0 0; min-height:480px; grid-template-rows:minmax(0,1fr);
+    container-type:size;
+  }
+  .is-expanded .atmos-body > :is(aside,.flux-map) {overflow:auto}
+  .is-expanded .portrait {max-width:calc((100cqh - 48px) * 7 / 6)}
+  .is-expanded header {padding:8px 14px}
+  .is-expanded footer {padding:7px 14px; font-size:12px}
+  .is-expanded footer details:not([open]) {float:right}
+  .is-expanded footer summary {margin:0}
+}
+@container (min-width:821px) and (max-width:1079px) {
+  .atmos .flux-map:has(.flux-window[open]) {
+    grid-template-columns:minmax(180px,1fr) 115px minmax(0,1.85fr);
+    gap:10px 15px; padding:14px;
+  }
+  .atmos .flux-map:has(.flux-window[open]) .flux-distribution {grid-column:1/3; grid-row:2}
+  .atmos .flux-window[open] {grid-column:3; grid-row:1/3; border:0; padding:0}
+}
+@container (min-width:1080px) and (max-width:1250px) {
+  .atmos header {padding:9px 12px; gap:8px 10px; font-size:13px}
+  .atmos header :is(button,select) {padding:5px 7px}
+  .atmos header h1 {font-size:18px}
+  .atmos .flux-map .window-tools {gap:5px 8px; font-size:12px}
+  .atmos .flux-map .window-tools :is(select,button) {padding:4px}
+}
+@media (min-width:1080px) and (max-height:940px) {
+  .is-expanded .atmos-body > .flux-map {gap:5px; padding:8px 12px; line-height:1.3}
+  .is-expanded .flux-options {gap:3px}
+  .is-expanded #flux-disk {width:100px}
+  .is-expanded .flux-window {padding-top:7px}
+  .is-expanded #window-reading {margin-top:5px}
+  .is-expanded .flux-options :is(button,input) {padding:4px 7px}
+  .is-expanded .window-tools {gap:4px 8px}
+  .is-expanded #plots section {margin-top:8px}
+  .is-expanded #details {margin-top:8px; padding-top:6px; line-height:1.65}
+  .is-expanded #ion-panel {margin-top:8px}
 }

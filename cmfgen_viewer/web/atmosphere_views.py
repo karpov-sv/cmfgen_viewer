@@ -34,7 +34,14 @@ def flux_sample(path):
         model = resolve_path(str(viewer_config()['basepath']), path)
         if not is_model_directory(model):
             abort(404)
-        result = flux_diagnostics.sample(model, wavelength, revision=request.args.get('revision'))
+        revision = request.args.get('revision')
+        if 'speed' in request.args:
+            speed = request.args.get('speed', type=float)
+            if speed is None or not 0 < speed <= 30000:
+                abort(400)
+            result = flux_diagnostics.spectral_window(model, wavelength, speed, revision=revision)
+        else:
+            result = flux_diagnostics.sample(model, wavelength, revision=revision)
     except (OSError, ValueError):
         abort(404)
     response = jsonify(result)

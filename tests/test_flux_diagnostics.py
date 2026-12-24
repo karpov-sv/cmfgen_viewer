@@ -83,7 +83,15 @@ def test_publish_and_link_only_matching_spectrum(fine):
     assert client.get(endpoint+'123').status_code == 404
     assert client.get(endpoint+'nan').status_code == 400
     for url in ('/atmosphere/model', '/spectrum/model?fin=obs_fin_10'):
-        assert b'id="flux-map"' in client.get(url).data
+        page = client.get(url).data
+        assert b'id="flux-map"' in page
+        assert page.count(b'id="scale"') == 1
+        assert b'id="flux-shell"' in page
+        assert b'id="flux-window" open' in page
+        assert b'id="tab-formation" aria-selected="true"' in page
+        assert b'id="tab-photosphere" aria-selected="false"' in page
+        assert b'id="flux-view"' not in page
+        assert b'radius_scale.js' in page
     assert b'id="flux-map"' not in client.get('/spectrum/model?fin=obs_fin_20').data
     (obs / 'obs_fin_10').write_text('new spectrum')
     assert not available(model)
@@ -160,3 +168,29 @@ def test_manual_diagnostics_are_matched_by_content(fine, name):
     (obs / 'IP_DATA').write_bytes(b'truncated')
     assert not available(model)
     assert client.get('/flux-diagnostics/model?wavelength=1600').status_code == 404
+
+
+def test_wavelength_window_and_native_half_flux_radius(fine):
+    model, _ = fine
+    obs = model / 'obs'
+    (obs / 'obs_fin').write_text('Continuum Frequencies (3)\n2 1.99 1.98\n'
+                                 'Observed intensity (Janskys)\n4 5 4\n')
+    for binary, grid in [('IP_DATA', [(0, 1, 0), (1, 0, 0)]), ('dFR_DATA', [(2, 1, 0)])]:
+        (obs / (binary + '_INFO')).write_text('2 24 8 1 4 T\n')
+        rows = grid + [(0, 4, 2), (1, 4, 1.99), (-1, 5, 1.98)]
+        (obs / binary).write_bytes(bytes(48) + struct.pack('<3i', 5, 3, 2) + bytes(36)
+                                  + b''.join(struct.pack('<3d', *row) for row in rows))
+    client = create_app(basepath=str(model.parent), upload_root=str(model.parent/'uploads')).test_client()
+    endpoint = '/flux-diagnostics/model?wavelength=1506&speed='
+    data = client.get(endpoint+'3000').json
+    assert data['native_count'] == 3
+    assert data['flux'] == [4, 5, 4]
+    assert data['shells'][1] == [4, 1]
+    assert data['radii'][0] == pytest.approx([1.1, 1.5, 1.9])
+    assert data['radii'][1] == sample(model, 1506)['radii']
+    assert data['radii'][1][1] == pytest.approx(1.625)
+    assert data['radii'][2] is None
+    assert client.get(endpoint+'3000&revision=stale').status_code == 404
+    assert client.get(endpoint+'1').status_code == 404
+    for invalid in ['nan', '0', '-1', '30001', 'bad']:
+        assert client.get(endpoint+invalid).status_code == 400

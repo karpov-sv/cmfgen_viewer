@@ -10,16 +10,17 @@
 <section class="atmos" aria-label="Stellar atmosphere">
   <header>
     <h1>Atmosphere</h1>
-    <label>Layer <select id="layer"><option value="portrait">Portrait</option></select></label>
-    <label>Radius <select id="scale"><option value="expanded">Expanded</option><option value="log">Logarithmic</option><option value="linear">Linear</option></select></label>
+    <label>Layer <select id="layer"><option value="portrait">Portrait</option>{% if profiles.ions %}<option value="ions">Ionization structure</option>{% endif %}</select></label>
+    {% include '_radius_scale.html' %}
     <label><input id="cut" type="checkbox" checked> Cutaway</label>
     <label><input id="rings" type="checkbox" checked> Markers</label>
     <label><input id="grid" type="checkbox"> Grid</label>
     {% if profiles.fields.velocity %}<label><input id="wind" type="checkbox"> Wind</label>{% endif %}
     <button id="export" type="button"><i class="fa fa-download" aria-hidden="true"></i> Save PNG</button>
+    <button id="atmos-expand" type="button"><i class="fa fa-expand" aria-hidden="true"></i> <span>Fullscreen</span></button>
   </header>
-  {% if diagnostics %}{% include '_flux_diagnostics.html' %}{% endif %}
   <div class="atmos-body">
+    {% if diagnostics %}{% include '_flux_diagnostics.html' %}{% endif %}
     <div class="portrait">
       <canvas id="star" width="1400" height="1200" aria-label="Radial cutaway. Use the shell slider for keyboard navigation."></canvas>
       <div id="legend"></div>
@@ -28,12 +29,21 @@
       <div class="atmos-caption">Selected shell <span id="depth"></span></div>
       <div id="radius"></div>
       <input type="range" min="0" step="1" id="shell" aria-label="Selected shell, inner to outer">
+      <section id="ion-panel" aria-label="Ionization structure" hidden>
+        <div id="ion-tools">
+          <label>Element <select id="element"></select></label>
+          <label>Colour by <select id="ion-mode"></select></label>
+        </div>
+        <div id="ion-profile"></div>
+      </section>
       <div id="plots"></div>
       <div class="atmos-caption">Radius / inner radius</div>
       <div id="details"></div>
     </aside>
   </div>
   <footer>Move over the star or a profile to inspect a shell. Use the slider for individual grid points.
+    {% if not profiles.ions %}<p>Ionization structure needs compatible POP files or embedded H or He populations in RVTJ.</p>{% endif %}
+    {% if not diagnostics %}<p>For wavelength-dependent photospheres and line formation regions, enable flux diagnostics on the Flux stage.</p>{% endif %}
     <details><summary>How to read this view</summary>
       <p>The cut face shows RVTJ shells. Grid draws each native depth on the cut face. Turning off Cutaway spreads the selected quantity over full rings. The interior below Rᵢₙ is illustrative. Expanded radius magnifies the inner layers using the logarithm of height above Rᵢₙ with a small offset. Linear preserves physical proportions. Profiles use the selected radial scale between the boundaries. The slider steps through the original depth points.</p>
       <p>Portrait uses relative temperature, density when available and Rosseland depth when available. Colours, glow, texture and particle motion are illustrative. Wind speeds are compressed for visibility. Other layers use the colour scale shown on the cut face. Each profile spans its own model range.</p>

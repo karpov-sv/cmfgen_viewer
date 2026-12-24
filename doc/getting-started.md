@@ -12,11 +12,19 @@ Select model folders with their checkboxes to act on several at once. **Plot Spe
 
 ### Atmosphere
 
-Choose **Atmosphere** in the model toolbar when `RVTJ` is available. Move over the portrait or a profile to inspect the nearest shell. The slider visits each depth in outward order and preserves the file's depth numbering. **Grid** shows the sampling. Use **Layer** for a quantitative colour map and turn off **Cutaway** to see full rings. **Save PNG** exports the current portrait at 2800 × 2400 pixels.
+Choose **Atmosphere** in the model toolbar when `RVTJ` is available. Move over the portrait or a profile to inspect the nearest shell. The slider visits each depth in outward order and preserves the file's depth numbering. **Grid** shows the sampling. Use **Layer** for a quantitative colour map and turn off **Cutaway** to see full rings. Choose **Fullscreen** to expand the entire visualization, including the profiles and spectral diagnostics. If browser fullscreen is unavailable, the visualization fills the page. Press **Esc** or choose **Exit fullscreen** to return. **Save PNG** exports the current portrait at 2800 × 2400 pixels.
 
 Radii are relative to the innermost RVTJ point. **Expanded** maps height above it as `log(1 + 1000 × (r/Rin − 1))`. **Logarithmic** uses log radius. Both reserve space for the interior. **Linear** preserves true radius ratios, which can make the photosphere very small.
 
 The portrait is illustrative. Surface texture, glow and wind tracers do not represent resolved spatial structure or synthetic intensity. The tracers use a compressed velocity scale. The photosphere marks Rosseland optical depth 2/3 using log-depth interpolation from `MEANOPAC`. Both ends of that grid must agree with RVTJ to within 0.5%. The estimated sonic radius uses the first outward crossing of the isothermal gas sound speed, calculated as `sqrt(kT × (n_atom + n_e) / ρ)`. Missing or unbracketed markers are omitted.
+
+#### Ionization structure
+
+Choose **Layer → Ionization structure**, then use **Element** and **Colour by** directly above the ion fractions plot in the shell panel. **Fraction blend** mixes stage colours in proportion to the populations at each depth. **Dominant ion** assigns the colour of the most populated stage. Pick a single ion to see trace fractions on a logarithmic scale from 10⁻¹⁰ to 1. Smaller fractions share the lowest colour. The shell readout always gives the actual percentages.
+
+This layer works independently of flux synthesis. The viewer sums explicit level populations in ASCII `POP*` files, including the final higher ion once. It checks the number of depths, the completion stamp when present in `RVTJ`, and agreement with each element's total population. Hydrogen and helium can also use the population blocks embedded in `RVTJ` if a separate file is missing or incompatible. Elements without usable populations are omitted.
+
+For the wavelength-dependent photosphere and spectral line formation regions, open **Spectral diagnostics** in [Flux by radius](/documentation/spectrum-viewer#flux-by-radius). Keep the ionization layer selected to overlay the half-flux radius on the ion colours. Click a wavelength in the map to inspect the ion fractions at the nearest depth.
 
 ## Inspect and compare spectra
 
