@@ -9,6 +9,9 @@
 {% endmacro %}
 <nav class="model-folder-toolbar mb-3" aria-label="Model workflow">
   {{ toolbar_link('folder', true, 'viewer.view', 'Model folder', 'folder-open-o', true) }}
+  {% if nav.has_atmosphere %}
+    {{ toolbar_link('atmosphere', true, 'viewer.atmosphere', 'Atmosphere', 'sun-o', true) }}
+  {% endif %}
   {% if nav.has_spectrum %}
     <a class="btn btn-sm {{ 'btn-success' if nav.active == 'spectrum' else 'btn-outline-success' }}" {% if nav.active == 'spectrum' %}aria-current="page"{% endif %} href="{{ url_for('viewer.spectrum', path=nav.path) }}"><i class="fa fa-line-chart me-1" aria-hidden="true"></i>Final Spectrum</a>
   {% endif %}

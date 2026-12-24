@@ -1,0 +1,36 @@
+.atmos {
+  background:#060b17; color:#e4edfc; border:1px solid #293750; border-radius:14px;
+  overflow:hidden; font:14px/1.5 system-ui,sans-serif; margin-bottom:2rem;
+  --line:1px solid #253149; --muted:#a3b5ce;
+}
+.atmos header,.atmos footer {background:#0e1728; padding:14px 20px}
+.atmos header {display:flex; align-items:center; gap:12px 20px; flex-wrap:wrap; border-bottom:var(--line)}
+.atmos h1 {font-size:20px; margin:0 auto 0 0; color:#fff}
+.atmos label {display:flex; gap:7px; align-items:center; color:#cad7ec}
+.atmos input {accent-color:#68dcff}
+.atmos select,.atmos button {background:#16233a; color:#eef6ff; border:1px solid #354764; border-radius:6px; padding:6px 9px}
+.atmos button:hover {background:#25405d}
+.atmos-body {display:grid; grid-template-columns: minmax(0,1.9fr) minmax(310px,1fr)}
+.portrait {align-self:center; padding-bottom:14px}
+#star {display:block; width:100%; cursor:crosshair; touch-action:pan-y}
+#legend {display:flex; gap:10px; align-items:center; justify-content:center; flex-wrap:wrap; color:#c2d4eb; font-size:13px}
+#legend i {width:22%; height:7px; border-radius:8px}
+.atmos aside {padding:22px; background:#0b1322; border-left:var(--line); font-variant-numeric:tabular-nums}
+.atmos-caption {text-transform:uppercase; font-size:11px; letter-spacing:1.5px; color:var(--muted)}
+#depth,#details span,#plots output {float:right; color:#edf5ff}
+#radius {font-size:21px; margin:6px 0}
+#radius small {font-size:13px; color:var(--muted)}
+#shell {width:100%; cursor:pointer}
+#plots section {margin:14px 0 4px; font-size:13px}
+#plots svg {width:100%; display:block; height:76px; cursor:crosshair; overflow:visible}
+#plots + div {text-align:center; font-size:10px}
+#details {border-top:var(--line); margin-top:14px; padding-top:10px; line-height:1.9; color:var(--muted)}
+.atmos footer {border-top:var(--line); color:var(--muted); font-size:13px}
+.atmos summary {color:#81d9ff; margin-top:4px}
+.atmos p {margin:8px 0}
+@media(max-width:850px) {
+  .atmos-body {display:block}
+  .atmos aside {border-left:0; border-top:var(--line)}
+  .atmos header {gap:10px}
+  .atmos h1 {width:100%}
+}

@@ -9,6 +9,7 @@ from ..spectra.io import discover_final_spectrum_files
 
 
 MODEL_PAGES = {
+    "viewer.atmosphere",
     "viewer.model_runner_launch", "viewer.view", "viewer.spectrum", "viewer.model_parameters",
     "viewer.model_structure_update",
     "viewer.model_lte_hydro", "viewer.model_main_computation",
@@ -39,6 +40,7 @@ def model_navigation_context(config, endpoint, view_args):
     if model is None:
         return None
     active = {
+        "viewer.atmosphere": "atmosphere",
         "viewer.model_runner_launch": "runner",
         "viewer.spectrum": "spectrum", "viewer.model_parameters": "parameters",
         "viewer.model_structure_update": "parameters",
@@ -59,6 +61,7 @@ def model_navigation_context(config, endpoint, view_args):
         "copy_path_kind": "file" if copying_file else "folder" if browsing else "model",
         "read_write": bool(config.get("read_write_enabled", False)),
         "supports_staging": not is_sn_model_directory(model),
+        "has_atmosphere": (model / "RVTJ").is_file(),
         "has_spectrum": discover_final_spectrum_files(model) is not None,
         "active": active,
         "grouped_shortcuts": endpoint == "viewer.spectrum" or (

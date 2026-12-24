@@ -32,11 +32,10 @@ def _detect_vector_heading(line: str) -> tuple[str, str, str] | None:
     return None
 
 
-def parse_rvtj(path: Path) -> dict[str, object]:
+def read_rvtj_vectors(path: Path):
     metadata: dict[str, object] = {}
     vector_map: dict[str, dict[str, object]] = {}
     vector_order: list[str] = []
-    warnings: list[str] = []
 
     active_key: str | None = None
     stop_after_populations = False
@@ -82,6 +81,12 @@ def parse_rvtj(path: Path) -> dict[str, object]:
                 metadata[normalize_space(key)] = maybe_number(raw.strip())
                 continue
 
+    return metadata, vector_map, vector_order
+
+
+def parse_rvtj(path: Path) -> dict[str, object]:
+    metadata, vector_map, vector_order = read_rvtj_vectors(path)
+    warnings: list[str] = []
     nd_value = metadata.get("ND")
     nd_expected = int(nd_value) if isinstance(nd_value, int | float) else None
 

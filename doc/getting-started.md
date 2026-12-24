@@ -10,6 +10,14 @@ For a first look at a computed atmosphere, open `MOD_SUM` for a summary, `RVTJ` 
 
 Select model folders with their checkboxes to act on several at once. **Plot Spectra** draws each model's first available `obs_fin*` spectrum and `obs/obs_cont` continuum in one interactive plot. **Summarize** builds a parameter table of the selected models and stores it in the model summary cache, which grid fitting uses to find candidates; visiting a model folder with `VADAT` and `MOD_SUM` also adds or refreshes its entry. A summary runs as a background job with a bookmarkable result page showing progress, the current folder, elapsed time, updated/reused/skipped/failed counts, and per-folder diagnostics. The **Background Tasks** menu links to running summaries, and the **Models** page lists recent ones. Cancelling finishes the current folder and keeps the summaries already written. **Retry failed folders** processes only failed and unfinished folders. Unchanged cache entries are reused unless **Force summary refresh** is selected. One model's failure does not stop the others, but a database failure stops the job. Job pages are lost when the viewer restarts; the stored summaries are not. Without JavaScript, reload the result page to see progress.
 
+### Atmosphere
+
+Choose **Atmosphere** in the model toolbar when `RVTJ` is available. Move over the portrait or a profile to inspect the nearest shell. The slider visits each depth in outward order and preserves the file's depth numbering. **Grid** shows the sampling. Use **Layer** for a quantitative colour map and turn off **Cutaway** to see full rings. **Save PNG** exports the current portrait at 2800 × 2400 pixels.
+
+Radii are relative to the innermost RVTJ point. **Expanded** maps height above it as `log(1 + 1000 × (r/Rin − 1))`. **Logarithmic** uses log radius. Both reserve space for the interior. **Linear** preserves true radius ratios, which can make the photosphere very small.
+
+The portrait is illustrative. Surface texture, glow and wind tracers do not represent resolved spatial structure or synthetic intensity. The tracers use a compressed velocity scale. The photosphere marks Rosseland optical depth 2/3 using log-depth interpolation from `MEANOPAC`. Both ends of that grid must agree with RVTJ to within 0.5%. The estimated sonic radius uses the first outward crossing of the isothermal gas sound speed, calculated as `sqrt(kT × (n_atom + n_e) / ρ)`. Missing or unbracketed markers are omitted.
+
 ## Inspect and compare spectra
 
 Choose the available spectrum, adjust zoom and axis scales, and enable overlays as needed. Shared spectrum controls also appear in model comparisons and uploaded-data views. See [Spectrum viewer](/documentation/spectrum-viewer) for transformations, reference lines, and display detail.

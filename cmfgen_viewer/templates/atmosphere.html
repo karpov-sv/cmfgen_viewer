@@ -1,0 +1,47 @@
+{% extends 'base.html' %}
+{% block title %}Atmosphere · {{ model }}{% endblock %}
+{% block body %}
+{% include '_breadcrumb.html' %}
+{% include '_model_toolbar.html' %}
+{% if not profiles %}
+<div class="alert alert-warning">The portrait needs a complete RVTJ radius grid and positive temperatures. Check the file or reload after the model finishes writing.</div>
+{% else %}
+<link rel="stylesheet" href="{{ url_for('static', filename='atmosphere.css') }}">
+<section class="atmos" aria-label="Stellar atmosphere">
+  <header>
+    <h1>Atmosphere</h1>
+    <label>Layer <select id="layer"><option value="portrait">Portrait</option></select></label>
+    <label>Radius <select id="scale"><option value="expanded">Expanded</option><option value="log">Logarithmic</option><option value="linear">Linear</option></select></label>
+    <label><input id="cut" type="checkbox" checked> Cutaway</label>
+    <label><input id="rings" type="checkbox" checked> Markers</label>
+    <label><input id="grid" type="checkbox"> Grid</label>
+    {% if profiles.fields.velocity %}<label><input id="wind" type="checkbox"> Wind</label>{% endif %}
+    <button id="export" type="button"><i class="fa fa-download" aria-hidden="true"></i> Save PNG</button>
+  </header>
+  <div class="atmos-body">
+    <div class="portrait">
+      <canvas id="star" width="1400" height="1200" aria-label="Radial cutaway. Use the shell slider for keyboard navigation."></canvas>
+      <div id="legend"></div>
+    </div>
+    <aside>
+      <div class="atmos-caption">Selected shell <span id="depth"></span></div>
+      <div id="radius"></div>
+      <input type="range" min="0" step="1" id="shell" aria-label="Selected shell, inner to outer">
+      <div id="plots"></div>
+      <div class="atmos-caption">Radius / inner radius</div>
+      <div id="details"></div>
+    </aside>
+  </div>
+  <footer>Move over the star or a profile to inspect a shell. Use the slider for individual grid points.
+    <details><summary>How to read this view</summary>
+      <p>The cut face shows RVTJ shells. Grid draws each native depth on the cut face. Turning off Cutaway spreads the selected quantity over full rings. The interior below Rᵢₙ is illustrative. Expanded radius magnifies the inner layers using the logarithm of height above Rᵢₙ with a small offset. Linear preserves physical proportions. Profiles use the selected radial scale between the boundaries. The slider steps through the original depth points.</p>
+      <p>Portrait uses relative temperature, density when available and Rosseland depth when available. Colours, glow, texture and particle motion are illustrative. Wind speeds are compressed for visibility. Other layers use the colour scale shown on the cut face. Each profile spans its own model range.</p>
+      {% if profiles.fields.tau %}<p>Rosseland depth comes from MEANOPAC, interpolated in log depth onto RVTJ radii. The photosphere marks τ = 2/3 when bracketed.</p>{% else %}<p>No compatible MEANOPAC depth grid. The photosphere is unavailable.</p>{% endif %}
+      {% if profiles.markers.sonic %}<p>The sonic marker estimates the first outward crossing of the isothermal ideal-gas sound speed from temperature, electron and atom densities and mass density.</p>{% endif %}
+    </details>
+  </footer>
+</section>
+<script type="application/json" id="atmosphere-data">{{ profiles|tojson }}</script>
+<script src="{{ url_for('static', filename='atmosphere.js') }}"></script>
+{% endif %}
+{% endblock %}

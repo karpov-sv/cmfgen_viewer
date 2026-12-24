@@ -1,0 +1,301 @@
+(() => {
+  "use strict";
+  const $ = id => document.getElementById(id);
+  const {fields: f, markers} = JSON.parse($("atmosphere-data").textContent);
+  const r = f.radius, inner = r[0], outer = r.at(-1), last = r.length - 1;
+  const star = $("star"), ctx = star.getContext("2d");
+  const layer = $("layer"), scale = $("scale"), wind = $("wind");
+  const size = 254, cx = 350, cy = 294;
+  const specs = {
+    temperature: ["Temperature", "K", "#ffba78"],
+    velocity: ["Velocity", "km/s", "#63d9fa"],
+    mass_density: ["Mass density", "g/cm³", "#bd9bff", true],
+    electron_density: ["Electron density", "cm⁻³", "#68e5ce", true],
+    clumping_factor: ["Clumping factor", "", "#ffadbf"],
+    tau: ["Rosseland τ", "", "#ffd077", true]
+  };
+  const keys = Object.keys(specs).filter(k => f[k]);
+  const normalized = {};
+  const format = x => Math.abs(x) >= 1e6 || (x && Math.abs(x) < .001)
+    ? x.toExponential(3) : Number(x.toPrecision(5)).toLocaleString("en-US", {maximumSignificantDigits:5});
+  const label = k => specs[k][0] + (specs[k][3] ? " (log)" : "");
+  for (const k of keys) {
+    layer.add(new Option(label(k), k));
+    const values = specs[k][3] ? f[k].map(Math.log) : f[k];
+    const lo = Math.min(...values), hi = Math.max(...values);
+    normalized[k] = values.map(x => hi === lo ? .5 : (x-lo)/(hi-lo));
+  }
+  $("shell").max = last;
+  let grid, selected, base, surface, background, animation, previous;
+  const mix = (a,b,t) => a + (b-a)*t;
+  function radial(x) {
+    if (scale.value === "linear") return x / outer;
+    if (scale.value === "log") return .18 + .82*Math.log(x/inner)/Math.log(outer/inner);
+    return .29 + .71*Math.log1p(1000*(x/inner-1))/Math.log1p(1000*(outer/inner-1));
+  }
+  function bracket(x) {
+    let i = 0, j = last;
+    while (j-i > 1) {
+      const m = (i+j) >> 1;
+      if (grid[m] < x) i = m;
+      else j = m;
+    }
+    return [i, Math.max(0, Math.min(1, (x-grid[i])/(grid[j]-grid[i])))];
+  }
+  function nearest(x) {
+    const [i,t] = bracket(x);
+    return i + Math.round(t);
+  }
+
+  // A fixed noise field keeps surface granulation and coronal streaks stable on export.
+  let seed = 937;
+  const random = () => (seed = seed*16807 % 2147483647)/2147483647;
+  const noise = Float32Array.from({length:65536}, random);
+  function texture(x,y) {
+    const i = Math.floor(x), j = Math.floor(y);
+    const a = i & 255, b = (i+1)&255, c = (j&255)*256, d = ((j+1)&255)*256;
+    return mix(mix(noise[a+c],noise[b+c],x-i), mix(noise[a+d],noise[b+d],x-i), y-j);
+  }
+  const palette = [[30,28,90],[52,94,194],[45,204,217],[255,206,113],[255,104,75]];
+  function color(t) {
+    const u = t*(palette.length-1), i = Math.min(Math.floor(u),palette.length-2);
+    return palette[i].map((v,j) => mix(v,palette[i+1][j],u-i));
+  }
+  function shellColor(x) {
+    const [i,t] = bracket(x);
+    const sample = k => mix(normalized[k][i],normalized[k][i+1],t);
+    const hot = sample("temperature");
+    const dense = normalized.mass_density ? sample("mass_density") :
+      normalized.electron_density ? sample("electron_density") : 1-x;
+    const opacity = f.tau ? sample("tau") : dense;
+    const light = .12 + .55*dense + .42*opacity;
+    const face = layer.value === "portrait"
+      ? [(42+210*hot)*light,(95+115*hot)*light, (245-95*hot)*light]
+      : color(sample(layer.value));
+    return {face, light, hot};
+  }
+  // Rasterize once per geometry/layer change. Only the overlays animate.
+  function render(factor) {
+    const canvas = document.createElement("canvas");
+    const w = canvas.width = 700*factor, h = canvas.height = 600*factor;
+    const pen = canvas.getContext("2d"), image = pen.createImageData(w,h);
+    const lut = Array.from({length:4097}, (_,i) => shellColor(i/4096));
+    const cut = $("cut").checked;
+    const tint = lut[Math.round(surface*4096)].hot;
+    for (let j=0, p=0; j<h; j++) {
+      const y = (j/factor-cy)/size;
+      for (let i=0; i<w; i++) {
+        const x = (i/factor-cx)/size, d = Math.sqrt(x*x+y*y);
+        const angle = Math.atan2(y,x);
+        const {face, light} = lut[Math.min(4096,Math.round(d*4096))];
+        const wedge = cut ? angle > -.92 && angle < .65 : layer.value !== "portrait";
+        const height = Math.abs(d-surface);
+        const edge = Math.exp(-height*36);
+        const rays = texture(angle*105,d*4)*.5 + texture(angle*440,d*9)*.3 + texture(angle*20,d*2)*.6;
+        const haze = Math.exp(-height*5);
+        let red, green, blue;
+        if (d < base && wedge) {
+          const glow = Math.pow(d/base,4);
+          red=31+49*glow; green=21+19*glow; blue=47+17*glow;
+        } else if (wedge && d <= 1) {
+          const shade = layer.value === "portrait" ? .98 - .34*Math.exp(-14*Math.min(angle+.92,.65-angle)) : 1;
+          red=face[0]*shade; green=face[1]*shade; blue=face[2]*shade;
+        } else if (d < surface) {
+          const z = Math.sqrt(1-(d/surface)**2);
+          const u = x/(1+z), v = y/(1+z);
+          const granules = texture(280*u,280*v)*.23 + texture(98*u,98*v)*.15 +
+            texture(29*u,29*v)*.14 + texture(9*u,9*v)*.12;
+          const shine = .19 + granules + .43*z - .12*(x+y) + .21*edge;
+          red=(135+106*tint)*shine; green=222*shine; blue=304*shine;
+        } else {
+          const corona = (haze*(.22+light)*rays*rays + edge*.89);
+          red=6+corona*80; green=11+corona*160; blue=23+corona*269;
+        }
+        image.data[p++]=red; image.data[p++]=green; image.data[p++]=blue; image.data[p++]=255;
+      }
+    }
+    pen.putImageData(image,0,0);
+    pen.scale(factor,factor);
+    for (const [x,y,a] of stars) {
+      if (Math.hypot(x-cx,y-cy) < size) continue;
+      pen.fillStyle = 'rgba(190,221,255,'+a+')';
+      pen.beginPath(); pen.arc(x,y,a*1.25,0,Math.PI*2); pen.fill();
+    }
+    return canvas;
+  }
+  const stars = Array.from({length:480}, () => [random()*700,random()*600,random()*.7]);
+  const particles = Array.from({length:580}, () => ({x:random(), angle:random()*Math.PI*2}));
+  function line(c,x,y,u,v) {
+    c.beginPath(); c.moveTo(x,y); c.lineTo(u,v); c.stroke();
+  }
+  function arc(c,d,start=0,end=Math.PI*2) {
+    c.beginPath(); c.arc(cx,cy,size*d,start,end); c.stroke();
+  }
+  function annotate(c,d,angle,y,text,ink) {
+    const x = cx+size*d*Math.cos(angle), start = cy+size*d*Math.sin(angle);
+    const left = x<cx, elbow = left ? 102 : 598;
+    c.strokeStyle=ink; c.fillStyle=ink; c.lineWidth=.8;
+    c.beginPath(); c.moveTo(x,start); c.lineTo(elbow,y); c.lineTo(left?24:676,y); c.stroke();
+    c.beginPath(); c.arc(x,start,3,0,Math.PI*2); c.fill();
+    c.textAlign=left?"left":"right"; c.font=star.clientWidth < 500 && c === ctx ? "500 21px system-ui" : "500 14px system-ui";
+    c.fillText(text,left?24:676,y<cy?y-7:y+23,290);
+  }
+  function overlay(c,dt) {
+    const cut = $("cut").checked;
+    if ($("grid").checked) {
+      c.strokeStyle="#ffffff55"; c.lineWidth=.6;
+      for (const x of grid) arc(c,x,cut ? -.92 : 0,cut ? .65 : Math.PI*2);
+    }
+    if (wind?.checked) {
+      c.lineWidth=1;
+      for (const p of particles) {
+        const d = mix(surface,1,p.x), [i,t] = bracket(d);
+        const v = mix(f.velocity[i],f.velocity[i+1],t);
+        const speed = Math.sign(v)*Math.sqrt(Math.abs(v)/maxSpeed);
+        p.x = (1+p.x+dt*speed*.18)%1;
+        if ($("cut").checked && (p.angle<.65 || p.angle>2*Math.PI-.92)) continue;
+        c.strokeStyle="rgba(178,224,255,"+(.58*Math.sin(Math.PI*p.x))+")";
+        const x=Math.cos(p.angle), y=Math.sin(p.angle), tail=size*d-7*speed;
+        line(c,cx+size*d*x,cy+size*d*y,cx+tail*x,cy+tail*y);
+      }
+    }
+    if ($("cut").checked) {
+      c.strokeStyle="#bdeaff88"; c.lineWidth=.8;
+      for (const a of [-.92,.65]) line(c,cx,cy,cx+size*Math.cos(a),cy+size*Math.sin(a));
+      c.strokeStyle="#ffcc89"; arc(c,base,-.92,.65);
+      c.strokeStyle="#8bbfed77"; arc(c,1,-.92,.65);
+    }
+    if ($("rings").checked) {
+      c.lineWidth=1;
+      if (markers.photosphere) {
+        c.strokeStyle="#bdfcff"; arc(c,surface);
+        annotate(c,surface,-2.36,62,"Photosphere · τ = ⅔ · "+format(markers.photosphere/inner)+" Rᵢₙ","#c5f7ff");
+      }
+      if (markers.sonic) {
+        const sonic=radial(markers.sonic);
+        c.strokeStyle="#ffcb82"; c.setLineDash([4,5]); arc(c,sonic); c.setLineDash([]);
+        annotate(c,sonic,2.38,541,"Sonic point ≈ "+format(markers.sonic/inner)+" Rᵢₙ","#ffcb82");
+      }
+      if ($("cut").checked) annotate(c,base,-.46,62,"Inner boundary","#ffcd99");
+      annotate(c,1,.6,541,"Outer radius · "+format(outer/inner)+" Rᵢₙ","#aac3e7");
+    }
+    c.strokeStyle="#ffffffa6"; c.lineWidth=1; c.setLineDash([2,4]); arc(c,grid[selected]); c.setLineDash([]);
+    c.fillStyle="#fff"; c.beginPath(); c.arc(cx+size*grid[selected],cy,4,0,Math.PI*2); c.fill();
+  }
+  const maxSpeed = Math.max(1,...(f.velocity || []).map(Math.abs));
+  let plots;
+  function drawPlots() {
+    plots = keys.slice(0,3);
+    if (layer.value !== "portrait" && !plots.includes(layer.value)) plots[2] = layer.value;
+    const positions = grid.map(x => 300*(x-base)/(1-base));
+    $("plots").replaceChildren();
+    for (const k of plots) {
+      const row = document.createElement("section"), ink = specs[k][2];
+      const points = positions.map((x,i) => x+","+(52-48*normalized[k][i])).join(" ");
+      row.style.color=ink;
+      row.innerHTML = `<output id="value-${k}"></output>${label(k)}
+        <svg viewBox="0 0 300 76" preserveAspectRatio="none" aria-label="${label(k)}">
+          <path d="M0 4H300 M0 28H300 M0 52H300" stroke="#29384e"/>
+          <polygon points="0,52 ${points} 300,52" fill="${ink}" opacity=".09"/>
+          <polyline points="${points}" stroke="${ink}" stroke-width="2" fill="none"/>
+          <g id="pointer-${k}"><path d="M0 0V54" stroke="#fff9"/><circle r="3.5" fill="${ink}"/></g>
+          <g fill="#a3b5ce" font-size="11"><text y="69">1</text>
+          <text x="150" y="69" text-anchor="middle">${format(midRadius()/inner)}</text>
+          <text x="300" y="69" text-anchor="end">${format(outer/inner)}</text></g>
+        </svg>`;
+      const svg = row.querySelector("svg");
+      svg.onpointermove = svg.onpointerdown = e => {
+        const rect = svg.getBoundingClientRect();
+        select(nearest(mix(base,1,(e.clientX-rect.left)/rect.width)));
+      };
+      $("plots").append(row);
+    }
+  }
+  function midRadius() {
+    if (scale.value === "linear") return (inner+outer)/2;
+    if (scale.value === "log") return Math.sqrt(inner*outer);
+    return inner*(1+Math.expm1(.5*Math.log1p(1000*(outer/inner-1)))/1000);
+  }
+  function select(index) {
+    selected=index;
+    $("shell").value=index;
+    $("depth").textContent="Depth "+f.depth[index]+" / "+r.length;
+    $("radius").innerHTML=format(r[index]/inner)+" Rᵢₙ <small> · "+format(r[index]*1e10)+" cm</small>";
+    $("details").replaceChildren();
+    for (const k of keys) {
+      const value = format(f[k][index])+" "+specs[k][1];
+      if (plots.includes(k)) {
+        $("value-"+k).textContent=value;
+        const pointer=$("pointer-"+k);
+        pointer.setAttribute("transform","translate("+300*(grid[index]-base)/(1-base)+" 0)");
+        pointer.querySelector("circle").setAttribute("cy",52-48*normalized[k][index]);
+      } else {
+        const row=document.createElement("div");
+        row.innerHTML="<span>"+value+"</span>"+specs[k][0];
+        $("details").append(row);
+      }
+    }
+    paint();
+  }
+  function paint(time) {
+    cancelAnimationFrame(animation);
+    ctx.drawImage(background,0,0);
+    ctx.save(); ctx.scale(2,2);
+    overlay(ctx,time && previous ? Math.min(.05,(time-previous)/1000) : 0);
+    ctx.restore();
+    if (time) previous=time;
+    if (wind?.checked) animation=requestAnimationFrame(paint);
+  }
+  function refresh() {
+    grid=r.map(radial);
+    base=grid[0];
+    surface=markers.photosphere ? radial(markers.photosphere) : base;
+    background=render(2);
+    const k=layer.value;
+    if (k==="portrait") {
+      $("legend").textContent="Illustrative colours   ·   "+scale.selectedOptions[0].text+" radius";
+    } else {
+      const stops=palette.map(c=>"rgb("+c.join(",")+")").join(",");
+      $("legend").innerHTML=label(k)+" "+specs[k][1]+" &nbsp; "+format(Math.min(...f[k]))+
+        '<i style="background:linear-gradient(to right,'+stops+')"></i>'+format(Math.max(...f[k]));
+    }
+    drawPlots();
+    select(selected ?? nearest(surface));
+  }
+  star.onpointermove = star.onpointerdown = e => {
+    const box=star.getBoundingClientRect();
+    const d=Math.hypot((e.clientX-box.left)*700/box.width-cx,(e.clientY-box.top)*600/box.height-cy)/size;
+    if (d<=1.02) select(nearest(d));
+  };
+  $("shell").oninput=e=>select(Number(e.target.value));
+  for (const control of [scale,layer,$("cut")]) control.onchange=refresh;
+  $("grid").onchange=$("rings").onchange=()=>paint();
+  if (wind) {
+    wind.checked=!matchMedia("(prefers-reduced-motion: reduce)").matches && f.velocity.some(v=>v);
+    wind.onchange=()=>paint();
+  }
+  $("export").onclick=()=>{
+    const canvas=render(4), pen=canvas.getContext("2d");
+    overlay(pen,0);
+    pen.fillStyle="#d0e4ff"; pen.textAlign="center"; pen.font="14px system-ui";
+    if (layer.value !== "portrait") {
+      const k=layer.value, bar=pen.createLinearGradient(285,0,415,0);
+      palette.forEach((rgb,i)=>bar.addColorStop(i/(palette.length-1),"rgb("+rgb.join(",")+")"));
+      pen.fillStyle=bar;
+      pen.fillRect(285,18,130,7);
+      pen.fillStyle="#d0e4ff";
+      pen.textAlign="right"; pen.fillText(format(Math.min(...f[k])),275,26);
+      pen.textAlign="left"; pen.fillText(format(Math.max(...f[k]))+" "+specs[k][1],425,26);
+      pen.textAlign="center";
+    }
+    pen.fillText(document.title+"   ·   "+layer.selectedOptions[0].text+"   ·   "+
+      scale.selectedOptions[0].text+" radius   ·   "+format(r[selected]/inner)+" Rᵢₙ",350,582,664);
+    canvas.toBlob(blob=>{
+      const a=document.createElement("a");
+      a.href=URL.createObjectURL(blob); a.download="atmosphere.png"; a.click();
+      setTimeout(()=>URL.revokeObjectURL(a.href),10000);
+    });
+  };
+  refresh();
+  window.addEventListener("resize",()=>paint());
+})();
