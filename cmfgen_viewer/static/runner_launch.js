@@ -8,6 +8,9 @@
   const iterations = document.getElementById("run-iterations");
   const update = () => {
     const selection = (custom.value.trim() || stages.value).split(",").map(stage => stage.trim()).join(",");
+    const flux = selection.split(",").includes("flux");
+    document.getElementById("run-flux-options").hidden = !flux;
+    document.getElementById("run-flux-diagnostics").disabled = !flux;
     automatic.disabled = !["main", "main,flux"].includes(selection);
     if (automatic.disabled) automatic.checked = false;
     limits.hidden = !automatic.checked;

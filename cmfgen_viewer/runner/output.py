@@ -266,6 +266,8 @@ class TerminalOutput:
             stages = plan["stages"]
             self.line("INFO", f"CMFGEN multi-stage run — {plan['model']}")
             self.line("INFO", "Sequence: " + " → ".join(stages))
+            if plan.get("stage_options", {}).get("flux_diagnostics") and stages[0] != "flux":
+                self.line("INFO", "Save obs_fin_10 atmosphere diagnostics during the flux stage")
             self.warnings(plan.get("warnings", []))
             self.line("INFO", f"Stages run one after another; each later stage is preflighted after "
                               f"the stage before it finishes. Preflight of stage 1/{len(stages)} ({stages[0]}):")
@@ -377,6 +379,8 @@ class TerminalOutput:
                 self.line("INFO", f"Fresh LTE initial populations: DC_METH=LTE, T_EXC={plan['initialization']['t_exc']} (10^4 K); VADAT restored afterward")
         passes = plan.get("passes", [])
         if passes:
+            if any(step.get("diagnostics") for step in passes):
+                self.line("INFO", "Save obs_fin_10 atmosphere diagnostics in obs/")
             self.line("INFO", "Passes: " + " → ".join(step["id"] for step in passes))
         self.warnings(plan.get("warnings", []))
         self.details("ERROR", plan.get("errors", []))

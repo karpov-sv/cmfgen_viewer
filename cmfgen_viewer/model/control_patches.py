@@ -57,7 +57,7 @@ class TemporaryControl:
             raise RunnerError(f'Refusing unsafe temporary control: {self.path}')
         return self.path.read_bytes() if self.path.exists() else None
 
-    def apply(self, values, *, seed=None):
+    def apply(self, values, *, seed=None, key_spellings=None):
         current = self._read()
         rows = control_occurrences((current or b'').decode('utf-8'))
         expected = control_occurrences((self.effective or b'').decode('utf-8'))
@@ -72,7 +72,8 @@ class TemporaryControl:
                               ', '.join(f'[{key}]' for key in sorted(conflicts)) +
                               '; preserving external edits')
         self.external_edits |= current != self.effective
-        rendered = patch_control_text((current if current is not None else seed or b'').decode('utf-8'), values).encode('utf-8')
+        text = (current if current is not None else seed or b'').decode('utf-8')
+        rendered = patch_control_text(text, values, key_spellings=key_spellings).encode('utf-8')
         self.writer(self.path, rendered, self.info.st_mode if self.info else 0o644)
         self.effective = rendered
         self.owned.update(values)

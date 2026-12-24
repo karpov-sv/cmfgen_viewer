@@ -46,7 +46,7 @@ def test_bulk_loader_does_not_accept_partial_numeric_lines(tmp_path):
         "Luminosity\n123456\n",
         encoding="utf-8",
     )
-    vectors, count = spectrum_io._read_obs_vectors(path)
+    vectors, count = spectrum_io.read_obs_vectors(path)
     np.testing.assert_array_equal(vectors["continuum_frequencies"], [1, .5, .1])
     np.testing.assert_array_equal(vectors["observed_intensity_janskys"], [10, 8, 6])
     assert count == 3

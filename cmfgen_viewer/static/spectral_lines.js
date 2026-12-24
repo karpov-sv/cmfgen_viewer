@@ -399,6 +399,7 @@
           return;
         }
         zoomToRange([Math.max(center - width / 2, 1), center + width / 2]);
+        if (target.dispatchEvent) target.dispatchEvent(new CustomEvent("spectral-line", {detail: line.vacuum}));
       }
     });
 

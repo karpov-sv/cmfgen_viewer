@@ -1,4 +1,5 @@
 {% from "_runner_ui.html" import stage_sequence with context %}
+    {% if options.flux_diagnostics %}<p class="small">Run obs_fin_10 last and replace the native radial contributions and disk intensities in obs/.</p>{% endif %}
     <h2 class="h6">{{ ("Automatic main convergence → spectra" if "flux" in options.stages else "Automatic main convergence") if options.automatic else stage_sequence(options.stages) }}</h2>
     {% set first = plan.initial_plan|default(plan) %}
     {% if first.native_patch_revision %}<p class="small">CMFGEN patch revision: <code>{{ first.native_patch_revision }}</code></p>{% endif %}

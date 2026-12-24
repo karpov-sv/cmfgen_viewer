@@ -35,6 +35,10 @@
       <a class="small" href="{{ url_for('viewer.model_runner_launch', source_path=source_path, automatic=1) }}">Auto settings and limits</a>
     </div>
     {% endif %}
+    {% if stage in ['main', 'flux'] %}
+    <label class="small"><input type="checkbox" class="form-check-input me-1" name="flux_diagnostics" value="1">
+      Save atmosphere diagnostics {% if stage == 'main' %}with spectra {% endif %}(obs_fin_10, ~1 GB extra RAM and disk)</label>
+    {% endif %}
   </form>
   <div data-inline-error class="alert alert-danger py-2 mt-2 mb-0 d-none" role="alert"></div>
   <div data-inline-job class="mt-2 d-none" aria-live="polite">

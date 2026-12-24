@@ -18,6 +18,7 @@
     {% if profiles.fields.velocity %}<label><input id="wind" type="checkbox"> Wind</label>{% endif %}
     <button id="export" type="button"><i class="fa fa-download" aria-hidden="true"></i> Save PNG</button>
   </header>
+  {% if diagnostics %}{% include '_flux_diagnostics.html' %}{% endif %}
   <div class="atmos-body">
     <div class="portrait">
       <canvas id="star" width="1400" height="1200" aria-label="Radial cutaway. Use the shell slider for keyboard navigation."></canvas>

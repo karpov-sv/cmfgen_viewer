@@ -1,6 +1,7 @@
 """Standalone execution, per-pass evidence, and conservative validation."""
 
 import argparse
+from contextlib import nullcontext
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 import json
@@ -32,6 +33,8 @@ from ..core.errors import RunnerError
 from ..core.file_io import publish_product, read_tail, write_control_file, write_json_report
 from ..core.file_snapshot import snapshot
 from .recipe import build_run_plan
+from .flux_diagnostics import diagnostic_outputs
+from ..spectra.flux_diagnostics import validate_diagnostics
 from ..model.validation import validate_rosseland_table, validate_rvsig_structure, validate_rvtj_core
 from ..model.checkpoint_state import RESTART_FILES, inspect_restart, observe_startup
 from ..model.convergence import structural_steps_since
@@ -192,6 +195,7 @@ def build_requested_stage_plan(
     cleanup_files: list[str] | None,
     full: bool = False,
     no_core_dumps: bool = False,
+    flux_diagnostics: bool = False,
     template_root: Path | None = None,
     lte_initialization: bool = False,
     t_exc: float = 1.0,
@@ -214,6 +218,7 @@ def build_requested_stage_plan(
             timeout=timeout,
             memory_mib=memory_mib,
             no_core_dumps=no_core_dumps,
+            flux_diagnostics=flux_diagnostics and stage == "flux",
             iterations=iterations if stage == "main" else None,
             fresh_start=fresh_start if stage in {"main", "test"} else False,
             lte_initialization=lte_initialization if stage in {"main", "test"} else False,
@@ -237,6 +242,7 @@ def build_sequence_plan(
     fresh_start: bool,
     cleanup_files: list[str] | None,
     no_core_dumps: bool = False,
+    flux_diagnostics: bool = False,
     template_root: Path | None = None,
     lte_initialization: bool = False,
     t_exc: float = 1.0,
@@ -261,6 +267,7 @@ def build_sequence_plan(
         timeout=timeout,
         memory_mib=memory_mib,
         no_core_dumps=no_core_dumps,
+        flux_diagnostics=flux_diagnostics,
         iterations=iterations,
         fresh_start=stages[0] == fresh_start_stage,
         lte_initialization=lte_initialization, t_exc=t_exc,
@@ -292,6 +299,7 @@ def build_sequence_plan(
             "timeout": timeout,
             "memory_mib": memory_mib,
             "no_core_dumps": no_core_dumps,
+            "flux_diagnostics": flux_diagnostics,
             "iterations": iterations,
             "fresh_start": fresh_start,
             "fresh_start_stage": fresh_start_stage,
@@ -333,6 +341,7 @@ def _sequence_stage_plan(
         timeout=timeout,
         memory_mib=int(options["memory_mib"]) if options.get("memory_mib") is not None else None,
         no_core_dumps=options.get("no_core_dumps", False),
+        flux_diagnostics=options.get("flux_diagnostics", False),
         iterations=options.get("iterations"),
         fresh_start=stage == options.get("fresh_start_stage"),
         lte_initialization=options.get("lte_initialization", False),
@@ -727,7 +736,8 @@ def _write_pass_control(run, step, step_number, pass_dir):
         if plan.get('restart_history_probe'):
             values.update({'FINAL_OUTPUT_ONLY': 'T', 'DO_LAM_IT': 'F',
                            'DO_LAM_AUTO': 'F', 'DO_T_AUTO': 'F', 'DO_GT_AUTO': 'F'})
-        rendered = control.apply(values, seed=flux_template).decode()
+        spellings = {"WR_DFR": "WR_dFR"} if "WR_DFR" in step["overrides"] else None
+        rendered = control.apply(values, seed=flux_template, key_spellings=spellings).decode()
         if plan.get('global_ng_probe'):
             copy_readable(cwd/control_name, journal/'effective'/control_name)
         with open_readable(pass_dir / control_name, "w") as handle:
@@ -875,6 +885,16 @@ def _run_pass(run, step_number, step):
         return False
     _run_native_process(run, step, pass_dir, record)
     problems, findings = _assess_pass(run, pass_dir, record, before, logs)
+    if step.get("diagnostics") and record["status"] == "succeeded":
+        try:
+            rvtj = run.model / "RVTJ"
+            original = next(item for item in plan["inputs"] if Path(item["path"]).name == "RVTJ")
+            if snapshot(Path(original["path"])) != original:
+                raise ValueError("RVTJ changed during synthesis")
+            record["diagnostics"] = validate_diagnostics(cwd, cwd / "OBSFRAME", rvtj)
+        except (OSError, ValueError) as exc:
+            problems.append(f"Invalid flux diagnostics: {exc}")
+            record["status"] = "invalid_output"
     for name in native_names:
         path = cwd / name
         if path.is_file() and not path.is_symlink():
@@ -1003,8 +1023,12 @@ def run_plan(plan: dict, emit=None, *, diagnose_main=True, stop_requested=None) 
                     total=len(plan["passes"]),
                 )
             for step_number, step in enumerate(plan["passes"], 1):
-                if not _run_pass(run, step_number, step):
-                    break
+                outputs = diagnostic_outputs(cwd) if step.get("diagnostics") else nullcontext()
+                with outputs as commit:
+                    if not _run_pass(run, step_number, step):
+                        break
+                    if commit:
+                        commit()
             else:
                 result["status"] = "tested" if stage == "test" else "stopped" if result.get("stop_after_iteration") else "succeeded"
         except KeyboardInterrupt:
@@ -1422,6 +1446,7 @@ def main(argv=None):
     )
     parser.add_argument("--no-core-dumps", action="store_true", help="Disable core dumps in native children (default: inherit host policy)")
     parser.add_argument("--iterations", type=int)
+    parser.add_argument("--flux-diagnostics", action="store_true", help="Save shell contributions and ray intensities for obs_fin_10")
     parser.add_argument("--auto", action="store_true", help="Bounded automatic main convergence, optionally followed by --stage flux; numerical changes are journaled")
     parser.add_argument("--auto-max-attempts", type=int, default=None, help="Maximum automatic native launches including verification (default: 100)")
     parser.add_argument("--auto-max-iterations", type=int, default=None, help="Total automatic iteration budget including verification (default: 500)")
@@ -1460,6 +1485,8 @@ def main(argv=None):
             raise RunnerError("--full requires standalone --stage cleanup; full cleanup removes sequence journals")
         if args.full and args.cleanup_file:
             raise RunnerError("--full cannot be combined with --cleanup-file")
+        if args.flux_diagnostics and "flux" not in stages:
+            raise RunnerError("--flux-diagnostics requires --stage flux")
         if args.auto and args.stage not in (["main"], ["main", "flux"]):
             raise RunnerError("--auto requires --stage main, optionally followed by --stage flux")
         if not args.auto and (args.auto_max_attempts is not None or args.auto_max_iterations is not None):
@@ -1536,6 +1563,7 @@ def main(argv=None):
                 timeout=args.timeout,
                 memory_mib=args.memory_mib,
                 no_core_dumps=args.no_core_dumps,
+                flux_diagnostics=args.flux_diagnostics,
                 iterations=args.iterations,
                 fresh_start=args.fresh_start,
                 lte_initialization=args.lte_initialization,
@@ -1553,6 +1581,7 @@ def main(argv=None):
                 timeout=args.timeout,
                 memory_mib=args.memory_mib,
                 no_core_dumps=args.no_core_dumps,
+                flux_diagnostics=args.flux_diagnostics,
                 iterations=args.iterations,
                 fresh_start=args.fresh_start,
                 lte_initialization=args.lte_initialization,

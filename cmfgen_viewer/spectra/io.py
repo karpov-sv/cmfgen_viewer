@@ -98,7 +98,7 @@ def _normalize_wavelength_bounds(
     return min_value, max_value
 
 
-def _read_obs_vectors(path: Path) -> tuple[dict[str, Any], int | None]:
+def read_obs_vectors(path: Path) -> tuple[dict[str, Any], int | None]:
     """Validate whole numeric lines before bulk conversion (never parse prefixes).
 
     The legacy parser handles missing-E Fortran notation and punctuation. An
@@ -159,7 +159,7 @@ def _load_obs_spectrum_cached(
 ) -> dict[str, object]:
     del mtime_ns, size
     path = Path(path_str)
-    vectors, expected_count = _read_obs_vectors(path)
+    vectors, expected_count = read_obs_vectors(path)
     freq = vectors["continuum_frequencies"]
     intensity = vectors["observed_intensity_janskys"]
     size = min(len(freq), len(intensity))

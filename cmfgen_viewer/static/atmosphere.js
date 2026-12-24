@@ -21,6 +21,9 @@
   const label = k => specs[k][0] + (specs[k][3] ? " (log)" : "");
   for (const k of keys) {
     layer.add(new Option(label(k), k));
+    normalize(k);
+  }
+  function normalize(k) {
     const values = specs[k][3] ? f[k].map(Math.log) : f[k];
     const lo = Math.min(...values), hi = Math.max(...values);
     normalized[k] = values.map(x => hi === lo ? .5 : (x-lo)/(hi-lo));
@@ -297,5 +300,41 @@
     });
   };
   refresh();
+  if ($("flux-map")) {
+    const button=$("flux-show");
+    let activate=new URLSearchParams(location.search).has("wavelength");
+    button.disabled=true;
+    button.onclick=()=>{
+      layer.value="contribution";
+      refresh();
+    };
+    $("flux-wave").addEventListener("change",()=>{ activate=true; });
+    $("flux-map").addEventListener("sample",event=>{
+      const data=event.detail;
+      button.disabled=!data;
+      if (!data) {
+        if (layer.value==="contribution") layer.value="portrait";
+        if (f.contribution) {
+          keys.splice(keys.indexOf("contribution"),1);
+          layer.querySelector('[value="contribution"]').remove();
+          delete f.contribution;
+        }
+      } else {
+        if (!f.contribution) {
+          keys.push("contribution");
+          layer.add(new Option("Shell flux","contribution"));
+        }
+        specs.contribution=["Shell flux","%","#62d6e8"];
+        f.contribution=data.percent;
+        normalize("contribution");
+        layer.querySelector('[value="contribution"]').textContent="Flux at "+data.wavelength.toFixed(2)+" Å";
+        if (activate) layer.value="contribution";
+        if (layer.value==="contribution") selected=nearest(radial(inner*data.half));
+      }
+      activate=false;
+      refresh();
+    });
+    window.bindFluxDiagnostics();
+  }
   window.addEventListener("resize",()=>paint());
 })();

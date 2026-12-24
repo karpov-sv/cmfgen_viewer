@@ -285,6 +285,7 @@
       {% include "_spectrum_view_controls.html" %}
       {% include "_spectrum_transform_controls.html" %}
       {% include "_spectrum_plot_canvas.html" %}
+    {% if diagnostics %}{% include '_flux_diagnostics.html' %}{% endif %}
     {% include "_spectrum_scripts.html" %}
     {% include "_spectrum_plot_config.html" %}
 <script src="{{ url_for('static', filename='spectrum_view.js') }}"></script>

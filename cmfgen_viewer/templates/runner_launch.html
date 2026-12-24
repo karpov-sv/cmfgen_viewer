@@ -1,6 +1,5 @@
 {% extends "base.html" %}
-{% block title %}Model runner - {{ source_path }}<script src="{{ url_for('static', filename='runner_launch.js') }}"></script>
-{% endblock %}
+{% block title %}Model runner - {{ source_path }}{% endblock %}
 {% from "_runner_ui.html" import stage_sequence, status_badge with context %}
 {% block body %}
 {% include '_breadcrumb.html' %}
@@ -26,6 +25,11 @@
       </div>
       <div class="col-md-3"><label class="form-label" for="run-iterations">Main iterations</label><input class="form-control form-control-sm" type="number" min="1" id="run-iterations" name="iterations" value="{{ options.iterations or '' }}" placeholder="Use IN_ITS"><div class="form-text">Additional iterations in a finite run; iterations per batch in automatic mode.</div></div>
       <div class="col-md-2"><label class="form-label" for="run-threads">Threads</label><input class="form-control form-control-sm" type="number" min="1" id="run-threads" name="threads" value="{{ options.threads or '' }}" placeholder="Configured default"></div>
+    </div>
+    <div id="run-flux-options" class="form-check mt-3">
+      <input class="form-check-input" type="checkbox" name="flux_diagnostics" value="1" id="run-flux-diagnostics" {% if options.flux_diagnostics %}checked{% endif %}>
+      <label class="form-check-label" for="run-flux-diagnostics">Save atmosphere diagnostics for obs_fin_10</label>
+      <div class="form-text">Adds radial flux contributions and disk intensities to the 10 km/s spectrum. Allow roughly 1 GB of extra memory and disk space for a typical B-star grid.</div>
     </div>
     <div class="form-check mt-3">
       <input class="form-check-input" type="checkbox" name="automatic" value="1" id="run-automatic" {% if options.automatic %}checked{% endif %}>
@@ -75,6 +79,7 @@
   <div class="card-footer"><button class="btn btn-sm btn-outline-primary" name="action" value="preview">Preview run</button></div>
 </details>
 </form>
+<script src="{{ url_for('static', filename='runner_launch.js') }}"></script>
 <details class="card workflow-stage mb-3" id="runner-review" {% if plan %}open{% endif %}>
   <summary class="card-header d-flex justify-content-between align-items-center"><strong>2. Review and launch</strong><span class="badge {{ 'bg-success' if plan and plan.ready else 'bg-danger' if plan else 'bg-secondary' }}">{{ 'Ready' if plan and plan.ready else 'Blocked' if plan else 'Awaiting preview' }}</span></summary>
   <div class="card-body">

@@ -74,6 +74,7 @@ def parse_options(form, defaults):
     if not stages or len(set(stages)) != len(stages) or any(stage not in STAGE_CHOICES for stage in stages):
         raise RunnerError("Choose supported stages without duplicates")
     options = {"stages": stages, "automatic": form.get("automatic") == "1", "fresh_start": form.get("fresh_start") == "1",
+               "flux_diagnostics": form.get("flux_diagnostics") == "1" and "flux" in stages,
                "no_core_dumps": form.get("no_core_dumps") == "1",
                "lte_initialization": form.get("lte_initialization") == "1", "t_exc": 1.0}
     for name in ("iterations", "threads", "timeout", "memory_mib", "auto_max_attempts", "auto_max_iterations"):
@@ -118,6 +119,7 @@ def runner_plan(config, model, options):
             threads=options["threads"] if options["threads"] is not None else config.get("cmfgen_runner_threads"))
     kwargs = dict(native_config=native, configuration_sources=sources, timeout=options["timeout"],
         memory_mib=options["memory_mib"], iterations=options["iterations"], fresh_start=options["fresh_start"],
+        flux_diagnostics=options.get("flux_diagnostics", False),
         no_core_dumps=options["no_core_dumps"], cleanup_files=None,
         lte_initialization=options.get("lte_initialization", False), t_exc=options.get("t_exc", 1.0),
         template_root=Path(config["template_root"]) if config.get("template_root") and "prepare-lte" in options["stages"] else None)

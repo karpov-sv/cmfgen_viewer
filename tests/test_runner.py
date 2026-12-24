@@ -808,7 +808,8 @@ Path('OBSFRAME').write_text('Continuum Frequencies (2)\\n1 2\\nObserved intensit
         return
     assert plan["ready"], plan["errors"]
     assert any(link["name"] == "OBS_ATOMIC" for link in plan["links"])
-    assert ("SOB_EW_LAM_BEG" in plan["passes"][-1]["overrides"]) == (ew_controls == "present")
+    assert [step["id"] for step in plan["passes"]] == ["flux-15", "flux-20", "continuum", "flux-10"]
+    assert ("SOB_EW_LAM_BEG" in plan["passes"][2]["overrides"]) == (ew_controls == "present")
     if ew_controls == "absent":
         assert any("Optional [SOB_EW_LAM_BEG] absent" in warning for warning in plan["warnings"])
     if stdin_mode == 'missing':
@@ -842,7 +843,7 @@ Path('OBSFRAME').write_text('Continuum Frequencies (2)\\n1 2\\nObserved intensit
     assert (obs / "obs_cont").exists() != fail_first
     assert not (Path(result["journal"]) / "flux-15/before/EDDFACTOR_INFO").exists()
     if not fail_first:
-        assert result["passes"][-1]["output"] == str(obs / "obs_cont")
+        assert result["passes"][-1]["output"] == str(obs / "obs_fin_10")
         assert not (Path(result["journal"]) / "flux-10/before/EDDFACTOR_INFO").exists()
         effective = (Path(result["journal"]) / "continuum/CMF_FLUX_PARAM").read_text()
         assert ("[SOB_EW_LAM_BEG]" in effective) == (ew_controls == "present")

@@ -118,6 +118,7 @@
       const iterations = values.get("iterations");
       const threads = values.get("threads");
       const settings = [
+        values.has("flux_diagnostics") && values.get("stage_sequence").includes("flux") ? "Save atmosphere diagnostics for obs_fin_10." : "",
         state.panel.dataset.stage === "main" ? (automatic ? `Iterations per batch: ${iterations || "5"}` : `Additional iterations: ${iterations || "IN_ITS"}`) : "",
         automatic ? "Automatic limits: 100 attempts / 500 total iterations. Eligible solver adjustments and recovery enabled; independent verification required. Selected spectra run only after verified convergence." : "",
         `Threads: ${threads || "configured default"}`,

@@ -11,6 +11,7 @@
 
   var plotData = pageConfig.plot_data_data;
   var plotLayout = pageConfig.plot_data_layout;
+  if (window.bindFluxDiagnostics) plotLayout.yaxis.automargin = true;
   var spectrumMode = pageConfig.mode;
 
   var redshiftInput = document.getElementById(pageConfig.redshift_id);
@@ -294,6 +295,7 @@
   var scheduleTransforms = viewer.scheduleTransforms;
   var updateVelocityFromRedshift = viewer.updateVelocityFromRedshift;
   viewer.ready.then(function () {
+    if (window.bindFluxDiagnostics) window.bindFluxDiagnostics(target);
     if (fitLambdaMinInput) {
       fitLambdaMinInput.addEventListener("input", syncFitRangeMarkers);
       fitLambdaMinInput.addEventListener("change", syncFitRangeMarkers);

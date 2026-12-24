@@ -1,0 +1,30 @@
+<link rel="stylesheet" href="{{ url_for('static', filename='flux_diagnostics.css') }}">
+<section class="flux-map" id="flux-map" aria-label="Spectral formation diagnostics"
+         data-revision="{{ diagnostics.revision }}"
+         data-url="{{ url_for('viewer.flux_sample', path=path) }}">
+  <div class="flux-options">
+    <strong>Flux by radius</strong>
+    <div>
+      <label for="flux-wave">Rest wavelength · vacuum Å</label>
+      <input type="number" step="any" min="{{ diagnostics.minimum }}" max="{{ diagnostics.maximum }}" id="flux-wave">
+    </div>
+    {% if selected_fin is defined %}
+      <label><input id="flux-track" type="checkbox" checked> Follow spectrum cursor</label>
+      <span class="flux-note">Click the plot to pin a wavelength.</span>
+      <a id="flux-link" href="{{ url_for('viewer.atmosphere', path=path) }}">View on cutaway →</a>
+    {% else %}
+      <button id="flux-show" type="button">Show contribution layer</button>
+      <a id="flux-link" href="{{ url_for('viewer.spectrum', path=path, fin=diagnostics.spectrum) }}">Explore spectrum →</a>
+    {% endif %}
+  </div>
+  <div class="flux-distribution">
+    <div id="flux-reading" role="status"></div>
+    <canvas id="flux-chart" width="920" height="186" aria-label="Percentage of flux per native shell versus expanded radius"></canvas>
+    <div class="flux-note">Total unbroadened flux per shell · expanded radius · {{ diagnostics.spectrum }}</div>
+  </div>
+  <div class="flux-disk">
+    <canvas id="flux-disk" width="270" height="270" aria-label="Projected disk, relative intensity"></canvas>
+    <div class="flux-note" id="flux-size"></div>
+  </div>
+</section>
+<script src="{{ url_for('static', filename='flux_diagnostics.js') }}"></script>

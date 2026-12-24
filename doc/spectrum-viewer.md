@@ -8,6 +8,18 @@ On a model's final spectrum page, choose an available `obs_fin` spectrum and a s
 
 Use the wavelength and flux scale selectors to switch between linear and logarithmic axes. Logarithmic axes require positive values. Drag to zoom, use **Zoom to** for a preset or reference line, and double-click the plot to reset the view. Use the plot legend to show or hide curves.
 
+## Flux by radius
+
+For a model computed with [flux diagnostics](/documentation/command-line-runner#optional-flux-diagnostics), open **Final Spectrum** and select `obs_fin_10`.
+
+Manual runs and `batobs.sh` can leave `dFR_DATA`, `IP_DATA` and their `_INFO` files in `obs/`. Keep both matrices from the same synthesis pass and save its spectrum as `obs_fin` or `obs_fin_*`. The viewer checks the RVTJ radii, observer frequencies and summed shell flux against the saved spectra, trying `obs_fin_10` first. Only the matching spectrum gets the panel. No runner metadata is required. The spectrum page also needs the usual `obs_cont` file.
+
+Move across the plot to follow the cursor. Click to pin a sample, choose a line from **Zoom to**, or enter a rest-frame vacuum wavelength in Å. Check **Follow spectrum cursor** to resume tracking. **View on cutaway** opens the same wavelength in **Atmosphere**, where the contribution layer is also available directly.
+
+The panel uses the nearest native frequency after accounting for display redshift and air wavelengths. It shows the original total flux density in Jy at 1 kpc, before display broadening, extinction, distance scaling or continuum normalization. Each bar gives a radial shell's share of that flux on an expanded radius axis. The amber mark estimates the half-flux radius from the cumulative contributions. These values include continuum and line blends. They cannot isolate the contribution of an individual transition.
+
+The disk interpolates the emergent intensity samples versus impact parameter from `IP_DATA`. Brightness uses the square root of intensity relative to the brightest ray at this wavelength. The displayed half-width adapts to include the bright part of the wind. Read its scale in inner radii when comparing wavelengths.
+
 ## Compare models on the Models page
 
 Use the checkbox beside each model name on **Models** (or a bulk summary page)

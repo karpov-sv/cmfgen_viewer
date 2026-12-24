@@ -150,7 +150,9 @@ def resolve_atomic_links(model: Path, stage: str, atomic: Path):
 def build_run_plan(model: Path, *, stage: str, cmfgen_root: Path, atomic_root: Path,
                    threads=None, timeout=None, memory_mib=None, iterations=None, fresh_start=False,
                    no_core_dumps=False, lte_initialization=False, t_exc=1.0, pop_initialization=False,
-                   opacity_lte_seed=False, lte_structure_seed=False) -> dict:
+                   opacity_lte_seed=False, lte_structure_seed=False, flux_diagnostics=False) -> dict:
+    if flux_diagnostics and stage != "flux":
+        raise RunnerError("Flux diagnostics require the flux stage")
     if stage not in PROGRAMS:
         raise RunnerError("Supported stages: test, main, lte, hydro, flux")
     if (threads is not None and threads < 1) or (memory_mib is not None and memory_mib < 128):
@@ -406,11 +408,27 @@ def build_run_plan(model: Path, *, stage: str, cmfgen_root: Path, atomic_root: P
                 errors.append(f"Unclassified symlink in execution workspace: {path}; inspect before running")
     passes = []
     if stage == "flux":
-        for velocity in (15, 10, 20):
-            passes.append({"id": f"flux-{velocity}", "overrides": {"VTURB_FIX": f"{velocity}.0D0", "VTURB_MIN": f"{velocity}.0D0", "VTURB_MAX": "250.0D0"}, "output": f"obs_fin_{velocity}"})
+        def spectrum_pass(velocity):
+            value = f"{velocity}.0D0"
+            return {"id": f"flux-{velocity}", "output": f"obs_fin_{velocity}",
+                    "overrides": {"VTURB_FIX": value, "VTURB_MIN": value, "VTURB_MAX": "250.0D0"}}
+
         continuum = {"NUM_ES": "1", "DO_SOB_LINES": "F", "GLOBAL_LINE": "SOB"}
         template_path = cwd / "CMF_FLUX_PARAM_INIT"
         template_controls = control_occurrences(template_path.read_text()) if template_path.is_file() else {}
+        if flux_diagnostics:
+            from .flux_diagnostics import check_targets
+            try:
+                check_targets(cwd)
+            except RunnerError as exc:
+                errors.append(str(exc))
+            # The 10 km/s pass has the finest sampling in the ostar-v1 recipe.
+            methods = template_controls.get("INT_METH", [])
+            if len(methods) != 1 or methods[0]["value"].upper() != "ETAZ":
+                errors.append("Flux diagnostics require ETAZ [INT_METH] in CMF_FLUX_PARAM_INIT")
+            for key in ("WR_DFR", "WR_IP"):
+                if len(template_controls.get(key, [])) > 1:
+                    errors.append(f"Duplicate [{key}] in CMF_FLUX_PARAM_INIT")
         # The reviewed sed recipe only replaces existing rows. These EW
         # bounds are optional in rd_cmf_flux_controls.f (with these defaults),
         # and this pass disables Sobolev EWs. Do not require or insert them
@@ -420,7 +438,15 @@ def build_run_plan(model: Path, *, stage: str, cmfgen_root: Path, atomic_root: P
                 continuum[key] = value
             else:
                 warnings.append(f"Optional [{key}] absent; leaving native default (continuum disables Sobolev EWs)")
-        passes.append({"id": "continuum", "overrides": continuum, "output": "obs_cont"})
+        # Always finish on the finest grid so native files in obs/ match obs_fin_10.
+        passes = [spectrum_pass(15), spectrum_pass(20),
+                  {"id": "continuum", "overrides": continuum, "output": "obs_cont"},
+                  spectrum_pass(10)]
+        if flux_diagnostics:
+            for step in passes:
+                step["diagnostics"] = step["id"] == "flux-10"
+                flag = "T" if step["diagnostics"] else "F"
+                step["overrides"].update(WR_DFR=flag, WR_IP=flag)
     elif stage == "hydro":
         prefix = "RVTJ\n" if old_model else ""
         stdin = prefix + "/null\ne\n" + (f"{hydro_nd}\n" if hydro_nd is not None else "\n") + "\n"
@@ -435,7 +461,11 @@ def build_run_plan(model: Path, *, stage: str, cmfgen_root: Path, atomic_root: P
         filename = "CMF_FLUX_PARAM_INIT" if stage == "flux" else "IN_ITS"
         if step["overrides"] and (cwd / filename).is_file():
             try:
-                override_controls((cwd / filename).read_text(), step["overrides"])
+                values = step["overrides"]
+                if stage == "flux" and flux_diagnostics:
+                    # Optional output switches can be inserted by TemporaryControl.
+                    values = {k: v for k, v in values.items() if k not in {"WR_DFR", "WR_IP"}}
+                override_controls((cwd / filename).read_text(), values)
             except RunnerError as exc:
                 errors.append(str(exc))
     for filename in ("IN_ITS", "CMF_FLUX_PARAM"):

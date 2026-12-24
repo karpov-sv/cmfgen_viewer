@@ -14,6 +14,7 @@ from ..spectra.upload_store import is_valid_upload_token, list_upload_manifests,
 from ..spectra.upload_loading import load_observed_overlays, load_upload, upload_source_path
 from ..formats.tokens import format_number
 from ..spectra.fitting import fit_model_to_observed
+from ..spectra import flux_diagnostics
 from ..spectra.io import discover_final_spectrum_files, load_obs_spectrum
 from ..spectra.line_catalog import line_catalog
 from ..spectra.options import (
@@ -552,9 +553,11 @@ def spectrum(path: str):
         "quick_links": collect_quick_links(basepath, model_root),
         "spectrum_view": spectrum_link_context(basepath, model_root),
     }
+    diagnostics = flux_diagnostics.available(model_dir)
     return render_template(
         "spectrum_view.html",
         model_name=model_dir.name,
+        diagnostics=diagnostics if diagnostics and diagnostics["spectrum"] == selected_fin else None,
         selected_fin=selected_fin,
         fin_options=fin_options,
         mode=view_mode,

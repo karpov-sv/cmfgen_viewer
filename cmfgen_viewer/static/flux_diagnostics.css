@@ -1,0 +1,28 @@
+.flux-map {
+  display:grid; grid-template-columns: minmax(185px, .7fr) minmax(280px, 2fr) 155px;
+  align-items:center; gap:20px; background:#0b1425; color:#e4edfc;
+  padding:15px 20px; border:1px solid #293750; font:13px/1.5 system-ui,sans-serif;
+}
+.spectrum-panel .flux-map {margin-top:12px; border-radius:12px}
+.flux-options {display:grid; justify-items:start; gap:7px}
+.flux-options strong {font-size:16px}
+.flux-map .flux-options label,.flux-note {color:#b4c6df; font-size:12px}
+.flux-options a {color:#85dbff}
+.flux-options input[type=number],.flux-options button {
+  background:#16233a; color:#fff; border:1px solid #4b6486; padding:5px 8px; border-radius:6px;
+}
+.flux-options input[type=number] {display:block; width:160px; margin-top:3px}
+.flux-disk,.flux-distribution {text-align:center; font-variant-numeric:tabular-nums}
+#flux-disk {width:132px}
+#flux-chart {width:100%; height:100px; display:block}
+#flux-reading {min-height:20px; color:#91e2ff}
+@media(max-width:850px) {
+  .flux-map {grid-template-columns:1fr 130px; gap:10px; padding:12px}
+  .flux-distribution {grid-column:span 2; grid-row:2}
+  #flux-disk {width:110px}
+}
+@media(max-width:390px) {
+  .flux-map {grid-template-columns:1fr 92px}
+  #flux-disk {width:90px}
+}
+.flux-cursor {position:absolute; width:1px; border-left:1px dashed #e68423; pointer-events:none; z-index:2}
