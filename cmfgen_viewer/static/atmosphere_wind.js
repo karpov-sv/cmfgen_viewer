@@ -61,5 +61,10 @@ window.AtmosphereWind=(()=>{
       ctx.restore();
     };
   }
-  return {stream,rate,speed,visibility};
+  function initialize(control,models) {
+    control.disabled=!models.every(m=>m.fields.velocity) ||
+      !models.some(m=>m.mdot!==0 && m.fields.velocity.some(v=>v>0));
+    control.checked=!control.disabled && !matchMedia("(prefers-reduced-motion: reduce)").matches;
+  }
+  return {stream,rate,speed,visibility,initialize};
 })();

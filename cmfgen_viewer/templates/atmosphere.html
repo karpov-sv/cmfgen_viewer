@@ -1,7 +1,8 @@
 {% extends 'base.html' %}
 {% block title %}Atmosphere · {{ model }}{% endblock %}
 {% block body %}
-{% from "_wind_values.html" import wind_values %}
+{% import "_portrait.html" as portrait %}
+<link rel="stylesheet" href="{{ url_for('static',filename='portrait.css') }}">
 {% include '_breadcrumb.html' %}
 {% include '_model_toolbar.html' %}
 <a class="btn btn-sm btn-outline-primary mb-3" href="{{ url_for('viewer.compare_atmospheres', model=path) }}">Compare atmospheres</a>
@@ -21,12 +22,14 @@
     <button id="export" type="button"><i class="fa fa-download" aria-hidden="true"></i> Save PNG</button>
     <button id="atmos-expand" type="button"><i class="fa fa-expand" aria-hidden="true"></i> <span>Fullscreen</span></button>
   </header>
+  {{ portrait.tools(diagnostics) }}
   <div class="atmos-body">
     {% if diagnostics %}{% include '_flux_diagnostics.html' %}{% endif %}
     <div class="portrait">
       <canvas id="star" width="1400" height="1200" aria-label="Radial cutaway. Use the shell slider for keyboard navigation."></canvas>
       <div id="legend"></div>
-      <div class="wind-values">{{ wind_values(profiles) }}{% if profiles.mdot is none %} · Fixed launch rate{% endif %}</div>
+      {{ portrait.parameters([profiles]) }}
+      {% if profiles.mdot is none %}<div class="wind-values">Missing Ṁ · Fixed launch rate</div>{% endif %}
     </div>
     <aside>
       <div class="atmos-caption">Selected shell <span id="depth"></span></div>
@@ -48,8 +51,8 @@
     {% if not profiles.ions %}<p>Ionization structure needs compatible POP files or embedded H or He populations in RVTJ.</p>{% endif %}
     {% if not diagnostics %}<p>For wavelength-dependent photospheres and line formation regions, enable flux diagnostics on the Flux stage.</p>{% endif %}
     <details><summary>How to read this view</summary>
-      <p>The cut face shows RVTJ shells. Grid draws each native depth on the cut face. Turning off Cutaway spreads the selected quantity over full rings. The interior below Rᵢₙ is illustrative. Expanded radius magnifies the inner layers using the logarithm of height above Rᵢₙ with a small offset. Linear preserves physical proportions. Profiles use the selected radial scale between the boundaries. The slider steps through the original depth points.</p>
-      <p>Portrait uses relative temperature, density when available and Rosseland depth when available. Colours, glow, texture and particle motion are illustrative. Launch rate follows Ṁ on a logarithmic scale. Local outward velocity controls motion and mass density controls how many tracers remain visible. Colour follows temperature or the active ionization layer. Other layers use the colour scale shown on the cut face. Each profile spans its own model range.</p>
+      <p>The cut face shows RVTJ shells. Grid draws each native depth on the cut face. With Cutaway off, Portrait shows the whole star and quantitative layers show full rings. The interior below Rᵢₙ is illustrative. Expanded radius magnifies the inner layers using the logarithm of height above Rᵢₙ with a small offset. Linear preserves physical proportions. Profiles use the selected radial scale between the boundaries. The slider steps through the original depth points.</p>
+      <p>Enhanced exaggerates effective temperature differences. Natural approximates blackbody colours. Shells run from cool blue to hot red. Ion boundaries show where the dominant stage changes. When available, Intensity disk uses the nearest native IP_DATA sample at the selected wavelength. Colours, glow, texture and particle motion are illustrative. Launch rate follows Ṁ on a logarithmic scale. Local outward velocity controls motion and mass density controls how many tracers remain visible. Colour follows temperature or the active ionization layer. Other layers use the colour scale shown on the cut face. Each profile spans its own model range.</p>
       {% if profiles.fields.tau %}<p>Rosseland depth comes from MEANOPAC, interpolated in log depth onto RVTJ radii. The photosphere marks τ = 2/3 when bracketed.</p>{% else %}<p>No compatible MEANOPAC depth grid. The photosphere is unavailable.</p>{% endif %}
       {% if profiles.markers.sonic %}<p>The sonic marker estimates the first outward crossing of the isothermal ideal-gas sound speed from temperature, electron and atom densities and mass density.</p>{% endif %}
     </details>
@@ -58,6 +61,7 @@
 <script type="application/json" id="atmosphere-data">{{ profiles|tojson }}</script>
 <script src="{{ url_for('static',filename='atmosphere_render.js') }}"></script>
 <script src="{{ url_for('static',filename='atmosphere_wind.js') }}"></script>
+<script src="{{ url_for('static',filename='portrait.js') }}"></script>
 <script src="{{ url_for('static', filename='atmosphere.js') }}"></script>
 {% endif %}
 {% endblock %}

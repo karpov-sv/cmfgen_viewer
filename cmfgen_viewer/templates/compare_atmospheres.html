@@ -1,7 +1,8 @@
 {% extends "base.html" %}
 {% block title %}Compare atmospheres · CMFGEN{% endblock %}
 {% block body %}
-{% from "_wind_values.html" import wind_values %}
+{% import "_portrait.html" as portrait %}
+<link rel="stylesheet" href="{{ url_for('static',filename='portrait.css') }}">
 <link rel="stylesheet" href="{{ url_for('static',filename='compare_atmospheres.css') }}">
 {% set expanded = request.args.get('expanded') == '1' %}
 <section class="pair{% if expanded %} expanded{% endif %}" id="pair">
@@ -49,14 +50,13 @@
     <label><input type="checkbox" id="shade" checked> Shade</label>
     <label><input type="checkbox" id="residual" checked> Residuals</label>
   </div>
+  {{ portrait.tools(profiles[0].revision and profiles[1].revision, true) }}
   <div class="structure">
     <article>
       <div id="stars"><canvas id="pair-star" aria-label="Synchronized atmosphere comparison"></canvas></div>
       <label id="divider-label" hidden>Split <input type="range" min="0" max="100" value="50" id="divider"></label>
       <div id="colour-key"></div>
-      <div class="wind-values">
-        {% for m in profiles[:2] %}<div class="{{ 'a' if loop.first else 'b' }}">{{ 'AB'[loop.index0] }} · {{ wind_values(m) }}</div>{% endfor %}
-      </div>
+      {{ portrait.parameters(profiles[:2]) }}
       {% if profiles[0].mdot is none or profiles[1].mdot is none %}<div class="note">Missing Ṁ. Using a fixed launch rate for both winds.</div>{% endif %}
       <div id="radii"></div>
       <div class="note" id="domain"></div>
@@ -69,6 +69,8 @@
     </aside>
   </div>
   <details class="pair-info"><summary>Reading the comparison</summary>
+    <p>With Cutaway off, Portrait shows the whole star and quantitative layers show full rings. Difference uses Temperature when entered from Portrait. Wind starts automatically when available unless you prefer reduced motion.</p>
+    <p>Enhanced exaggerates effective temperature differences. Natural approximates blackbody colours. Physical size matches the ratio of photospheric radii. Highlight ΔT tints each cut face orange where hotter than its partner and blue where cooler at the same radial coordinate. Ion boundaries mark changes of dominant stage.</p>
     <p>Move across either star or a profile to inspect the same coordinate. Solid rings mark Rosseland τ = ⅔ and dashed rings mark the sonic point when available. Colours use a shared A/B scale. Launch rate follows Ṁ on a logarithmic scale. Local outward velocity controls motion and mass density controls how many tracers remain visible. Colour follows temperature or the active ionization layer. Differences use matching radii in the portraits and the chosen coordinate in the profiles. Positive values mean B is greater. Gaps indicate missing coverage or undefined ratios.</p>
     <p>Velocity and optical depth are profile coordinates only. These choices require strictly monotonic grids. The stars then use R / Rᵢₙ. The colour scale shows the selected quantity. Logarithmic quantities interpolate in log value, other quantities linearly. Profiles of additional selected models use the same horizontal axis. Residuals always compare A and B.</p>
   </details>
@@ -109,6 +111,7 @@
   <script type="application/json" id="pair-data">{{ profiles|tojson }}</script>
   <script src="{{ url_for('static',filename='atmosphere_render.js') }}"></script>
   <script src="{{ url_for('static',filename='atmosphere_wind.js') }}"></script>
+<script src="{{ url_for('static',filename='portrait.js') }}"></script>
   <script src="{{ url_for('static',filename='comparison_math.js') }}"></script>
   <script src="{{ url_for('static',filename='compare_spectra.js') }}"></script>
   {% endif %}

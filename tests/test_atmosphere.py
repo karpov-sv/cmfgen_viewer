@@ -118,3 +118,28 @@ def test_wind_metadata_priority_and_zero_rate(model):
 @pytest.mark.skipif(not shutil.which('node'), reason='Node required for wind rendering')
 def test_wind_stream():
     subprocess.run(['node', str(Path(__file__).with_name('atmosphere_wind.cjs'))], check=True)
+
+
+def test_photospheric_parameters(model):
+    profile = atmosphere_profiles(model)
+    assert profile['teff'] is None and profile['rphot'] is None
+    summary = model / 'MOD_SUM'
+    summary.write_text('L*=10000\nTau=6.667E-01   R /Rsun=4.5    Teff(K)=28000\n')
+    profile = atmosphere_profiles(model)
+    assert profile['teff'] == 28000
+    assert profile['rphot'] == 4.5
+    assert profile['luminosity'] == 10000
+    assert profile['teff_source'] == 'MOD_SUM'
+    # Never substitute the temperature at an arbitrary optical depth.
+    summary.write_text('L*=10000\nTau=20   R /Rsun=4.5    Teff(K)=31000\n')
+    assert atmosphere_profiles(model)['teff'] is None
+    (model / 'MEANOPAC').write_text(' R I Tau(Ross)\n3 1 1D-1\n1 2 1D1\n')
+    profile = atmosphere_profiles(model)
+    assert profile['rphot'] == pytest.approx(2.17609126 / 6.957)
+    assert profile['teff'] == pytest.approx(5772 * (10000 / profile['rphot']**2)**.25)
+    assert profile['teff_source'] == 'L and Rphot'
+
+
+@pytest.mark.skipif(not shutil.which('node'), reason='Node required for portrait colours')
+def test_portrait_scales():
+    subprocess.run(['node', str(Path(__file__).with_name('portrait.cjs'))], check=True)

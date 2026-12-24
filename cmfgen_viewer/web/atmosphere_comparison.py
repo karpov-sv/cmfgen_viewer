@@ -3,7 +3,7 @@ from pathlib import Path
 import math
 import sqlite3
 
-from flask import abort, jsonify, render_template, request
+from flask import abort, jsonify, render_template, request, url_for
 
 from ..core.paths import resolve_path
 from ..formats.tokens import parse_float_token
@@ -99,6 +99,8 @@ def compare_atmospheres():
                 if len(profiles) < 2:
                     final, revision = products(model)
                     profile.update(final=final, revision=revision, continuum=(model/'obs/obs_cont').is_file())
+                    if revision:
+                        profile['sample_url'] = url_for('viewer.flux_sample', path='' if name == '.' else name)
                     metadata.append(read_model(model))
                 profiles.append(profile)
         except (OSError, ValueError):

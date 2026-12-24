@@ -18,12 +18,13 @@ window.AtmosphereRender=(()=>{
     return palette[i].map((v,j) => mix(v,palette[i+1][j],u-i));
   }
   // Rasterize once per geometry/layer change. Only the overlays animate.
-  function render({factor, shellColor, cut, portrait, surface, base, extent=1}) {
+  function render({factor, shellColor, cut, portrait, surface, base, extent=1, skin=null}) {
     const canvas = document.createElement("canvas");
     const w = canvas.width = 700*factor, h = canvas.height = 600*factor;
     const pen = canvas.getContext("2d"), image = pen.createImageData(w,h);
     const lut = Array.from({length:4097}, (_,i) => shellColor(i/4096));
     const tint = lut[Math.min(4096,Math.round(surface*4096))].hot;
+    const [sr,sg,sb]=skin || [135+106*tint,222,304];
     for (let j=0, p=0; j<h; j++) {
       const y = (j/factor-cy)/size;
       for (let i=0; i<w; i++) {
@@ -41,17 +42,23 @@ window.AtmosphereRender=(()=>{
           red=31+49*glow; green=21+19*glow; blue=47+17*glow;
         } else if (wedge && d <= extent) {
           const shade = portrait ? .98 - .34*Math.exp(-14*Math.min(angle+.92,.65-angle)) : 1;
-          red=face[0]*shade; green=face[1]*shade; blue=face[2]*shade;
+          const rim=portrait?edge*edge*83:0;
+          red=face[0]*shade+rim; green=face[1]*shade+rim; blue=face[2]*shade+rim;
         } else if (d < surface) {
           const z = Math.sqrt(1-(d/surface)**2);
           const u = x/(1+z), v = y/(1+z);
           const granules = texture(280*u,280*v)*.23 + texture(98*u,98*v)*.15 +
             texture(29*u,29*v)*.14 + texture(9*u,9*v)*.12;
           const shine = .19 + granules + .43*z - .12*(x+y) + .21*edge;
-          red=(135+106*tint)*shine; green=222*shine; blue=304*shine;
+          red=sr*shine; green=sg*shine; blue=sb*shine;
         } else {
           const corona = (haze*(.22+light)*rays*rays + edge*.89);
-          red=6+corona*80; green=11+corona*160; blue=23+corona*269;
+          const halo=skin && d<=extent ? corona : 0;
+          if(skin) {
+            red=6+halo*sr*.65; green=11+halo*sg*.8; blue=23+halo*sb;
+          } else {
+            red=6+corona*80; green=11+corona*160; blue=23+corona*269;
+          }
         }
         image.data[p++]=red; image.data[p++]=green; image.data[p++]=blue; image.data[p++]=255;
       }

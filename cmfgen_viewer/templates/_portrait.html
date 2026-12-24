@@ -1,0 +1,35 @@
+{% macro tools(disks, pair=false) -%}
+<div id="portrait-tools">
+  <label>Surface <select id="surface-mode">
+    <option value="enhanced">Enhanced</option>
+    <option value="natural">Natural</option>
+    {% if disks %}<option value="disk">Intensity disk</option>{% endif %}
+  </select></label>
+  <label id="lock-label" hidden><input type="checkbox" id="disk-lock"> Lock disk scale</label>
+  <label id="contrast-label">Contrast <input id="contrast" type="range" min="0.5" max="3" step="0.1" value="1"><output id="gain">1×</output></label>
+  <label id="bands-label">Ion boundaries <select id="bands"><option value="">Off</option></select></label>
+  {% if pair %}
+  <label><input id="physical-size" type="checkbox"> Physical size</label>
+  <label id="accent-label"><input id="accent" type="checkbox"> Highlight ΔT</label>
+  {% endif %}
+</div>
+{%- endmacro %}
+
+{% macro parameters(models) -%}
+<div class="stellar-values">
+{% for key,label,unit in [('teff','Tₑff','K'),('luminosity','L','L☉'),('rphot','Rphot','R☉'),('mdot','Ṁ','M☉/yr'),('vinf','v∞','km/s')] %}
+  <div>
+    <strong>{{ label }} <small>{{ unit }}</small></strong>
+    {% for m in models %}
+    {% set value=('%.3g' if key=='mdot' else '%.5g')|format(m[key]) if m[key] is not none else '—' %}
+    <span class="{{ 'a' if loop.first else 'b' }}" title="{{ label }} {{ value }} {{ unit }}{% if m.get(key+'_source') %} · {{ m[key+'_source'] }}{% endif %}">{% if models|length>1 %}{{ 'AB'[loop.index0] }} · {% endif %}{{ value }}</span>
+    {% endfor %}
+    {% if models|length>1 %}
+    {% set a,b=models[0][key],models[1][key] %}
+    {% set delta=100*(b-a)/a if a and b is not none else none %}
+    <small title="Change from A to B">{% if delta is none %}—{% elif delta == 0 %}0%{% elif delta|abs >= 100 %}{{ '%+.0f%%'|format(delta) }}{% else %}{{ '%+.3g%%'|format(delta) }}{% endif %}</small>
+    {% endif %}
+  </div>
+{% endfor %}
+</div>
+{%- endmacro %}

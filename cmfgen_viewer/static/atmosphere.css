@@ -18,7 +18,7 @@ body:has(.atmos.is-expanded) {overflow:hidden}
   overflow:auto; overscroll-behavior:contain;
 }
 .atmos.is-expanded > header {position:sticky; top:0; z-index:2}
-.atmos.is-expanded .portrait {width:100%; max-width:calc((100dvh - 146px) * 7 / 6); justify-self:center}
+.atmos.is-expanded .portrait {width:100%; max-width:calc((100dvh - 215px) * 7 / 6); justify-self:center}
 @media(max-width:850px), (max-height:550px) {
   .atmos.is-expanded > header {position:static}
   .atmos.is-expanded .portrait {max-width:none}
@@ -27,7 +27,7 @@ body:has(.atmos.is-expanded) {overflow:hidden}
 .atmos-body > .flux-map {grid-column:1/-1}
 .portrait {align-self:center; padding-bottom:14px}
 #star {display:block; width:100%; cursor:crosshair; touch-action:pan-y}
-#legend {display:flex; gap:10px; align-items:center; justify-content:center; flex-wrap:wrap; color:#c2d4eb; font-size:13px}
+#legend {text-align:center;display:flex; gap:10px; align-items:center; justify-content:center; flex-wrap:wrap; color:#c2d4eb; font-size:13px}
 #legend i {width:22%; height:7px; border-radius:8px}
 .atmos aside {padding:22px; background:#0b1322; border-left:var(--line); font-variant-numeric:tabular-nums}
 .atmos-caption {text-transform:uppercase; font-size:11px; letter-spacing:1.5px; color:var(--muted)}
@@ -90,7 +90,7 @@ body:has(.atmos.is-expanded) {overflow:hidden}
     container-type:size;
   }
   .is-expanded .atmos-body > :is(aside,.flux-map) {overflow:auto}
-  .is-expanded .portrait {max-width:calc((100cqh - 74px) * 7 / 6)}
+  .is-expanded .portrait {max-width:calc((100cqh - 138px) * 7 / 6)}
   .is-expanded header {padding:8px 14px}
   .is-expanded footer {padding:7px 14px; font-size:12px}
   .is-expanded footer details:not([open]) {float:right}

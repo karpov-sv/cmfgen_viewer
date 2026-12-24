@@ -34,3 +34,22 @@ assert.notEqual(frame({colour:[255,0,0]})[0][1],baseline[0][1]);
 // No new launch in the first millisecond. Compare the same tracer's motion.
 assert.ok(frame({time:1})[0][0]>frame({velocity:100,time:1})[0][0]);
 assert.ok(frame({velocity:100,time:1})[0][0]>baseline[0][0]);
+
+// Both pages honour the same motion preference and available velocity profiles.
+const outflow={mdot:1e-7,fields:{velocity:[0,100]}};
+const still={...outflow,mdot:0};
+function defaults(models,reduced=false) {
+  global.matchMedia=query=>{
+    assert.equal(query,"(prefers-reduced-motion: reduce)");
+    return {matches:reduced};
+  };
+  const control={};
+  window.AtmosphereWind.initialize(control,models);
+  return [control.checked,control.disabled];
+}
+for(const models of [[outflow],[outflow,still]]) {
+  assert.deepEqual(defaults(models),[true,false]);
+  assert.deepEqual(defaults(models,true),[false,false]);
+}
+assert.deepEqual(defaults([still]),[false,true]);
+assert.deepEqual(defaults([outflow,{fields:{}}]),[false,true]);

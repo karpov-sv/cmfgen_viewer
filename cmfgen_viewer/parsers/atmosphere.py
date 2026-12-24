@@ -42,7 +42,7 @@ def _crossing(radius, difference):
     return None
 
 
-def _wind_parameters(model, metadata):
+def _portrait_parameters(model, metadata, markers):
     """Prefer the converged output to controls edited for a future run."""
     summary = read_model(model)
     params, controls = summary['params'], summary['vadat']
@@ -57,7 +57,24 @@ def _wind_parameters(model, metadata):
     mdot, mdot_source = first((metadata.get('Mdot(Msun/yr)'), 'RVTJ'),
                               (params.get('Mdot'), 'MOD_SUM'), (controls.get('MDOT'), 'VADAT'))
     vinf, vinf_source = first((params.get('Vinf1'), 'MOD_SUM'), (controls.get('VINF'), 'VADAT'))
-    return dict(mdot=mdot, mdot_source=mdot_source, vinf=vinf, vinf_source=vinf_source)
+    luminosity, luminosity_source = first((metadata.get('L(Lsun)'), 'RVTJ'), (params.get('L*'), 'MOD_SUM'))
+    # MOD_SUM may end at an optical depth other than the photosphere.
+    tau = parse_float_token(str(params.get('Tau')))
+    photospheric = tau is not None and abs(tau - 2/3) < .001
+    teff = parse_float_token(str(params.get('Teff(K)'))) if photospheric else None
+    teff_source = 'MOD_SUM'
+    rphot = markers.get('photosphere')
+    rphot_source = 'MEANOPAC' if rphot else None
+    if rphot:
+        rphot /= 6.957  # RVTJ radii in 10^10 cm
+    elif photospheric:
+        rphot, rphot_source = first((params.get('R_/Rsun'), 'MOD_SUM'))
+    if not teff or not np.isfinite(teff) or teff <= 0:
+        teff_source = 'L and Rphot' if luminosity and rphot else None
+        teff = 5772 * (luminosity / rphot**2)**.25 if luminosity and rphot else None
+    return dict(mdot=mdot, mdot_source=mdot_source, vinf=vinf, vinf_source=vinf_source,
+                teff=teff, luminosity=luminosity, rphot=rphot, teff_source=teff_source,
+                luminosity_source=luminosity_source, rphot_source=rphot_source)
 
 
 def atmosphere_profiles(model):
@@ -92,4 +109,4 @@ def atmosphere_profiles(model):
         markers['sonic'] = _crossing(radius, data['velocity'] - speed)
     data.pop('atom_density', None)
     ions = ionization_profiles(model, data['depth'], metadata.get('Completion of Model'), vectors)
-    return {**_wind_parameters(model, metadata), 'ions': ions, 'fields': {k: v.tolist() for k, v in data.items()}, 'markers': markers}
+    return {**_portrait_parameters(model, metadata, markers), 'ions': ions, 'fields': {k: v.tolist() for k, v in data.items()}, 'markers': markers}

@@ -1,7 +1,11 @@
 (() => {
   "use strict";
   const $ = id => document.getElementById(id);
-  const {fields: f, markers, ions, mdot} = JSON.parse($("atmosphere-data").textContent);
+  const model=JSON.parse($("atmosphere-data").textContent);
+  const {fields:f,markers,ions,mdot}=model;
+  const portrait=window.StellarPortrait;
+  let colours, diskView;
+  const showingDisk=()=>layer.value==="portrait" && portrait.disk();
   const r = f.radius, inner = r[0], outer = r.at(-1), last = r.length - 1;
   const star = $("star"), ctx = star.getContext("2d");
   const atmosphere=star.closest(".atmos"), expand=$("atmos-expand");
@@ -152,14 +156,20 @@
     const dense = normalized.mass_density ? sample("mass_density") :
       normalized.electron_density ? sample("electron_density") : 1-x;
     const opacity = f.tau ? sample("tau") : dense;
-    const light = .12 + .55*dense + .42*opacity;
-    const face = layer.value === "ions" ? ionColor(i,t) : layer.value === "portrait"
-      ? [(42+210*hot)*light,(95+115*hot)*light, (245-95*hot)*light]
-      : color(sample(layer.value));
-    return {face, light, hot};
+    if(layer.value==="portrait") return colours.shell(mix(f.temperature[i],f.temperature[i+1],t),dense,opacity);
+    const face=layer.value === "ions" ? ionColor(i,t) : color(sample(layer.value));
+    return {face,hot,light:.12+.55*dense+.42*opacity};
   }
   function render(factor) {
+    if(showingDisk()) {
+      diskView=spectral && portrait.disks([model],[spectral],factor);
+      if(diskView) return diskView.canvases[0];
+      const blank=document.createElement("canvas");
+      blank.width=700*factor;blank.height=600*factor;
+      return blank;
+    }
     return window.AtmosphereRender.render({factor, shellColor, cut:$("cut").checked,
+      skin:layer.value==="portrait"?colours.skin(model):null,
       portrait:layer.value==="portrait", surface, base});
   }
   function windSample(p) {
@@ -190,7 +200,9 @@
     c.fillText(text,left?24:676,y<cy?y-7:y+23,290);
   }
   function overlay(c) {
+    if(showingDisk()) return;
     const cut = $("cut").checked;
+    if(cut && layer.value==="portrait") portrait.boundaries(c,model,radial);
     if ($("grid").checked) {
       c.strokeStyle="#ffffff55"; c.lineWidth=.6;
       for (const x of grid) arc(c,x,cut ? -.92 : 0,cut ? .65 : Math.PI*2);
@@ -292,21 +304,26 @@
   }
   function paint(time=performance.now()) {
     cancelAnimationFrame(animation);
+    ctx.clearRect(0,0,star.width,star.height);
     ctx.drawImage(background,0,0);
     ctx.save(); ctx.scale(2,2);
     frameTime=time;
     overlay(ctx);
     ctx.restore();
-    if (wind?.checked) animation=requestAnimationFrame(paint);
+    if (wind?.checked && !showingDisk()) animation=requestAnimationFrame(paint);
   }
   function range(k) {
     return k==="ions" ? [1e-10,1] : [Math.min(...f[k]), Math.max(...f[k])];
   }
   function refresh() {
+    portrait.controls(layer.value==="portrait",$("cut").checked);
+    colours=portrait.scales([model]);
+    for(const control of [$("cut"),$("rings"),$("grid")]) control.disabled=showingDisk();
+    if(wind) wind.disabled=showingDisk() || !windAvailable;
     grid=r.map(radial);
     base=grid[0];
     surface=markers.photosphere ? radial(markers.photosphere) : base;
-    if(wind) drawWind=window.AtmosphereWind.stream(mdot,surface,1,windSample);
+    if(wind && !showingDisk()) drawWind=window.AtmosphereWind.stream(mdot,surface,1,windSample);
     background=render(2);
     const k=layer.value;
     if (k==="ions" && combined()) {
@@ -318,7 +335,7 @@
         $("legend").append(tag);
       });
     } else if (k==="portrait") {
-      $("legend").textContent="Illustrative colours   ·   "+scale.selectedOptions[0].text+" radius";
+      $("legend").textContent=showingDisk()?diskView?.label || "Select a valid wavelength in Flux by radius":colours.legend();
     } else {
       const stops=palette.map(c=>"rgb("+c.join(",")+")").join(",");
       const [min,max]=range(k);
@@ -330,6 +347,7 @@
     select(selected ?? nearest(surface));
   }
   star.onpointermove = star.onpointerdown = e => {
+    if(showingDisk()) return;
     const box=star.getBoundingClientRect();
     const d=Math.hypot((e.clientX-box.left)*700/box.width-cx,(e.clientY-box.top)*600/box.height-cy)/size;
     if (d<=1.02) select(nearest(d));
@@ -338,10 +356,11 @@
   for (const control of [scale,layer,$("cut")]) control.onchange=refresh;
   $("grid").onchange=$("rings").onchange=()=>paint();
   if (wind) {
-    wind.disabled=mdot===0 || !f.velocity.some(v=>v>0);
-    wind.checked=!wind.disabled && !matchMedia("(prefers-reduced-motion: reduce)").matches;
+    window.AtmosphereWind.initialize(wind,[{fields:f,mdot}]);
     wind.onchange=()=>paint();
   }
+  const windAvailable=wind && !wind.disabled;
+  portrait.bind([model],refresh);
   $("export").onclick=()=>{
     const canvas=render(4), pen=canvas.getContext("2d");
     overlay(pen);
@@ -363,7 +382,8 @@
       pen.textAlign="center";
     }
     pen.fillStyle="#d0e4ff";
-    pen.fillText(document.title+"   ·   "+layer.selectedOptions[0].text+"   ·   "+
+    if(showingDisk()) pen.fillText($("legend").textContent,350,582,664);
+    else pen.fillText(document.title+"   ·   "+layer.selectedOptions[0].text+"   ·   "+
       (layer.value==="ions" ? element.value+" · "+mode.selectedOptions[0].text+" · " : "")+
       scale.selectedOptions[0].text+" radius   ·   "+format(r[selected]/inner)+" Rᵢₙ",350,582,664);
     canvas.toBlob(blob=>{
@@ -402,7 +422,7 @@
         f.contribution=data.percent;
         normalize("contribution");
         layer.querySelector('[value="contribution"]').textContent="Flux at "+data.wavelength.toFixed(2)+" Å";
-        if (activate && !ionOverlay()) layer.value="contribution";
+        if (activate && !ionOverlay() && !showingDisk()) layer.value="contribution";
         if (spectralLayer() && data.radii) selected=nearest(radial(inner*data.half));
       }
       activate=false;

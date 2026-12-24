@@ -26,12 +26,62 @@
   const field=$("field"),coord=$("coordinate"),display=$("display"),mode=$("difference");
   const element=$("species"),stage=$("stage"),slider=$("position"),canvas=$("pair-star");
   const ctx=canvas.getContext("2d");
+  const surfaceTools=window.StellarPortrait;
+  const showingDisk=()=>field.value==="portrait" && surfaceTools.disk();
+  let selectedWave, diskRequest, diskTimer, diskWave, diskData, diskCanvas;
+  function showDisks(wave) {
+    clearTimeout(diskTimer);
+    diskRequest?.abort();
+    const label=$("colour-key");
+    cancelAnimationFrame(animation);
+    function clearDisk() {
+      backgrounds=null;
+      ctx.setTransform(1,0,0,1,0,0);
+      ctx.clearRect(0,0,canvas.width,canvas.height);
+      const preview=$("formation-stars");
+      if(preview) preview.getContext("2d").clearRect(0,0,preview.width,preview.height);
+    }
+    if(!wave || !diskData || !backgrounds || backgrounds[0]!==diskCanvas) clearDisk();
+    label.textContent=wave?"Loading intensity profiles…":"Select a wavelength in Spectrum comparison";
+    if(!wave) return;
+    function draw(samples) {
+      const result=surfaceTools.disks(pair,samples,1.5);
+      if(!result) {clearDisk();label.textContent="No positive intensity at this wavelength";return;}
+      label.textContent=result.label;
+      backgrounds=result.canvases;
+      diskCanvas=backgrounds[0];
+      paint();
+    }
+    if(diskWave===wave && diskData) return draw(diskData);
+    diskTimer=setTimeout(async()=>{
+      const controller=diskRequest=new AbortController();
+      try {
+        const samples=await Promise.all(pair.map(async m=>{
+          const query=new URLSearchParams({wavelength:wave,revision:m.revision});
+          const response=await fetch(m.sample_url+"?"+query,{signal:controller.signal});
+          if(!response.ok) throw new Error();
+          return response.json();
+        }));
+        if(controller.signal.aborted || !showingDisk()) return;
+        diskWave=wave;
+        diskData=samples;
+        draw(samples);
+      } catch {
+        if(!controller.signal.aborted) {
+          clearDisk();
+          label.textContent="Intensity unavailable. Check diagnostic coverage or reload.";
+        }
+      }
+    },80);
+  }
   const spec={
     temperature:["Temperature","K"],velocity:["Velocity","km/s"],
     mass_density:["Mass density","g/cm³",true],electron_density:["Electron density","cm⁻³",true],
     clumping_factor:["Clumping factor",""],tau:["Rosseland τ","",true]
   };
   const shared=Object.keys(spec).filter(k=>models.every(m=>m.fields[k]));
+  const portraitOption=new Option("Portrait","portrait");
+  field.add(portraitOption);
   shared.forEach(k=>field.add(new Option(spec[k][0],k)));
   const axes={inner:"R / Rᵢₙ",photo:"R / Rphot",solar:"R / R☉",tau:"Rosseland τ",velocity:"v (km/s)",wind:"v / v∞"};
   for(const [key,name] of Object.entries(axes)) {
@@ -58,7 +108,8 @@
   }
   function stagesAvailable(name) {return Array.from(element.options).some(o=>o.value===name);}
   const knownRates=pair.every(m=>m.mdot!=null);
-  $("wind").checked=false;
+  window.AtmosphereWind.initialize($("wind"),pair);
+  const windAvailable=!$("wind").disabled;
   $("profile-key").replaceChildren(...models.map((m,i)=>{
     const label=document.createElement("span");
     label.style.color=ink(i); label.textContent="● "+(i<2?"AB"[i]:m.path);
@@ -108,7 +159,7 @@
     return value(m.x,y,v,log,coord.value==="tau");
   }
   function buildProfiles() {
-    const list=[field.value,...shared.filter(k=>k!==field.value)];
+    const list=field.value==="portrait"?shared:[field.value,...shared.filter(k=>k!==field.value)];
     const all=[...new Set(models.flatMap(m=>m.x))].sort((a,b)=>a-b);
     $("pair-plots").replaceChildren();
     profiles=list.map(k=>{
@@ -144,24 +195,53 @@
     return [31,36,55].map((x,i)=>x+Math.min(1,Math.abs(t))*(end[i]-x));
   }
   function rgb(c) {return "rgb("+c.join(",")+")";}
+  // Use one range for both stars, including the illustrative portrait.
+  function relative(key) {
+    if(!pair.every(m=>m.fields[key])) return null;
+    const [lo,hi]=extent(pair.map(m=>m.fields[key]));
+    if(hi===lo) return ()=>.5;
+    const log=spec[key][2], transform=log?Math.log:v=>v;
+    const start=transform(lo), span=transform(hi)-start;
+    return (m,r)=>clamp((transform(value(m.r,m.fields[key],r,log))-start)/span);
+  }
   function prepareStars() {
-    const k=field.value,[name,units,log]=describe(k), rings=isDelta();
-    cut=$("slice").checked && !rings;
-    $("slice").disabled=rings;
-    $("wind").disabled=rings || !pair.every(m=>m.fields.velocity) ||
-      !pair.some(m=>m.mdot!==0 && m.fields.velocity.some(v=>v>0));
+    const portrait=field.value==="portrait", rings=isDelta();
+    const k=portrait?"temperature":field.value,[name,units,log]=describe(k);
+    cut=$("slice").checked && !rings && !showingDisk();
+    surfaceTools.controls(portrait,cut);
+    $("slice").disabled=rings || showingDisk();
+    $("wind").disabled=rings || showingDisk() || !windAvailable;
+    clearTimeout(diskTimer);
+    diskRequest?.abort();
+    pair.forEach(m=>m.zoom=1);
+    $("radii").hidden=showingDisk();
+    if(showingDisk()) {
+      $("domain").textContent="IP_DATA · nearest native sample per model · choose a wavelength below";
+      showDisks(selectedWave);
+      return;
+    }
+    const colours=surfaceTools.scales(pair);
+    const accent=portrait && cut && $("accent").checked;
+    if(portrait && surfaceTools.physical()) {
+      const sizes=pair.map(m=>m.rphot/geo.pos(m.markers.photosphere/m.unit));
+      pair.forEach((m,i)=>m.zoom=sizes[i]/Math.max(...sizes));
+    }
     const points=[...pair[0].r,...pair[1].r];
     const transform=v=>log?Math.log(v):v;
     const at=(m,r)=>value(m.r,series(m,k),r,log);
     const [low,high]=extent(pair.map(m=>series(m,k)));
-    const [cold,hot]=extent(pair.map(m=>m.fields.temperature));
+    const temperature=relative("temperature");
+    const density=relative("mass_density") || relative("electron_density");
+    const opacity=relative("tau");
     const changes=points.map(v=>delta(at(pair[0],v),at(pair[1],v)));
     const valid=changes.filter(Number.isFinite);
     const peak=Math.max(0,...valid.map(Math.abs));
     const stops=rings?[-1,0,1].map(divergent):palette;
     const key=$("colour-key"),bar=document.createElement("i");
     bar.style.background="linear-gradient(to right,"+stops.map(rgb).join(",")+")";
-    key.replaceChildren(name+" · "+(rings?deltaLabel():log?"log":"linear")+"   "+fmt(rings?-peak:low),bar,
+    if(portrait) key.textContent=colours.legend()+
+      (accent?" · Orange hotter, blue cooler than the other model":"");
+    else key.replaceChildren(name+" · "+(rings?deltaLabel():log?"log":"linear")+"   "+fmt(rings?-peak:low),bar,
       fmt(rings?peak:high)+" "+(rings && mode.value!=="absolute"?"":units));
     const radialNotes=pair.map((m,i)=>{
       const span=document.createElement("span");
@@ -173,7 +253,8 @@
     $("domain").textContent=geo.label+" · solid photosphere · dashed sonic point"+
       (geo.radius!==coord.value?" · profile cursor matched by "+axes[coord.value]:"")+
       (rings?" · blue lower, orange higher in B · grey outside shared coverage":" · shared colour range")+
-      (!valid.length?" · No defined difference for this layer":"");
+      (portrait && surfaceTools.physical()?" · Photospheres drawn to scale":"")+
+      (!portrait && !valid.length?" · No defined difference for this layer":"");
     backgrounds=(rings?[pair[0]]:pair).map(m=>{
       const base=geo.pos(m.r[0]), extent=geo.pos(m.r.at(-1));
       const surface=m.markers.photosphere?geo.pos(m.markers.photosphere/m.unit):base;
@@ -182,7 +263,7 @@
         m.drawWind=window.AtmosphereWind.stream(rate,surface,extent,p=>{
           const r=Math.max(m.r[0],Math.min(m.r.at(-1),geo.at(p)));
           const fraction=k==="ion"?(at(m,r)-low)/(high-low||1):
-            (value(m.r,m.fields.temperature,r)-cold)/(hot-cold||1);
+            temperature(m,r);
           return {
             velocity:value(m.r,m.fields.velocity,r),
             density:m.fields.mass_density?value(m.r,m.fields.mass_density,r,true):null,
@@ -192,19 +273,25 @@
       }
       const shellColor=p=>{
         const r=geo.at(p);
-        const temp=value(m.r,m.fields.temperature,r);
-        const heat=temp==null ? .5 : (temp-cold)/(hot-cold||1);
+        const bounded=Math.max(m.r[0],Math.min(m.r.at(-1),r));
+        const heat=temperature(m,bounded);
+        if(portrait) {
+          const t=at(m,bounded);
+          const other=accent?at(m===pair[0]?pair[1]:pair[0],r):null;
+          return colours.shell(t,density?density(m,bounded):1-p,opacity?.(m,bounded),
+            other==null?0:Math.log(t/other));
+        }
         let face;
         if(rings) {
           const d=delta(at(pair[0],r),at(pair[1],r));
           face=d==null?[56,59,68]:divergent(d/(peak||1));
         } else {
-          const v=at(m,Math.max(m.r[0],Math.min(m.r.at(-1),r)));
+          const v=at(m,bounded);
           face=color(clamp((transform(v)-transform(low))/(transform(high)-transform(low)||1)));
         }
         return {face,hot:heat,light:.15+.65*heat};
       };
-      return render({factor:1.5,shellColor,cut,portrait:false,surface,base:rings?geo.pos(Math.min(...geo.inner)):base,
+      return render({factor:1.5,shellColor,cut,portrait,surface,skin:portrait?colours.skin(m):null,base:rings?geo.pos(Math.min(...geo.inner)):base,
                      extent:rings?1:extent});
     });
   }
@@ -216,6 +303,7 @@
     const m=pair[i];
     const surface=m.markers.photosphere?geo.pos(m.markers.photosphere/m.unit):geo.pos(m.r[0]);
     const edge=geo.pos(m.r.at(-1));
+    if(field.value==="portrait" && cut) surfaceTools.boundaries(ctx,m,r=>geo.pos(r/m.unit));
     if($("wind").checked && !$("wind").disabled) m.drawWind(ctx,time,cut);
     ring(edge,ink(i)+"66");
     if(m.markers.photosphere) ring(surface,ink(i),[],1.6);
@@ -240,8 +328,11 @@
         ctx.beginPath();ctx.rect(i?divider:0,0,i?700-divider:divider,600);ctx.clip();
         if(!i) {ctx.translate(700,0);ctx.scale(-1,1);}
       }
+      if(m.zoom!==1) {
+        ctx.translate(cx,cy);ctx.scale(m.zoom,m.zoom);ctx.translate(-cx,-cy);
+      }
       if(!isDelta() || !i) ctx.drawImage(backgrounds[i],0,0,700,600);
-      overlay(i,time);
+      if(!showingDisk()) overlay(i,time);
       ctx.restore();
       ctx.fillStyle=ink(i);ctx.font="600 23px system-ui";ctx.textAlign=wide || !i?"left":"right";
       ctx.fillText("AB"[i],wide?700*i+24:i?676:24,42);
@@ -276,7 +367,8 @@
     const wide=display.value==="pair";
     const index=wide?Number(fraction>=.5):isDelta()?0:Number(fraction>Number($("divider").value)/100);
     const x=(wide?fraction*2-index:fraction)*700,y=(e.clientY-rect.top)*600/rect.height;
-    const p=Math.hypot(x-cx,y-cy)/size;
+    if(showingDisk()) return;
+    const p=Math.hypot(x-cx,y-cy)/(size*pair[index].zoom);
     const r=geo.at(p);
     if(p<=1 && r>=pair[index].r[0]) select(value(pair[index].r,pair[index].x,r,coord.value==="tau"));
   };
@@ -296,13 +388,31 @@
     select(reset?value(ref.fields.radius,ref.x,start,coord.value==="tau"):selected);
     updateSpectrum();
   }
+  let restorePortrait=false;
   $("structure-tools").onchange=e=>{
+    if(e.target===display) {
+      portraitOption.disabled=isDelta();
+      if(isDelta() && field.value==="portrait") {
+        restorePortrait=true;
+        field.value="temperature";
+      } else if(!isDelta() && restorePortrait) {
+        field.value="portrait";
+        restorePortrait=false;
+      }
+    }
+    if(e.target===field) restorePortrait=false;
     if(e.target===element) resetStages();
     if(e.target===$("wind")) return;
     if(e.target===$("shade") || e.target===$("residual")) select(selected);
     else refresh(e.target===coord);
   };
+  surfaceTools.bind(pair,()=>refresh());
   refresh(true);
   new ResizeObserver(()=>select(selected)).observe($("pair-plots"));
-  updateSpectrum=spectra(pair,()=>geo,regions=>{bounds=regions;paint();});
+  updateSpectrum=spectra(pair,()=>geo,(regions,wave)=>{
+    bounds=regions;
+    if(showingDisk() && wave!==selectedWave) showDisks(wave);
+    else paint();
+    selectedWave=wave;
+  });
 })();

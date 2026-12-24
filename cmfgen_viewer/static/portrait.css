@@ -1,0 +1,18 @@
+#portrait-tools:not([hidden]) {display:flex; align-items:center; flex-wrap:wrap; gap:8px 18px; padding:8px 16px; background:#101f33; border-bottom:1px solid #293852; font-size:13px}
+#portrait-tools label[hidden] {display:none}
+#portrait-tools label {font-size:13px}
+#portrait-tools #contrast {width:105px; accent-color:#66ddec}
+#portrait-tools #gain {width:34px; margin:0}
+.stellar-values {display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); margin:10px 12px 4px; background:#101c30; border:1px solid #263851; border-radius:9px; font:13px/1.55 system-ui; font-variant-numeric:tabular-nums; text-align:center}
+.stellar-values>div {padding:6px 1px}
+.stellar-values>div+div {border-left:1px solid #263851}
+.stellar-values :is(strong,span,div>small) {display:block}
+.stellar-values strong {color:#b4cbe5; font-weight:500}
+.stellar-values small {font-size:11px; color:#b6c1d5}
+.stellar-values strong small {color:#8da6c6}
+@media(max-width:750px) {
+  .stellar-values {font-size:11px; margin-inline:3px}
+  .stellar-values strong small {display:block}
+}
+#pair #radii[hidden] {display:none}
+#pair #colour-key {text-align:center}

@@ -20,6 +20,10 @@ The panel uses the nearest native frequency after accounting for display redshif
 
 The disk interpolates the emergent intensity samples versus impact parameter from `IP_DATA`. Brightness uses the square root of intensity relative to the brightest ray at this wavelength. The displayed half-width adapts to include the bright part of the wind. Read its scale in inner radii when comparing wavelengths.
 
+In **Atmosphere** or **Compare atmospheres**, select **Portrait → Surface → Intensity disk** to enlarge the disk. This option requires matching `IP_DATA` and shell diagnostics for every displayed star. The disk follows **Flux by radius** or the comparison spectrum. Each model uses its nearest native wavelength, shown beneath the image. Disk radius is linear in projected impact parameter, independent of the radial profile axis. The two disks use a common extent in inner-radius units, or solar radii with **Physical size**. Each disk uses its own peak intensity, so compare shapes here and use the spectrum for absolute flux.
+
+For a line-to-continuum comparison, start at line centre, enable **Lock disk scale**, then move to the continuum. The disk stays at the same magnification. Unlock to fit the visible emission again. The intensity view omits illustrative textures, shell markers and moving tracers.
+
 **Spectral diagnostics** opens on **Line formation** by default. With **Centre** set to **Selected wavelength**, both tabs follow the same native wavelength as the flux bars, including spectrum cursor movements and pinned samples. Choose a named line to keep the window centred on its rest wavelength while inspecting the wings. **Centre on sample** resumes tracking the selection. Collapse the panel to focus on the selected wavelength, shell contributions and disk. Switching tabs or reopening the panel keeps the same wavelength, centre, span and wing comparison. The links between Atmosphere and Final Spectrum also preserve these settings.
 
 ### Wavelength-dependent photosphere

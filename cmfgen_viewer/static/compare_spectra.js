@@ -98,7 +98,7 @@ window.ComparisonPlots=(()=>{
       plot(spectrum,x,curves.slice(0,2),waveAxis,wave,{delta:curves[2]});
       $("spectral-value").textContent=fmt(wave,8)+" Å · A "+fmt(curves[0][index])+
         " · B "+fmt(curves[1][index])+" · B − A "+fmt(curves[2][index]);
-      if(!f) return;
+      if(!f) {highlight(null,wave);return;}
       const j=Math.round(clamp(mapAxis.pos(wave))*(f.waves.length-1));
       const {edges}=f, scale=geometry().axis;
       const values=f.maps.map(m=>m.share[j].map((v,i)=>i>=m.start && i<m.stop?v:null));
@@ -125,7 +125,7 @@ window.ComparisonPlots=(()=>{
       if(available) plot($("half-light"),f.waves,radii,mapAxis,f.waves[j]);
       $("formation-value").textContent="Bin shares (%) · "+fmt(f.waves[j],8)+" Å · R50 in "+geometry().label+
         " · A "+fmt(radii[0][j])+" · B "+fmt(radii[1][j]);
-      highlight(f.maps.map(m=>m.bounds[j]));
+      highlight(f.maps.map(m=>m.bounds[j]),wave);
       maps.forEach(canvas=>canvas.parentElement.style.setProperty("--cursor",(pad+mapAxis.pos(f.waves[j])*(canvas.clientWidth-pad-9))+"px"));
     }
     function heatmaps(f) {
